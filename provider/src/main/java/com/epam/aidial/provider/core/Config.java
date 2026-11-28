@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -159,6 +160,15 @@ public final class Config {
 
     public String anthropicVertexBaseUrl() {
         return Urls.trimTrailingSlashes(get("ANTHROPIC_VERTEX_BASE_URL", ""));
+    }
+
+    /**
+     * Put DIAL Core's pinned cache marker back on Vertex AI requests: on unless RESTORE_CACHE_MARKER is other than
+     * {@code true} or {@code 1}, like the Python adapter.
+     */
+    public boolean restoreCacheMarker() {
+        String value = get("RESTORE_CACHE_MARKER", "true").strip().toLowerCase(Locale.ROOT);
+        return value.equals("true") || value.equals("1");
     }
 
     /** DEFAULT_REGION is the deprecated fallback; an empty value counts as unset. */

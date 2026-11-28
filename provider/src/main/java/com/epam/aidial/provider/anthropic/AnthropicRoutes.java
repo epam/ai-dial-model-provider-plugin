@@ -4,7 +4,9 @@ import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.api.AdapterResponse;
 import com.epam.aidial.provider.api.Body;
 import com.epam.aidial.provider.api.CacheBreakpoint;
+import com.epam.aidial.provider.api.CacheHeaders;
 import com.epam.aidial.provider.api.InvalidRequestException;
+import com.epam.aidial.provider.api.MessagesCachePath;
 import com.epam.aidial.provider.core.Buffers;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.core.Unsent;
@@ -36,6 +38,7 @@ public final class AnthropicRoutes implements Routes.Group {
     private final UpstreamClient client;
     private final UpstreamAuth auth;
     private final Clock clock;
+    private final boolean restoreCacheMarker;
     private final AnthropicErrors.Failures failures = new AnthropicErrors.Failures();
 
     /**
@@ -48,11 +51,28 @@ public final class AnthropicRoutes implements Routes.Group {
             AzureAd azure,
             GoogleTokenSource google,
             Clock clock) {
+        this(prefix, resolver, client, azure, google, clock, true);
+    }
+
+    /**
+     * @param prefix the adapter's mount point, used only in the logs
+     * @param restoreCacheMarker put DIAL Core's pinned cache marker back on Vertex AI requests ({@link
+     *     CacheMarkerRestore})
+     */
+    public AnthropicRoutes(
+            String prefix,
+            AnthropicTargets.Resolver resolver,
+            UpstreamClient client,
+            AzureAd azure,
+            GoogleTokenSource google,
+            Clock clock,
+            boolean restoreCacheMarker) {
         this.prefix = prefix;
         this.resolver = resolver;
         this.client = client;
         this.auth = new UpstreamAuth(azure, google, clock);
         this.clock = clock;
+        this.restoreCacheMarker = restoreCacheMarker;
     }
 
     @Override
@@ -97,11 +117,21 @@ public final class AnthropicRoutes implements Routes.Group {
             return Future.succeededFuture(failures.endpointNotSupported());
         }
         try {
-            ClientBody body = ClientBody.parse(Buffers.array(request.body()), endpoint);
+            ClientBody body =
+                    ClientBody.parse(Buffers.array(request.body()), endpoint, restoreAt(request, target, endpoint));
             return forward(target, endpoint, request, body, path);
         } catch (InvalidRequestException e) {
             return failures.answer(e, path);
         }
+    }
+
+    /** The block DIAL Core pinned, to be marked again: Vertex AI needs it ({@link CacheMarkerRestore}). */
+    private @Nullable MessagesCachePath restoreAt(AdapterRequest request, Target target, Endpoint endpoint) {
+        if (!restoreCacheMarker || endpoint != Endpoint.MESSAGES || !(target instanceof Target.Vertex)) {
+            return null;
+        }
+        String path = request.headers().get(CacheHeaders.BREAKPOINT);
+        return path == null ? null : MessagesCachePath.parse(path).orElse(null);
     }
 
     /**
@@ -119,7 +149,10 @@ public final class AnthropicRoutes implements Routes.Group {
         MultiMap headers = AnthropicHeaders.toUpstream(request.headers(), target);
         BodyFields fields = body.fields();
         CacheBreakpoint breakpoint = body.breakpoint();
-        boolean changed = Stripping.dropServerTools(fields, target.cloud().unsupportedTools);
+        // First: its offsets are those of the body as received.
+        CacheMarkerRestore.Splice restore = body.restore();
+        boolean changed = restore != null && restore.apply(fields);
+        changed |= Stripping.dropServerTools(fields, target.cloud().unsupportedTools);
         changed |= CloudBody.adapt(fields, target, endpoint, headers.get("Anthropic-Beta"));
         Unsent unsent = new Unsent(changed ? fields.encode() : body.bytes());
         return authorizer

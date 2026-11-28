@@ -99,6 +99,10 @@ class AnthropicRoutesTest {
     }
 
     private Routes routes(AnthropicTargets.Resolver resolver, Limits limits) {
+        return routes(resolver, limits, true);
+    }
+
+    private Routes routes(AnthropicTargets.Resolver resolver, Limits limits, boolean restoreCacheMarker) {
         UpstreamClient client =
                 new UpstreamClient(fx.vertx(), Config.from(Map.of()).proxies(), limits);
         AzureTokenSource source = (scope, aborted) -> azureFails
@@ -115,7 +119,58 @@ class AnthropicRoutesTest {
                 client,
                 new AzureAd(source, "https://ai.azure.com/.default"),
                 google,
-                RoutesFixture.CLOCK));
+                RoutesFixture.CLOCK,
+                restoreCacheMarker));
+    }
+
+    /**
+     * The block DIAL Core pinned gets its cache marker back on Vertex AI, where the request that wrote the cache had
+     * it; not when switched off, and not on another cloud.
+     */
+    @Test
+    void vertexRestoresCacheMarker() throws Exception {
+        String cc = "{\"type\":\"ephemeral\"}";
+        String last =
+                "{\"role\":\"user\",\"content\":[{\"cache_control\":" + cc + ",\"text\":\"new\",\"type\":\"text\"}]}";
+        String body =
+                "{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"doc\",\"type\":\"text\"}]},"
+                        + last + "]}";
+        Map<String, String> pinned =
+                Map.of("X-Upstream-Extra-Data", GCP, CacheHeaders.BREAKPOINT, "prefix.body.messages[0].content[0]");
+
+        AdapterResponse response = fx.post(vertex(10, 10_000), "/anthropic/v1/messages", body, pinned);
+        assertEquals(
+                "{\"messages\":[{\"role\":\"user\",\"content\":[{\"cache_control\":" + cc
+                        + ",\"text\":\"doc\",\"type\":\"text\"}]}," + last
+                        + "],\"anthropic_version\":\"vertex-2023-10-16\"}",
+                fx.mock().last().body());
+        assertEquals("prefix.body.messages[1].content[0]", response.headers().get(CacheHeaders.BREAKPOINT));
+
+        Config config =
+                Config.from(Map.of("ANTHROPIC_VERTEX_BASE_URL", fx.mock().url() + "/"));
+        fx.post(
+                routes(AnthropicTargets.vertexai(config), limits(10, 10_000), false),
+                "/anthropic/v1/messages",
+                body,
+                pinned);
+        assertEquals(
+                "{\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"doc\",\"type\":\"text\"}]}," + last
+                        + "],\"anthropic_version\":\"vertex-2023-10-16\"}",
+                fx.mock().last().body(),
+                "switched off");
+
+        fx.post(
+                vertex(10, 10_000),
+                "/anthropic/v1/messages",
+                body,
+                Map.of(
+                        "X-Upstream-Endpoint",
+                        fx.mock().url() + "/anthropic/v1/messages",
+                        "X-Upstream-Key",
+                        "fk",
+                        CacheHeaders.BREAKPOINT,
+                        "prefix.body.messages[0].content[0]"));
+        assertEquals(body, fx.mock().last().body(), "Foundry: the body as received");
     }
 
     @Test

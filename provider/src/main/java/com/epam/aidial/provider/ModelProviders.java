@@ -54,14 +54,21 @@ public final class ModelProviders {
 
         Routes openai = openaiMount(vertx, config, "/compat/openai", openaiClient, azure, google, aws, dial, now);
         Routes vertexai = Routes.of(new AnthropicRoutes(
-                "/compat/vertexai", AnthropicTargets.vertexai(config), vertexaiClient, azure, google, now));
+                "/compat/vertexai",
+                AnthropicTargets.vertexai(config),
+                vertexaiClient,
+                azure,
+                google,
+                now,
+                config.restoreCacheMarker()));
         Routes bedrock = Routes.of(new AnthropicRoutes(
                 "/compat/bedrock",
                 AnthropicTargets.bedrock(config, aws, SessionTags.of(config, dial)),
                 bedrockClient,
                 azure,
                 google,
-                now));
+                now,
+                config.restoreCacheMarker()));
 
         List<UpstreamClient> clients = List.of(openaiClient, vertexaiClient, bedrockClient);
         return new CompatRouter(
@@ -112,7 +119,14 @@ public final class ModelProviders {
         return Routes.of(
                 new ApiDispatch(
                         AnthropicRoutes.PATHS,
-                        new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, now),
+                        new AnthropicRoutes(
+                                prefix,
+                                AnthropicTargets.openai(),
+                                client,
+                                azure,
+                                google,
+                                now,
+                                config.restoreCacheMarker()),
                         MessagesOverResponses.withOwnUpstream(responses::create)),
                 responses);
     }

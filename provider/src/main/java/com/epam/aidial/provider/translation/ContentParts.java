@@ -25,8 +25,15 @@ final class ContentParts {
 
     private final Dropped dropped;
 
+    /** The images translated so far, wherever they were: in a message, a tool result or a document. */
+    private int images;
+
     ContentParts(Dropped dropped) {
         this.dropped = dropped;
+    }
+
+    int images() {
+        return images;
     }
 
     static ResponseInputContent text(String text) {
@@ -95,6 +102,7 @@ final class ContentParts {
             dropped.add("image source " + AnthropicJson.typeName(source.type()._value()));
             return Optional.empty();
         }
+        images++;
         return Optional.of(ResponseInputContent.ofInputImage(ResponseInputImage.builder()
                 .imageUrl(url)
                 .detail(ResponseInputImage.Detail.AUTO)

@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Settings come from a map and never from the environment here, so an embedding process controls them. The checked
@@ -26,6 +28,10 @@ import org.jspecify.annotations.Nullable;
  */
 public final class Config {
 
+    /** Azure OpenAI refuses a request of more images than this. */
+    public static final int DEFAULT_MAX_INPUT_IMAGES = 50;
+
+    private static final Logger log = LoggerFactory.getLogger(Config.class);
     private static final Pattern RESPONSES_SUFFIX = Pattern.compile("/responses(?:/.*)?$");
     private static final Duration TEN_MINUTES = Duration.ofMinutes(10);
 
@@ -37,6 +43,7 @@ public final class Config {
     private final int heartbeatSeconds;
     private final @Nullable Map<String, String> sessionTags;
     private final Set<String> vllmDeployments;
+    private final int maxInputImages;
 
     private Config(
             Map<String, String> settings,
@@ -56,6 +63,7 @@ public final class Config {
         this.vllmDeployments = Stream.concat(
                         list(settings.get("VLLM_DEPLOYMENTS")), list(settings.get("QWEN3_ASR_VLLM_DEPLOYMENTS")))
                 .collect(Collectors.toUnmodifiableSet());
+        this.maxInputImages = parseMaxInputImages(settings.get("MAX_INPUT_IMAGES"));
     }
 
     /**
@@ -114,6 +122,11 @@ public final class Config {
     /** Keeps the JSON object's order. */
     public @Nullable Map<String, String> sessionTags() {
         return sessionTags;
+    }
+
+    /** The image blocks a Messages request translated for a Responses API upstream may hold; 0 for no limit. */
+    public int maxInputImages() {
+        return maxInputImages;
     }
 
     public Proxies proxies() {
@@ -257,6 +270,26 @@ public final class Config {
         return value == null
                 ? Stream.empty()
                 : Arrays.stream(value.split(",", -1)).map(String::strip);
+    }
+
+    /** A value that is no whole number of 0 or more is the default, with a warning: it is no reason to stop. */
+    private static int parseMaxInputImages(@Nullable String value) {
+        if (value == null) {
+            return DEFAULT_MAX_INPUT_IMAGES;
+        }
+        try {
+            int max = Integer.parseInt(value.strip());
+            if (max >= 0) {
+                return max;
+            }
+        } catch (NumberFormatException e) {
+            // warned below
+        }
+        log.warn(
+                "MAX_INPUT_IMAGES must be a whole number of 0 or more, not '{}': taking {}",
+                value,
+                DEFAULT_MAX_INPUT_IMAGES);
+        return DEFAULT_MAX_INPUT_IMAGES;
     }
 
     private static int parsePort(String value) {

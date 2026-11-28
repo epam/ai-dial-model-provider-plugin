@@ -48,8 +48,10 @@ passes the request to the plugin as it would to the service, at `/anthropic/v1/m
 **in its own process**, through the host of the request (the plugin API's `HostDelegate`): no HTTP call, no key to look
 up, and the call is checked, limited and charged as the request's. The body and the headers of the call are those of the
 service (the `model` is the deployment's, only the cache policy and the upstream pin go). The only setting is the
-`direction`, `anthropicMessagesToOpenaiResponses` (the one translation there is); any other setting is refused. A request the plugin cannot make a call for (the host refuses it) is
-answered `502`, "Failed to reach DIAL Core"; the status DIAL Core answers with is relayed as for the service.
+`direction`, `anthropicMessagesToOpenaiResponses` (the one translation there is); any other setting is refused, so the
+image limit is the default, 50 (see [Failures](#failures)). A request the plugin cannot make a call for (the host
+refuses it) is answered `502`, "Failed to reach DIAL Core"; the status DIAL Core answers with is relayed as for the
+service.
 
 Everything below is the same translation, in the three ways of calling it; the answer to a failed call back is relayed as
 described in [Failures](#failures).
@@ -207,7 +209,8 @@ Always sent: `store: false` and `include: ["reasoning.encrypted_content"]`. Not 
 `cache_control` is ignored.
 
 A request that cannot be translated is a `400` in the Anthropic API's error body: a body that is not a JSON object, a
-field of the wrong type, an unknown role.
+field of the wrong type, an unknown role. So is a request of more images than `MAX_INPUT_IMAGES` (see
+[Failures](#failures)).
 
 ## The answer
 
@@ -269,7 +272,7 @@ With `stream: true` the answer is a Messages API event stream (`Content-Type: te
 
 | What | `error.type`, message |
 | --- | --- |
-| a `response.failed` event, or an `error` event | by the error code, as for a response that failed: `rate_limit_error`, `timeout_error`, `invalid_request_error`, `api_error`, with the upstream's message |
+| a `response.failed` event, or an `error` event | by the error code, as for a response that failed: `rate_limit_error`, `timeout_error`, `invalid_request_error`, `api_error`, with the upstream's message; `context_length_exceeded` is `invalid_request_error`, "prompt is too long: " and the upstream's message |
 | the stream ends without `response.completed`, `response.incomplete` or a failure | `api_error`, "The Responses API stream ended before the response completed" |
 | an event that is not JSON, or has no `type`, or has a field the translator reads of the wrong type | `api_error`, "Internal server error"; the detail is logged |
 | the connection to the upstream breaks | `api_error`, "Internal server error"; the detail is logged |
@@ -316,13 +319,29 @@ what DIAL Core asks for by the header is carried.
 
 Everything the client sees is in the Anthropic API's error body, `{"type":"error","error":{"type","message"}}`.
 
+**A request too big for the model** is a `400 invalid_request_error` whose message starts with `prompt is too long`.
+Claude Code reads these words: it compacts the conversation, drops its images and sends the turn again. With any other
+words the session stops. The prefix is fixed by a test; check it again with each new Claude Code version.
+
+- More image blocks than `MAX_INPUT_IMAGES` (default 50, the limit of Azure OpenAI; `0`: no limit): the request is
+  refused before any call, with the message `prompt is too long: 63 images > 50 maximum (the model behind this endpoint
+  accepts at most 50 images per request)` and one warning in the log. The images counted are those of the messages, of
+  the `tool_result` blocks and of the `document` blocks of content blocks.
+- The upstream fails with a size limit: a `413`; a 4xx whose message has `maximum number of images` (any case); the
+  code `context_length_exceeded`. This holds for an error answer (its `error.code`), a failed response and a stream's
+  `error` or `response.failed` event (their status is the one of their code, below). The message is
+  `prompt is too long: ` and the upstream's message (as it is if it already starts with `prompt is too long`, any
+  case). The headers of the upstream still go on.
+
+Any other failure:
+
 - The upstream answers with a status of 400 or more: the same status. The message is its `error.message`, else its
   text, else "The Responses API handler answered <status>". Its headers go on, `Retry-After` included. `error.type`
   follows the status: 400 `invalid_request_error`, 401 `authentication_error`, 402 `billing_error`, 403
-  `permission_error`, 404 `not_found_error`, 409 `conflict_error`, 413 `request_too_large`, 429 `rate_limit_error`, 504
+  `permission_error`, 404 `not_found_error`, 409 `conflict_error`, 429 `rate_limit_error`, 504
   `timeout_error`, 503 `overloaded_error`, any other 4xx `invalid_request_error`, anything else `api_error`.
 - The response says `status: failed`: its error message, with a status by the error code: `rate_limit_exceeded` 429,
-  `vector_store_timeout` 504, the codes that blame the request (`invalid_prompt`, `context_length_exceeded`, the
+  `vector_store_timeout` 504, the codes that blame the request (`invalid_prompt`, the
   `invalid_image...` ones and so on) 400, any other code or none 500.
 - The upstream's answer is not a Responses API response (not JSON, no `output`, a token count that is no number): a
   `500` with the message "Internal server error"; the detail is logged, never sent. An item or content part with no

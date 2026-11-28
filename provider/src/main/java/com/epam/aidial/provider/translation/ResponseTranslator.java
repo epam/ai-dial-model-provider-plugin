@@ -234,8 +234,12 @@ final class ResponseTranslator {
 
     static ResponseFailedException failure(Response response) {
         return response.error()
-                .map(error -> new ResponseFailedException(
-                        ErrorCodes.status(error.code().asString()), error.message()))
+                .map(error -> {
+                    String code = error.code().asString();
+                    ErrorCodes.ClientError failure =
+                            ErrorCodes.clientError(ErrorCodes.status(code), code, error.message());
+                    return new ResponseFailedException(failure.status(), failure.message());
+                })
                 .orElseGet(() -> new ResponseFailedException(500, "The Responses API response has failed"));
     }
 

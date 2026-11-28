@@ -36,7 +36,8 @@ final class RequestTranslator {
         ResponseCreateParams.Builder body = ResponseCreateParams.builder();
         AnthropicJson.model(request).ifPresent(body::model);
         Dropped dropped = new Dropped();
-        InputItems.Result input = new InputItems(new ContentParts(dropped), names, dropped).of(request.messages());
+        ContentParts parts = new ContentParts(dropped);
+        InputItems.Result input = new InputItems(parts, names, dropped).of(request.messages());
         body.input(ResponseCreateParams.Input.ofResponse(input.items()));
         String instructions = instructions(request);
         if (!instructions.isEmpty()) {
@@ -68,7 +69,8 @@ final class RequestTranslator {
         return new Translation(
                 body,
                 new MessagesCacheHeaders(
-                        sentTools.size(), systemBlocks(request), !instructions.isEmpty(), input.itemOfBlock()));
+                        sentTools.size(), systemBlocks(request), !instructions.isEmpty(), input.itemOfBlock()),
+                parts.images());
     }
 
     /** The structured output: a JSON schema, which is all the Responses API takes of {@code output_config.format}. */
@@ -98,7 +100,8 @@ final class RequestTranslator {
                 .build());
     }
 
-    record Translation(ResponseCreateParams.Builder request, MessagesCacheHeaders cacheHeaders) {}
+    /** {@code images}: the image blocks of the messages that the request sends. */
+    record Translation(ResponseCreateParams.Builder request, MessagesCacheHeaders cacheHeaders, int images) {}
 
     /** The blocks of {@code system} as Core counts them: a string is one. */
     private static int systemBlocks(MessageCreateParams.Body request) {

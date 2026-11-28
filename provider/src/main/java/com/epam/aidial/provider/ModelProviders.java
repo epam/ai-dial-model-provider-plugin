@@ -73,7 +73,7 @@ public final class ModelProviders {
                         "/compat/bedrock",
                         bedrock,
                         TRANSLATOR_PREFIX,
-                        MessagesOverResponses.withCoreUpstream(CoreHandler::handle)),
+                        MessagesOverResponses.withCoreUpstream(CoreHandler::handle, config.maxInputImages())),
                 () -> close(vertx, clients, dial, aws));
     }
 
@@ -113,7 +113,7 @@ public final class ModelProviders {
                 new ApiDispatch(
                         AnthropicRoutes.PATHS,
                         new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, now),
-                        MessagesOverResponses.withOwnUpstream(responses::create)),
+                        MessagesOverResponses.withOwnUpstream(responses::create, config.maxInputImages())),
                 responses);
     }
 

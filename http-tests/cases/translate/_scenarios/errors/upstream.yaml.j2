@@ -1,5 +1,6 @@
 # What the upstream answers with a failure: the same status, in the Anthropic API's error body, with its message and its
-# headers.
+# headers. A size limit of the request (a 413, a 4xx over the maximum number of images, context_length_exceeded) is a
+# 400 whose message starts with "prompt is too long", the words Claude Code compacts the conversation on.
 ---
 name: {{ (mode ~ ": " ~ "upstream error keeps its status and message") | tojson }}
 mocks:
@@ -28,9 +29,21 @@ name: {{ (mode ~ ": " ~ "upstream error type follows the status, 404") | tojson 
 mocks: [{response: {status: 404, json: !replace {error: {message: 'no'}}}}]
 expect: {status: 404, json: !replace {type: error, error: {type: not_found_error, message: 'no'}}}
 ---
-name: {{ (mode ~ ": " ~ "upstream error type follows the status, 413") | tojson }}
+name: {{ (mode ~ ": " ~ "upstream 413 is a prompt that is too long") | tojson }}
 mocks: [{response: {status: 413, json: !replace {error: {message: big}}}}]
-expect: {status: 413, json: !replace {type: error, error: {type: request_too_large, message: big}}}
+expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: big'}}}
+---
+name: {{ (mode ~ ": " ~ "upstream 4xx over the maximum number of images is a prompt that is too long") | tojson }}
+mocks: [{response: {status: 400, json: !replace {error: {message: 'Exceeded maximum number of images (50) allowed in the request.', type: invalid_request_error}}}}]
+expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: Exceeded maximum number of images (50) allowed in the request.'}}}
+---
+name: {{ (mode ~ ": " ~ "upstream context_length_exceeded is a prompt that is too long") | tojson }}
+mocks: [{response: {status: 400, json: !replace {error: {message: too many tokens, type: invalid_request_error, code: context_length_exceeded}}}}]
+expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: too many tokens'}}}
+---
+name: {{ (mode ~ ": " ~ "upstream message that says the prompt is too long already is not prefixed again") | tojson }}
+mocks: [{response: {status: 413, json: !replace {error: {message: 'Prompt is too long: 1050000 tokens > 1000000 maximum'}}}}]
+expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: 'Prompt is too long: 1050000 tokens > 1000000 maximum'}}}
 ---
 name: {{ (mode ~ ": " ~ "upstream error type follows the status, another 4xx") | tojson }}
 mocks: [{response: {status: 422, json: !replace {error: {message: odd}}}}]
@@ -81,9 +94,9 @@ name: {{ (mode ~ ": " ~ "failed response of an invalid prompt is a 400") | tojso
 mocks: [{response: {json: {status: failed, error: {code: invalid_prompt, message: bad prompt}}}}]
 expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: bad prompt}}}
 ---
-name: {{ (mode ~ ": " ~ "failed response of a context that is too long is a 400") | tojson }}
+name: {{ (mode ~ ": " ~ "failed response of a context that is too long is a prompt that is too long") | tojson }}
 mocks: [{response: {json: {status: failed, error: {code: context_length_exceeded, message: long}}}}]
-expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: long}}}
+expect: {status: 400, json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: long'}}}
 ---
 name: {{ (mode ~ ": " ~ "failed response of a code the translator does not know is a 500") | tojson }}
 mocks: [{response: {json: {status: failed, error: {code: future_code, message: odd}}}}]

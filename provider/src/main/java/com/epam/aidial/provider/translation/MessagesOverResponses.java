@@ -12,6 +12,7 @@ import com.epam.aidial.provider.api.Handler;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.core.Answers;
 import com.epam.aidial.provider.core.Buffers;
+import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.json.Json;
 import com.epam.aidial.provider.upstream.AdapterErrors;
 import com.epam.aidial.provider.upstream.ClientGoneException;
@@ -54,9 +55,16 @@ public final class MessagesOverResponses implements Handler {
      */
     private final boolean callsCore;
 
+    /** The image blocks a request may hold ({@link Config#maxInputImages}); 0 for no limit. */
+    private final int maxInputImages;
+
     /** Served by an upstream of its own: it gets the model of the client's request. */
     public static MessagesOverResponses withOwnUpstream(Handler upstream) {
-        return new MessagesOverResponses(upstream, false);
+        return withOwnUpstream(upstream, Config.DEFAULT_MAX_INPUT_IMAGES);
+    }
+
+    public static MessagesOverResponses withOwnUpstream(Handler upstream, int maxInputImages) {
+        return new MessagesOverResponses(upstream, false, maxInputImages);
     }
 
     /**
@@ -64,12 +72,17 @@ public final class MessagesOverResponses implements Handler {
      * upstream} is {@link CoreHandler#handle}.
      */
     public static MessagesOverResponses withCoreUpstream(Handler upstream) {
-        return new MessagesOverResponses(upstream, true);
+        return withCoreUpstream(upstream, Config.DEFAULT_MAX_INPUT_IMAGES);
     }
 
-    private MessagesOverResponses(Handler upstream, boolean callsCore) {
+    public static MessagesOverResponses withCoreUpstream(Handler upstream, int maxInputImages) {
+        return new MessagesOverResponses(upstream, true, maxInputImages);
+    }
+
+    private MessagesOverResponses(Handler upstream, boolean callsCore, int maxInputImages) {
         this.upstream = upstream;
         this.callsCore = callsCore;
+        this.maxInputImages = maxInputImages;
     }
 
     @Override
@@ -90,6 +103,13 @@ public final class MessagesOverResponses implements Handler {
             return Future.succeededFuture(invalidRequest(e.getMessage()));
         } catch (AnthropicInvalidDataException e) {
             return Future.succeededFuture(invalidRequest(e.getMessage()));
+        }
+        if (maxInputImages > 0 && translated.images() > maxInputImages) {
+            // The backend would refuse it after a slow upload; these words make Claude Code compact and drop images
+            log.warn("Refusing a request of {} images: at most {} are allowed", translated.images(), maxInputImages);
+            return Future.succeededFuture(invalidRequest(ErrorCodes.PROMPT_TOO_LONG + ": " + translated.images()
+                    + " images > " + maxInputImages + " maximum (the model behind this endpoint accepts at most "
+                    + maxInputImages + " images per request)"));
         }
         String deployment = request.headers().get(DEPLOYMENT_HEADER);
         if (deployment == null || deployment.isEmpty()) {
@@ -164,27 +184,34 @@ public final class MessagesOverResponses implements Handler {
         return message;
     }
 
-    /** The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say). */
+    /**
+     * The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say); a size
+     * limit of the request as {@link ErrorCodes#clientError} says.
+     */
     private static AdapterResponse relayedError(AdapterResponse answer, byte[] body) {
         String text = new String(body, StandardCharsets.UTF_8);
-        AdapterResponse error = AnthropicErrors.error(
-                answer.status(), ErrorCodes.anthropicType(answer.status()), errorMessage(text, answer.status()));
+        Map<?, ?> json = errorObject(text);
+        String message = json.get("message") instanceof String m
+                ? m
+                : text.isEmpty() ? "The Responses API handler answered " + answer.status() : text;
+        String code = json.get("code") instanceof String c ? c : "";
+        ErrorCodes.ClientError failure = ErrorCodes.clientError(answer.status(), code, message);
+        AdapterResponse error =
+                AnthropicErrors.error(failure.status(), ErrorCodes.anthropicType(failure.status()), failure.message());
         copyHeaders(answer.headers(), error.headers());
         return error;
     }
 
-    /** The {@code error.message} of an OpenAI-shaped body, else the body's text, else a default. */
-    private static String errorMessage(String body, int status) {
+    /** The {@code error} object of an OpenAI-shaped body; empty for any other body. */
+    private static Map<?, ?> errorObject(String body) {
         try {
-            if (Json.parse(body) instanceof Map<?, ?> json
-                    && json.get("error") instanceof Map<?, ?> error
-                    && error.get("message") instanceof String message) {
-                return message;
+            if (Json.parse(body) instanceof Map<?, ?> json && json.get("error") instanceof Map<?, ?> error) {
+                return error;
             }
         } catch (Json.ParseException e) {
-            // not JSON: the text is the message
+            // not JSON: no error object
         }
-        return body.isEmpty() ? "The Responses API handler answered " + status : body;
+        return Map.of();
     }
 
     private static byte[] bytes(AdapterResponse answer) {

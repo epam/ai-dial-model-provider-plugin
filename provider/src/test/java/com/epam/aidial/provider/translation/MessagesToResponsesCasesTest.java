@@ -84,8 +84,9 @@ class MessagesToResponsesCasesTest {
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))),
                 UpstreamClient::close);
         Handler core = new DialCoreHttp(dialCore, config.dialUrl());
-        Handler service = new CompatRouter(
-                Map.of(ModelProviders.TRANSLATOR_PREFIX, MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
+        Handler service = new CompatRouter(Map.of(
+                ModelProviders.TRANSLATOR_PREFIX,
+                MessagesOverResponses.withCoreUpstream(CoreHandler::handle, config.maxInputImages())));
         Handler openai = ModelProviders.openaiMount(
                 vertx,
                 config,

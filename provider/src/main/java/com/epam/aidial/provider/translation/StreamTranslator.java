@@ -202,7 +202,9 @@ final class StreamTranslator {
 
         @Override
         public Void visitError(ResponseErrorEvent failure) {
-            error(ErrorCodes.status(failure.code().orElse("")), failure.message());
+            String code = failure.code().orElse("");
+            ErrorCodes.ClientError error = ErrorCodes.clientError(ErrorCodes.status(code), code, failure.message());
+            error(error.status(), error.message());
             return null;
         }
 

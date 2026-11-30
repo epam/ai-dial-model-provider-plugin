@@ -21,10 +21,10 @@ final class UpstreamAuth {
         this.clock = clock;
     }
 
-    Future<Authorizer> forRequest(Target target, MultiMap clientHeaders, RequestContext scope, String model) {
-        Future<Void> aborted = scope.aborted();
+    Future<Authorizer> forRequest(RequestContext ctx, Target target, MultiMap clientHeaders, String model) {
+        Future<Void> aborted = ctx.aborted();
         return switch (target) {
-            case Target.Bedrock aws -> signature(aws, clientHeaders, scope, model);
+            case Target.Bedrock aws -> signature(ctx, aws, clientHeaders, model);
             // Fetched now, not at authorize time: a failure answers the request.
             case Target.Foundry foundry ->
                 foundry.key() == null
@@ -39,15 +39,14 @@ final class UpstreamAuth {
         return Future.succeededFuture(authorizer);
     }
 
-    private Future<Authorizer> signature(
-            Target.Bedrock aws, MultiMap clientHeaders, RequestContext scope, String model) {
+    private Future<Authorizer> signature(RequestContext ctx, Target.Bedrock aws, MultiMap clientHeaders, String model) {
         Future<AwsCredentials.Provider> credentials =
                 switch (aws.credentials()) {
                     case BedrockCredentials.Fixed fixed -> Future.succeededFuture(fixed.provider());
                     case BedrockCredentials.TaggedPerRequest tagged ->
-                        tagged.role().provider(clientHeaders, scope, model);
+                        tagged.role().provider(ctx, clientHeaders, model);
                 };
         return credentials.map(
-                provider -> Authorizer.sigV4(provider, aws.signingRegion(), aws.service(), scope.aborted(), clock));
+                provider -> Authorizer.sigV4(provider, aws.signingRegion(), aws.service(), ctx.aborted(), clock));
     }
 }

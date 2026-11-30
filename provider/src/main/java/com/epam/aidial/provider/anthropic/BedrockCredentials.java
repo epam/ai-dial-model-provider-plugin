@@ -12,6 +12,6 @@ sealed interface BedrockCredentials {
     record TaggedPerRequest(TaggedRole role) implements BedrockCredentials {}
 
     interface TaggedRole {
-        Future<AwsCredentials.Provider> provider(MultiMap headers, RequestContext scope, String model);
+        Future<AwsCredentials.Provider> provider(RequestContext ctx, MultiMap headers, String model);
     }
 }

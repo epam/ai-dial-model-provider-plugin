@@ -52,11 +52,11 @@ public final class DialApi {
      * Fails with a {@link DownloadException} (the last status or transport error), or with ClientGoneException once
      * {@code aborted} completes.
      *
-     * @param scope the request the call is made for: its core makes the call, and its client going stops it
-     * @param path  starts with {@code /}
+     * @param ctx  the request the call is made for: its core makes the call, and its client going stops it
+     * @param path starts with {@code /}
      */
-    public Future<Buffer> get(RequestContext scope, String path, String key, Retry retry) {
-        return attempt(scope, path, key, retry, 1).compose(answer -> switch (answer) {
+    public Future<Buffer> get(RequestContext ctx, String path, String key, Retry retry) {
+        return attempt(ctx, path, key, retry, 1).compose(answer -> switch (answer) {
             case Answer.Response r ->
                 UpstreamClient.UpstreamResponse.isSuccess(r.status())
                         ? Future.succeededFuture(r.body())
@@ -66,12 +66,12 @@ public final class DialApi {
     }
 
     /** Resolves with the last answer, a 2xx or not, or the last failure as an {@code Answer.Failed}. */
-    private Future<Answer> attempt(RequestContext scope, String path, String key, Retry retry, int n) {
+    private Future<Answer> attempt(RequestContext ctx, String path, String key, Retry retry, int n) {
         MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", key);
-        Future<Void> aborted = scope.aborted();
+        Future<Void> aborted = ctx.aborted();
         AdapterRequest request =
-                new AdapterRequest(HttpMethod.GET, path, null, headers, Buffer.buffer(), aborted, scope.core());
-        return Answers.call(scope.core(), request)
+                new AdapterRequest(HttpMethod.GET, path, null, headers, Buffer.buffer(), aborted, ctx.core());
+        return Answers.call(ctx.core(), request)
                 .compose(Bodies::whole)
                 .map(response -> (Answer) new Answer.Response(response.status(), body(response)))
                 .recover(e -> Future.succeededFuture(new Answer.Failed(e)))
@@ -84,7 +84,7 @@ public final class DialApi {
                         return Future.succeededFuture(answer);
                     }
                     Promise<Answer> next = Promise.promise();
-                    vertx.setTimer(backoffMillis(n), t -> attempt(scope, path, key, retry, n + 1)
+                    vertx.setTimer(backoffMillis(n), t -> attempt(ctx, path, key, retry, n + 1)
                             .onComplete(next));
                     return next.future();
                 });

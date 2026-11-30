@@ -36,17 +36,17 @@ final class UpstreamAuth {
      *
      * @param model null when absent or on an endpoint without a body
      */
-    Future<Authorizer> forRequest(Target target, MultiMap clientHeaders, RequestContext scope, @Nullable String model) {
-        return credentials(target, clientHeaders, scope, model)
-                .map(authorizer -> bedrockAuth.checked(target, authorizer, scope.aborted()));
+    Future<Authorizer> forRequest(RequestContext ctx, Target target, MultiMap clientHeaders, @Nullable String model) {
+        return credentials(ctx, target, clientHeaders, model)
+                .map(authorizer -> bedrockAuth.checked(target, authorizer, ctx.aborted()));
     }
 
     private Future<Authorizer> credentials(
-            Target t, MultiMap clientHeaders, RequestContext scope, @Nullable String model) {
+            RequestContext ctx, Target t, MultiMap clientHeaders, @Nullable String model) {
         Secret key = t.key();
         if (key != null && key.value().isEmpty()) {
             return t.bedrock() != null
-                    ? bedrockAuth.credentials(t, BedrockAuth.Key.EMPTY, null, clientHeaders, scope)
+                    ? bedrockAuth.credentials(ctx, t, BedrockAuth.Key.EMPTY, null, clientHeaders)
                     : Future.failedFuture(UpstreamRefusedException.misconfigured(MISSING_CREDENTIALS));
         }
         if (key != null) {
@@ -61,9 +61,9 @@ final class UpstreamAuth {
             return Future.failedFuture(UpstreamRefusedException.missingKey());
         }
         if (t.bedrock() != null) {
-            return bedrockAuth.credentials(t, BedrockAuth.Key.UNSET, model, clientHeaders, scope);
+            return bedrockAuth.credentials(ctx, t, BedrockAuth.Key.UNSET, model, clientHeaders);
         }
-        return azure.token(scope.aborted()).map(token -> header(t, "Authorization", "Bearer " + token));
+        return azure.token(ctx.aborted()).map(token -> header(t, "Authorization", "Bearer " + token));
     }
 
     /**

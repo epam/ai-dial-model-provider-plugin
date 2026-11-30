@@ -86,12 +86,12 @@ public final class SessionTags {
      * model is null when the request has none (a route without a body, or a body whose model is no string). Fails with
      * a {@link CredentialsUnavailableException}, or ClientGoneException when the client goes.
      *
+     * @param ctx     the request: the user info is fetched through its core
      * @param headers the request's headers: the user info is that of their API key
-     * @param scope   the request: the user info is fetched through its core
      */
-    public Future<AwsCredentials.Session> resolve(MultiMap headers, RequestContext scope, @Nullable String model) {
+    public Future<AwsCredentials.Session> resolve(RequestContext ctx, MultiMap headers, @Nullable String model) {
         String modelValue = modelValue(model);
-        Future<Map<String, Object>> info = userInfoTags.isEmpty() ? Future.succeededFuture() : userInfo(headers, scope);
+        Future<Map<String, Object>> info = userInfoTags.isEmpty() ? Future.succeededFuture() : userInfo(ctx, headers);
         return info.map(user -> fit(tagged(modelValue, user)))
                 .recover(e -> Future.failedFuture(
                         e instanceof ClientGoneException
@@ -113,8 +113,8 @@ public final class SessionTags {
      * A transport failure is retried, a status is not. Null when not fetched: no api-key, or a failure (logged); an
      * empty api-key fails the request.
      */
-    private Future<Map<String, Object>> userInfo(MultiMap headers, RequestContext scope) {
-        Future<Void> aborted = scope.aborted();
+    private Future<Map<String, Object>> userInfo(RequestContext ctx, MultiMap headers) {
+        Future<Void> aborted = ctx.aborted();
         String key = headers.get("Api-Key");
         if (key == null) {
             log.warn("Skipping UserInfo AWS STS session tags; the request carries no DIAL API key");
@@ -124,7 +124,7 @@ public final class SessionTags {
             // the DIAL client refuses an empty key
             return Future.failedFuture(new IllegalStateException("empty api-key header"));
         }
-        return dial.get(scope, DialApi.USER_INFO, key, DialApi.Retry.TRANSPORT)
+        return dial.get(ctx, DialApi.USER_INFO, key, DialApi.Retry.TRANSPORT)
                 .map(body -> parseUserInfo(body.getBytes()))
                 .recover(ClientGoneException.unlessGone(aborted, e -> {
                     log.atWarn()

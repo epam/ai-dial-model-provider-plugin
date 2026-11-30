@@ -209,7 +209,7 @@ class SessionTagsTest {
         SessionTags tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
         assertEquals(
                 "BedrockAccessSession: m=x",
-                describe(await(tags.resolve(headers("ka"), new RequestContext(NEVER, Requests.NO_CORE), "x"))),
+                describe(await(tags.resolve(new RequestContext(NEVER, Requests.NO_CORE), headers("ka"), "x"))),
                 "a core that cannot call DIAL Core: the user info tags are skipped");
     }
 
@@ -223,7 +223,7 @@ class SessionTagsTest {
         SessionTags tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
         assertEquals(
                 "Project_p: m=x p=p",
-                describe(await(tags.resolve(headers("ka"), new RequestContext(NEVER, recording), "x"))));
+                describe(await(tags.resolve(new RequestContext(NEVER, recording), headers("ka"), "x"))));
         assertEquals(1, sent.size());
         assertEquals(HttpMethod.GET, sent.get(0).method());
         assertEquals("/v1/user/info", sent.get(0).path());
@@ -259,7 +259,7 @@ class SessionTagsTest {
                     model != null && Json.parseOrNull(model.getBytes(StandardCharsets.UTF_8)) instanceof String text
                             ? text
                             : null;
-            return describe(await(st.resolve(headers(apiKey), new RequestContext(NEVER, core), stringModel)));
+            return describe(await(st.resolve(new RequestContext(NEVER, core), headers(apiKey), stringModel)));
         } catch (ExecutionException e) {
             return "error";
         }

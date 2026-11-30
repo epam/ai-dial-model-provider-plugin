@@ -9,4 +9,4 @@ import io.vertx.core.Future;
  * @param aborted see {@link AdapterRequest#aborted()}
  * @param core    see {@link AdapterRequest#core()}
  */
-public record RequestScope(Future<Void> aborted, Handler core) {}
+public record RequestContext(Future<Void> aborted, Handler core) {}

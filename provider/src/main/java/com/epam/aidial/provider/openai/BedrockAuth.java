@@ -1,6 +1,6 @@
 package com.epam.aidial.provider.openai;
 
-import com.epam.aidial.provider.api.RequestScope;
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentialSettings;
@@ -51,7 +51,7 @@ final class BedrockAuth {
     }
 
     Future<Authorizer> credentials(
-            Target t, Key key, @Nullable String model, MultiMap clientHeaders, RequestScope scope) {
+            Target t, Key key, @Nullable String model, MultiMap clientHeaders, RequestContext scope) {
         if (key == Key.EMPTY && t.mantle()) {
             return refused(scope.aborted(), "The `api_key` argument must not be empty.");
         }
@@ -66,7 +66,7 @@ final class BedrockAuth {
             AwsCredentials.CredentialSet c,
             @Nullable String model,
             MultiMap clientHeaders,
-            RequestScope scope) {
+            RequestContext scope) {
         Future<Void> aborted = scope.aborted();
         Future<SigV4.Credentials> keys = Future.succeededFuture(
                 c.keyId().isEmpty()

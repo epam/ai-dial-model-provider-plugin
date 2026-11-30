@@ -3,7 +3,7 @@ package com.epam.aidial.provider.core;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.api.AdapterResponse;
 import com.epam.aidial.provider.api.Body;
-import com.epam.aidial.provider.api.RequestScope;
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.upstream.ClientGoneException;
 import com.epam.aidial.provider.upstream.UpstreamClient;
 import io.vertx.core.Future;
@@ -55,7 +55,7 @@ public final class DialApi {
      * @param scope the request the call is made for: its core makes the call, and its client going stops it
      * @param path  starts with {@code /}
      */
-    public Future<Buffer> get(RequestScope scope, String path, String key, Retry retry) {
+    public Future<Buffer> get(RequestContext scope, String path, String key, Retry retry) {
         return attempt(scope, path, key, retry, 1).compose(answer -> switch (answer) {
             case Answer.Response r ->
                 UpstreamClient.UpstreamResponse.isSuccess(r.status())
@@ -66,7 +66,7 @@ public final class DialApi {
     }
 
     /** Resolves with the last answer, a 2xx or not, or the last failure as an {@code Answer.Failed}. */
-    private Future<Answer> attempt(RequestScope scope, String path, String key, Retry retry, int n) {
+    private Future<Answer> attempt(RequestContext scope, String path, String key, Retry retry, int n) {
         MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", key);
         Future<Void> aborted = scope.aborted();
         AdapterRequest request =

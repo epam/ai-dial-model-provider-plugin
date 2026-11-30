@@ -1,6 +1,6 @@
 package com.epam.aidial.provider.credentials;
 
-import com.epam.aidial.provider.api.RequestScope;
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
 import com.epam.aidial.provider.json.Json;
@@ -89,7 +89,7 @@ public final class SessionTags {
      * @param headers the request's headers: the user info is that of their API key
      * @param scope   the request: the user info is fetched through its core
      */
-    public Future<AwsCredentials.Session> resolve(MultiMap headers, RequestScope scope, @Nullable String model) {
+    public Future<AwsCredentials.Session> resolve(MultiMap headers, RequestContext scope, @Nullable String model) {
         String modelValue = modelValue(model);
         Future<Map<String, Object>> info = userInfoTags.isEmpty() ? Future.succeededFuture() : userInfo(headers, scope);
         return info.map(user -> fit(tagged(modelValue, user)))
@@ -113,7 +113,7 @@ public final class SessionTags {
      * A transport failure is retried, a status is not. Null when not fetched: no api-key, or a failure (logged); an
      * empty api-key fails the request.
      */
-    private Future<Map<String, Object>> userInfo(MultiMap headers, RequestScope scope) {
+    private Future<Map<String, Object>> userInfo(MultiMap headers, RequestContext scope) {
         Future<Void> aborted = scope.aborted();
         String key = headers.get("Api-Key");
         if (key == null) {

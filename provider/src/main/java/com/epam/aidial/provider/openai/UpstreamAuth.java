@@ -1,6 +1,6 @@
 package com.epam.aidial.provider.openai;
 
-import com.epam.aidial.provider.api.RequestScope;
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentials;
@@ -36,13 +36,13 @@ final class UpstreamAuth {
      *
      * @param model null when absent or on an endpoint without a body
      */
-    Future<Authorizer> forRequest(Target target, MultiMap clientHeaders, RequestScope scope, @Nullable String model) {
+    Future<Authorizer> forRequest(Target target, MultiMap clientHeaders, RequestContext scope, @Nullable String model) {
         return credentials(target, clientHeaders, scope, model)
                 .map(authorizer -> bedrockAuth.checked(target, authorizer, scope.aborted()));
     }
 
     private Future<Authorizer> credentials(
-            Target t, MultiMap clientHeaders, RequestScope scope, @Nullable String model) {
+            Target t, MultiMap clientHeaders, RequestContext scope, @Nullable String model) {
         Secret key = t.key();
         if (key != null && key.value().isEmpty()) {
             return t.bedrock() != null

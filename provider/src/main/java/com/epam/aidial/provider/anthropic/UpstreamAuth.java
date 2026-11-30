@@ -1,6 +1,6 @@
 package com.epam.aidial.provider.anthropic;
 
-import com.epam.aidial.provider.api.RequestScope;
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
@@ -21,7 +21,7 @@ final class UpstreamAuth {
         this.clock = clock;
     }
 
-    Future<Authorizer> forRequest(Target target, MultiMap clientHeaders, RequestScope scope, String model) {
+    Future<Authorizer> forRequest(Target target, MultiMap clientHeaders, RequestContext scope, String model) {
         Future<Void> aborted = scope.aborted();
         return switch (target) {
             case Target.Bedrock aws -> signature(aws, clientHeaders, scope, model);
@@ -39,7 +39,8 @@ final class UpstreamAuth {
         return Future.succeededFuture(authorizer);
     }
 
-    private Future<Authorizer> signature(Target.Bedrock aws, MultiMap clientHeaders, RequestScope scope, String model) {
+    private Future<Authorizer> signature(
+            Target.Bedrock aws, MultiMap clientHeaders, RequestContext scope, String model) {
         Future<AwsCredentials.Provider> credentials =
                 switch (aws.credentials()) {
                     case BedrockCredentials.Fixed fixed -> Future.succeededFuture(fixed.provider());

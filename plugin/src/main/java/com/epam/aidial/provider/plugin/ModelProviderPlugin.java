@@ -67,10 +67,6 @@ final class ModelProviderPlugin implements Plugin {
                 .map(response -> new Answer(context, response, aborted));
     }
 
-    /**
-     * The call to DIAL Core through the host, which serves any route of Core's API: a create operation (a POST with a
-     * body), or a GET such as the user info of the caller (no body).
-     */
     static Handler coreCall(HostDelegate host, Future<Void> aborted) {
         return call -> {
             ObjectNode body;

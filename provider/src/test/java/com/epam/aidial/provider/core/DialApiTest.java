@@ -84,7 +84,7 @@ class DialApiTest {
             Handler core = http(dial.url() + c.getKey());
             assertEquals(
                     "{\"roles\":[]}",
-                    await(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT))
+                    await(api.getUserInfo(new RequestContext(NEVER, core), "k1"))
                             .toString());
             MockUpstream.Seen seen = dial.last();
             assertEquals(c.getValue(), seen.path(), c.getKey());
@@ -102,8 +102,7 @@ class DialApiTest {
         };
         assertEquals(
                 "{\"roles\":[\"r\"]}",
-                await(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT))
-                        .toString());
+                await(api.getUserInfo(new RequestContext(NEVER, core), "k1")).toString());
         assertEquals(1, asked.size());
         AdapterRequest request = asked.get(0);
         assertEquals(HttpMethod.GET, request.method());
@@ -122,8 +121,7 @@ class DialApiTest {
                 new Body.Stream(new Chunks(List.of("{\"ro", "les\":[]}")).pipe())));
         assertEquals(
                 "{\"roles\":[]}",
-                await(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT))
-                        .toString());
+                await(api.getUserInfo(new RequestContext(NEVER, core), "k1")).toString());
     }
 
     @Test
@@ -132,15 +130,13 @@ class DialApiTest {
         resets = 2;
         assertEquals(
                 "{\"roles\":[]}",
-                await(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT))
-                        .toString());
+                await(api.getUserInfo(new RequestContext(NEVER, core), "k1")).toString());
         assertEquals(3, calls.get());
 
         calls.set(0);
         resets = 3;
         DialApi.DownloadException e = assertInstanceOf(
-                DialApi.DownloadException.class,
-                failure(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT)));
+                DialApi.DownloadException.class, failure(api.getUserInfo(new RequestContext(NEVER, core), "k1")));
         assertNotNull(e.getCause(), "the transport failure that ended the attempts");
         assertEquals(3, calls.get());
     }
@@ -153,8 +149,7 @@ class DialApiTest {
             return Future.failedFuture(new IllegalStateException("the host is closed"));
         };
         DialApi.DownloadException e = assertInstanceOf(
-                DialApi.DownloadException.class,
-                failure(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT)));
+                DialApi.DownloadException.class, failure(api.getUserInfo(new RequestContext(NEVER, core), "k1")));
         assertEquals("the host is closed", e.getMessage());
         assertEquals(3, attempts.get());
     }
@@ -166,8 +161,7 @@ class DialApiTest {
         };
         assertEquals(
                 "bug",
-                failure(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT))
-                        .getMessage());
+                failure(api.getUserInfo(new RequestContext(NEVER, core), "k1")).getMessage());
     }
 
     @Test
@@ -178,7 +172,7 @@ class DialApiTest {
             int before = dial.seen().size();
             assertEquals(
                     "DIAL answered " + status,
-                    failure(api.get(new RequestContext(NEVER, core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT))
+                    failure(api.getUserInfo(new RequestContext(NEVER, core), "k1"))
                             .getMessage());
             assertEquals(before + 1, dial.seen().size(), status + " is not retried; a redirect is not followed");
         }
@@ -186,10 +180,12 @@ class DialApiTest {
         int before = dial.seen().size();
         assertEquals(
                 "DIAL answered 429",
-                failure(api.get(
+                failure(api.request(
                                 new RequestContext(NEVER, core),
+                                HttpMethod.GET,
                                 DialApi.USER_INFO,
                                 "k1",
+                                Buffer.buffer(),
                                 DialApi.Retry.TRANSPORT_AND_STATUS))
                         .getMessage());
         assertEquals(before + 3, dial.seen().size());
@@ -206,9 +202,7 @@ class DialApiTest {
             r.connection().close();
         });
         assertInstanceOf(
-                ClientGoneException.class,
-                failure(api.get(
-                        new RequestContext(aborted.future(), core), DialApi.USER_INFO, "k1", DialApi.Retry.TRANSPORT)));
+                ClientGoneException.class, failure(api.getUserInfo(new RequestContext(aborted.future(), core), "k1")));
         assertEquals(1, calls.get());
     }
 

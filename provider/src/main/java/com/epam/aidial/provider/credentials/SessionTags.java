@@ -124,7 +124,7 @@ public final class SessionTags {
             // the DIAL client refuses an empty key
             return Future.failedFuture(new IllegalStateException("empty api-key header"));
         }
-        return dial.get(ctx, DialApi.USER_INFO, key, DialApi.Retry.TRANSPORT)
+        return dial.getUserInfo(ctx, key)
                 .map(body -> parseUserInfo(body.getBytes()))
                 .recover(ClientGoneException.unlessGone(aborted, e -> {
                     log.atWarn()

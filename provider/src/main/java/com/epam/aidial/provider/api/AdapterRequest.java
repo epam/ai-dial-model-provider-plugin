@@ -87,6 +87,10 @@ public record AdapterRequest(
         }
     }
 
+    public RequestContext context() {
+        return new RequestContext(aborted, core);
+    }
+
     public AdapterRequest withHeaders(MultiMap newHeaders) {
         return new AdapterRequest(method, path, query, newHeaders, body, aborted, core);
     }

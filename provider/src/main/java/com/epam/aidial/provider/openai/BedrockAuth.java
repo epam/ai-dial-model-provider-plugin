@@ -1,5 +1,6 @@
 package com.epam.aidial.provider.openai;
 
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentialSettings;
@@ -50,22 +51,23 @@ final class BedrockAuth {
     }
 
     Future<Authorizer> credentials(
-            Target t, Key key, @Nullable String model, MultiMap clientHeaders, Future<Void> aborted) {
+            RequestContext ctx, Target t, Key key, @Nullable String model, MultiMap clientHeaders) {
         if (key == Key.EMPTY && t.mantle()) {
-            return refused(aborted, "The `api_key` argument must not be empty.");
+            return refused(ctx.aborted(), "The `api_key` argument must not be empty.");
         }
         AwsCredentials.CredentialSet c = key == Key.EMPTY
                 ? NO_CREDENTIALS
                 : settings.overlay(t.extra().aws()).credentialSet();
-        return bedrockKeys(t, c, model, clientHeaders, aborted);
+        return bedrockKeys(ctx, t, c, model, clientHeaders);
     }
 
     private Future<Authorizer> bedrockKeys(
+            RequestContext ctx,
             Target t,
             AwsCredentials.CredentialSet c,
             @Nullable String model,
-            MultiMap clientHeaders,
-            Future<Void> aborted) {
+            MultiMap clientHeaders) {
+        Future<Void> aborted = ctx.aborted();
         Future<SigV4.Credentials> keys = Future.succeededFuture(
                 c.keyId().isEmpty()
                         ? null
@@ -74,7 +76,7 @@ final class BedrockAuth {
         if (!c.roleArn().isEmpty()) {
             Future<AwsCredentials.Session> session = sessionTags == null
                     ? Future.succeededFuture(AwsCredentials.Session.NONE)
-                    : sessionTags.resolve(clientHeaders, model, aborted);
+                    : sessionTags.resolve(ctx, clientHeaders, model);
             // Passed on as keys: one STS call at most per request.
             keys = aws.taggedProvider(c, t.bedrock().region(), "", session, AwsCredentials.OPENAI_ROLE_WINDOW)
                     .compose(provider -> provider.credentials(aborted));

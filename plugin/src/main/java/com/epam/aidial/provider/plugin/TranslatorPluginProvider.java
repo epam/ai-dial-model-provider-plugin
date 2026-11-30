@@ -24,10 +24,9 @@ public final class TranslatorPluginProvider implements PluginProvider {
     }
 
     public ObjectNode settingsSchema() {
-        return Schemas.of(TranslatorSettings.class);
+        return JsonSchema.of(TranslatorSettings.class);
     }
 
-    /** The schema checks the settings, and the translator reads none. */
     @Override
     public List<Problem> validate(ObjectNode node) {
         return List.of();

@@ -9,15 +9,11 @@ import com.github.victools.jsonschema.generator.SchemaVersion;
 import com.github.victools.jsonschema.module.jackson.JacksonModule;
 import com.github.victools.jsonschema.module.jackson.JacksonOption;
 
-/**
- * The JSON Schema (draft-07) of a settings model, derived from its Jackson annotations. It is the strict one: reading
- * an entry is lax.
- */
-final class Schemas {
+final class JsonSchema {
 
-    private Schemas() {}
+    private JsonSchema() {}
 
-    static ObjectNode of(Class<?> settings) {
+    static ObjectNode of(Class<?> clazz) {
         var config = new SchemaGeneratorConfigBuilder(SchemaVersion.DRAFT_7, OptionPreset.PLAIN_JSON)
                 .with(new JacksonModule(
                         JacksonOption.RESPECT_JSONPROPERTY_REQUIRED,
@@ -26,6 +22,6 @@ final class Schemas {
                 .with(Option.INLINE_ALL_SCHEMAS)
                 .with(Option.MAP_VALUES_AS_ADDITIONAL_PROPERTIES)
                 .with(Option.FORBIDDEN_ADDITIONAL_PROPERTIES_BY_DEFAULT);
-        return new SchemaGenerator(config.build()).generateSchema(settings);
+        return new SchemaGenerator(config.build()).generateSchema(clazz);
     }
 }

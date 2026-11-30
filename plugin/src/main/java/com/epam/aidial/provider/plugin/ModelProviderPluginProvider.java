@@ -41,7 +41,7 @@ public final class ModelProviderPluginProvider implements PluginProvider {
     }
 
     public ObjectNode settingsSchema() {
-        return Schemas.of(Settings.class);
+        return JsonSchema.of(Settings.class);
     }
 
     @Override

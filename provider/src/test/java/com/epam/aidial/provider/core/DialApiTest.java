@@ -33,7 +33,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The GET of DIAL Core through the core of a request: its retries, and what it asks of the core. */
 class DialApiTest {
 
     private static final Future<Void> NEVER = Promise.<Void>promise().future();
@@ -62,7 +61,6 @@ class DialApiTest {
         await(vertx.close());
     }
 
-    /** What a service's requests have: DIAL Core over HTTP at DIAL_URL. */
     private Handler http(String dialUrl) {
         Config config = Config.from(Map.of("DIAL_URL", dialUrl));
         return new DialCoreHttp(

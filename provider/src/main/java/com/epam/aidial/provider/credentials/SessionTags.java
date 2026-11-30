@@ -67,7 +67,6 @@ public final class SessionTags {
         return config.sessionTags() == null ? null : new SessionTags(config.sessionTags(), dial);
     }
 
-    /** Whether a tag takes its value from the DIAL user info. */
     public static boolean usesUserInfo(Config config) {
         return config.sessionTags() != null
                 && config.sessionTags().values().stream().anyMatch(source -> source.startsWith(USER_INFO_PREFIX));
@@ -86,7 +85,6 @@ public final class SessionTags {
      * model is null when the request has none (a route without a body, or a body whose model is no string). Fails with
      * a {@link CredentialsUnavailableException}, or ClientGoneException when the client goes.
      *
-     * @param ctx     the request: the user info is fetched through its core
      * @param headers the request's headers: the user info is that of their API key
      */
     public Future<AwsCredentials.Session> resolve(RequestContext ctx, MultiMap headers, @Nullable String model) {

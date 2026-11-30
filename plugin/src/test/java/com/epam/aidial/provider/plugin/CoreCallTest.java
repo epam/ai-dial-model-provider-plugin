@@ -30,7 +30,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
-/** What the plugin asks of DIAL Core through its host: any method, a body or none. */
 class CoreCallTest {
 
     private final List<Call> calls = new ArrayList<>();
@@ -132,7 +131,6 @@ class CoreCallTest {
         }
     }
 
-    /** A stream with no data that never ends: the tests do not read it. */
     private static final class Empty implements ReadStream<Buffer> {
 
         @Override

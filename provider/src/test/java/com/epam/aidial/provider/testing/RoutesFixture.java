@@ -68,7 +68,6 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
         return mock;
     }
 
-    /** The requests that follow call DIAL Core at the mock's URL over HTTP, as a service's requests do. */
     public void coreAtMock() {
         Config config = Config.from(Map.of("DIAL_URL", mock.url()));
         core = new DialCoreHttp(

@@ -91,8 +91,8 @@ public final class DialApi {
         return true;
     }
 
+    /** 0.5 s * 2^n, jittered by up to 0.5 s either way, at least 1 ms. */
     private static long backoffMillis(int n) {
-        /** 0.5 s * 2^n, jittered by up to 0.5 s either way, at least 1 ms. */
         long millis =
                 (long) (((1 << n) / 2.0 - 0.5 + ThreadLocalRandom.current().nextDouble()) * 1000);
         return Math.max(1, millis);

@@ -28,7 +28,7 @@ public final class Config {
 
     private static final Pattern RESPONSES_SUFFIX = Pattern.compile("/responses(?:/.*)?$");
     private static final Duration TEN_MINUTES = Duration.ofMinutes(10);
-    private static final String DEFAULT_PORT = "5000";
+    private static final int DEFAULT_PORT = 5000;
 
     private final Settings settings;
     private final int port;
@@ -69,13 +69,13 @@ public final class Config {
      * @throws ConfigException for the first setting that is refused
      */
     public static Config from(Map<String, String> environment) {
-        int port = parsePort(environment.getOrDefault("PORT", DEFAULT_PORT));
+        int port = environment.containsKey("PORT") ? parsePort(environment.get("PORT")) : DEFAULT_PORT;
         return new Config(Settings.from(environment), port);
     }
 
     /** For the settings that are not a process's: the port is the default one, as there is no server to listen. */
     public static Config from(Settings settings) {
-        return new Config(settings, Integer.parseInt(DEFAULT_PORT));
+        return new Config(settings, DEFAULT_PORT);
     }
 
     public int port() {

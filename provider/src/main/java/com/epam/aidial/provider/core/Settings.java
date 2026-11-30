@@ -1,6 +1,7 @@
 package com.epam.aidial.provider.core;
 
 import com.epam.aidial.provider.api.ConfigException;
+import com.epam.aidial.provider.api.ConfigException.Source;
 import com.fasterxml.jackson.annotation.JsonClassDescription;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
@@ -248,16 +249,16 @@ public record Settings(
         try {
             return MAPPER.treeToValue(mergeWithEnvironment(entry, environment), Settings.class);
         } catch (JsonProcessingException e) {
-            throw invalid(e);
+            throw invalid(e, entry, environment);
         }
     }
 
-    /** The environment's settings but the adapter, under the entry's. */
+    /** The environment's settings, under the entry's. */
     private static ObjectNode mergeWithEnvironment(ObjectNode entry, Map<String, String> environment) {
         ObjectNode merged = MAPPER.createObjectNode();
         Arrays.stream(Settings.class.getRecordComponents())
                 .map(Settings::name)
-                .filter(name -> !name.equals(ADAPTER) && lookup(name, environment) != null)
+                .filter(name -> lookup(name, environment) != null)
                 .forEach(name -> merged.set(name, environment(name, lookup(name, environment))));
         entry.properties().stream()
                 .filter(property -> !property.getValue().isNull())
@@ -265,8 +266,14 @@ public record Settings(
         return merged;
     }
 
-    /** A proxy is set by its lower-case name, else by its upper-case name, even when the lower-case one is empty. */
+    /**
+     * The environment has no adapter. A proxy is set by its lower-case name, else by its upper-case name, even when the
+     * lower-case one is empty.
+     */
     private static @Nullable String lookup(String name, Map<String, String> environment) {
+        if (name.equals(ADAPTER)) {
+            return null;
+        }
         String value = environment.get(name);
         return value == null && PROXIES.contains(name) ? environment.get(name.toUpperCase(Locale.ROOT)) : value;
     }
@@ -286,8 +293,12 @@ public record Settings(
         return MAPPER.getNodeFactory().textNode(text);
     }
 
-    /** Without the cause: the message of Jackson holds the value, which may be a credential. */
-    private static ConfigException invalid(JsonProcessingException e) {
+    /**
+     * Without the cause: the message of Jackson holds the value, which may be a credential. The value is the
+     * environment's when the environment has it and the entry does not.
+     */
+    private static ConfigException invalid(
+            JsonProcessingException e, ObjectNode entry, Map<String, String> environment) {
         if (e instanceof JsonMappingException mapping) {
             for (Throwable cause = mapping; cause != null; cause = cause.getCause()) {
                 if (cause instanceof ConfigException config) {
@@ -296,10 +307,12 @@ public record Settings(
             }
             if (!mapping.getPath().isEmpty()) {
                 String name = mapping.getPath().getFirst().getFieldName();
-                return new ConfigException(name, name + " is invalid");
+                boolean fromEnvironment = !entry.hasNonNull(name) && lookup(name, environment) != null;
+                return new ConfigException(
+                        fromEnvironment ? Source.ENVIRONMENT : Source.PLUGIN_SETTINGS, name, name + " is invalid");
             }
         }
-        return new ConfigException("", "the settings are invalid");
+        return new ConfigException(Source.PLUGIN_SETTINGS, "", "the settings are invalid");
     }
 
     private static String name(RecordComponent component) {

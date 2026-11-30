@@ -142,7 +142,7 @@ class ConfigTest {
     void invalidSettingsStopTheStart(Map<String, String> settings, String message) {
         ConfigException e = assertThrows(ConfigException.class, () -> Config.from(settings));
         assertEquals(message, e.getMessage());
-        assertTrue(message.startsWith(e.setting() + " "));
+        assertTrue(message.startsWith(e.fieldName() + " "));
     }
 
     @ParameterizedTest(name = "[{0}]")

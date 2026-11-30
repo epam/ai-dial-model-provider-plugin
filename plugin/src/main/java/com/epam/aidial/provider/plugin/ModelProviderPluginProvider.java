@@ -4,6 +4,7 @@ import com.epam.aidial.core.plugin.Plugin;
 import com.epam.aidial.core.plugin.PluginProvider;
 import com.epam.aidial.provider.ModelProviders;
 import com.epam.aidial.provider.api.ConfigException;
+import com.epam.aidial.provider.api.ConfigException.Source;
 import com.epam.aidial.provider.core.Adapter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.Settings;
@@ -43,15 +44,15 @@ public final class ModelProviderPluginProvider implements PluginProvider {
         return Schemas.of(Settings.class);
     }
 
-    /** DIAL Core checks no schema before the plugin API of 0.51.0: the entry is read here, as `create` would. */
     @Override
     public List<Problem> validate(ObjectNode node) {
         try {
-            Config.from(Settings.of(node, environment));
+            Settings.of(node, environment);
             return List.of();
         } catch (ConfigException e) {
-            boolean entry = Settings.ADAPTER.equals(e.setting()) || node.hasNonNull(e.setting());
-            return List.of(new Problem(entry ? e.setting() : "", e.getMessage()));
+            Source source = e.source();
+            String message = source == null ? e.getMessage() : e.getMessage() + " (" + source.label() + ")";
+            return List.of(new Problem(e.fieldName(), message));
         }
     }
 

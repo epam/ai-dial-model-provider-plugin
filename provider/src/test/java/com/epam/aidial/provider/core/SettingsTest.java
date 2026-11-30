@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.epam.aidial.provider.api.ConfigException;
+import com.epam.aidial.provider.api.ConfigException.Source;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.Map;
@@ -47,7 +48,8 @@ class SettingsTest {
     void entryNeedsAnAdapter() {
         ConfigException e = assertThrows(
                 ConfigException.class, () -> Settings.of(MAPPER.createObjectNode(), Map.of("adapter", "openai")));
-        assertEquals("adapter", e.setting());
+        assertEquals("adapter", e.fieldName());
+        assertEquals(Source.PLUGIN_SETTINGS, e.source(), "the environment sets no adapter");
         assertEquals("adapter is invalid", e.getMessage());
     }
 
@@ -136,6 +138,15 @@ class SettingsTest {
         ConfigException e = assertThrows(
                 ConfigException.class, () -> Settings.of(entry("{}"), Map.of("HTTP_MAX_CONNECTIONS", "many")));
         assertEquals("HTTP_MAX_CONNECTIONS is invalid", e.getMessage());
+        assertEquals(Source.ENVIRONMENT, e.source());
+    }
+
+    @Test
+    void refusedValueOfTheEntryIsNotTheEnvironments() throws Exception {
+        Map<String, String> environment = Map.of("HTTP_MAX_CONNECTIONS", "5");
+        ConfigException e = assertThrows(
+                ConfigException.class, () -> Settings.of(entry("{\"HTTP_MAX_CONNECTIONS\": \"many\"}"), environment));
+        assertEquals(Source.PLUGIN_SETTINGS, e.source(), "the entry wins, so its value is the one refused");
     }
 
     @ParameterizedTest(name = "[{0}]")
@@ -159,7 +170,8 @@ class SettingsTest {
     void entryOfAnotherTypeIsRefused(String json, String message) throws Exception {
         ConfigException e = refused(json);
         assertEquals(message, e.getMessage());
-        assertEquals(message.substring(0, message.indexOf(' ')), e.setting());
+        assertEquals(message.substring(0, message.indexOf(' ')), e.fieldName());
+        assertEquals(Source.PLUGIN_SETTINGS, e.source());
     }
 
     @Test

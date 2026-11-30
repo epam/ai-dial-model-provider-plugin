@@ -1,6 +1,7 @@
 package com.epam.aidial.provider.core;
 
 import com.epam.aidial.provider.api.ConfigException;
+import com.epam.aidial.provider.api.ConfigException.Source;
 import com.epam.aidial.provider.upstream.Limits;
 import com.epam.aidial.provider.upstream.Limits.PoolWait;
 import com.epam.aidial.provider.upstream.Proxies;
@@ -244,10 +245,10 @@ public final class Config {
         try {
             port = Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            throw new ConfigException("PORT", message, e);
+            throw new ConfigException(Source.ENVIRONMENT, "PORT", message, e);
         }
         if (port < 0 || port > 65535) {
-            throw new ConfigException("PORT", message);
+            throw new ConfigException(Source.ENVIRONMENT, "PORT", message);
         }
         return port;
     }

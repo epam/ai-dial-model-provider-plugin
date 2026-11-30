@@ -84,7 +84,7 @@ class ProxiesTest {
         ConfigException e = assertThrows(
                 ConfigException.class,
                 () -> proxies(Map.of("http_proxy", "proxy.test:1", "no_proxy", "host.test:99999999999")));
-        assertEquals("no_proxy", e.setting());
+        assertEquals("no_proxy", e.fieldName());
         assertEquals("no_proxy has an entry with a port above 65535", e.getMessage());
         assertEquals(
                 "no_proxy has an entry with a port above 65535",
@@ -98,7 +98,7 @@ class ProxiesTest {
     void proxyWithoutHostRefusesTheSetting() {
         for (String url : new String[] {"http://:8080", "http://proxy:99999999999"}) {
             ConfigException e = assertThrows(ConfigException.class, () -> proxies(Map.of("http_proxy", url)), url);
-            assertEquals("http_proxy", e.setting());
+            assertEquals("http_proxy", e.fieldName());
             assertEquals("http_proxy has no host", e.getMessage(), url);
         }
     }

@@ -85,13 +85,13 @@ class ModelProviderPluginTest {
     void entryNamesOneAdapterThereIs() {
         ModelProviderPluginProvider provider = new ModelProviderPluginProvider(Map.of());
         assertEquals(
-                new PluginProvider.Problem("adapter", "adapter is invalid"),
+                new PluginProvider.Problem("adapter", "adapter is invalid (plugin settings)"),
                 single(provider.validate(settings().put("HTTP_MAX_CONNECTIONS", 10))));
         assertEquals(
-                new PluginProvider.Problem("adapter", "adapter is invalid"),
+                new PluginProvider.Problem("adapter", "adapter is invalid (plugin settings)"),
                 single(provider.validate(settings("adapter", "nope"))));
         assertEquals(
-                new PluginProvider.Problem("SOMETHING_NEW", "SOMETHING_NEW is invalid"),
+                new PluginProvider.Problem("SOMETHING_NEW", "SOMETHING_NEW is invalid (plugin settings)"),
                 single(provider.validate(settings("adapter", "openai", "SOMETHING_NEW", "x"))));
         for (Adapter each : Adapter.values()) {
             String adapter = each.value();
@@ -103,13 +103,15 @@ class ModelProviderPluginTest {
     void invalidSettingIsRejected() {
         PluginProvider.Problem problem = single(new ModelProviderPluginProvider(Map.of())
                 .validate(settings("adapter", "openai", "HTTP_MAX_CONNECTIONS", "many")));
-        assertEquals(new PluginProvider.Problem("HTTP_MAX_CONNECTIONS", "HTTP_MAX_CONNECTIONS is invalid"), problem);
+        assertEquals(
+                new PluginProvider.Problem("HTTP_MAX_CONNECTIONS", "HTTP_MAX_CONNECTIONS is invalid (plugin settings)"),
+                problem);
 
         ModelProviderPluginProvider badEnvironment =
                 new ModelProviderPluginProvider(Map.of("HTTP_MAX_CONNECTIONS", "many"));
         assertEquals(
-                "",
-                single(badEnvironment.validate(settings("adapter", "openai"))).path(),
+                new PluginProvider.Problem("HTTP_MAX_CONNECTIONS", "HTTP_MAX_CONNECTIONS is invalid (env variable)"),
+                single(badEnvironment.validate(settings("adapter", "openai"))),
                 "not a setting of the entry");
         assertEquals(
                 List.of(),
@@ -127,7 +129,7 @@ class ModelProviderPluginTest {
         PluginProvider.Problem json = single(new ModelProviderPluginProvider(Map.of())
                 .validate(settings("adapter", "bedrock", "AWS_SESSION_TAGS", "x")));
         assertEquals("AWS_SESSION_TAGS", json.path(), "a start-time check, whatever the entry's adapter");
-        assertEquals("AWS_SESSION_TAGS is invalid", json.message());
+        assertEquals("AWS_SESSION_TAGS is invalid (plugin settings)", json.message());
     }
 
     @Test

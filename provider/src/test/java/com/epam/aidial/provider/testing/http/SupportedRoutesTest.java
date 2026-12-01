@@ -26,7 +26,7 @@ class SupportedRoutesTest {
 
     @Test
     void theResponsesRoutesAreTheResponsesApi() throws Exception {
-        for (String base : ResponsesRoutes.BASES) {
+        for (var base : ResponsesRoutes.BASES) {
             for (String suffix : new String[] {"", "/input_tokens", "/resp_1", "/resp_1/cancel"}) {
                 assertTrue(SupportedRoutes.isResponses(testCase(base + suffix)), base + suffix);
             }

@@ -67,7 +67,7 @@ public final class ModelProviderPluginProvider implements PluginProvider {
 
     @Override
     public Plugin create(ObjectNode node, Vertx vertx) {
-        Settings settings = Settings.of(node, environment);
+        var settings = Settings.of(node, environment);
         return new ModelProviderPlugin(
                 vertx, "/compat/" + settings.adapter().value(), ModelProviders.create(vertx, Config.from(settings)));
     }

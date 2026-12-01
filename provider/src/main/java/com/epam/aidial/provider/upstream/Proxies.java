@@ -40,8 +40,8 @@ public final class Proxies {
     public Proxies(@Nullable String httpProxy, @Nullable String httpsProxy, @Nullable String noProxy) {
         this.http = proxy("http_proxy", httpProxy);
         this.https = proxy("https_proxy", httpsProxy);
-        boolean all = false;
-        List<Exclusion> entries = new ArrayList<>();
+        var all = false;
+        var entries = new ArrayList<Exclusion>();
         if (noProxy != null) {
             for (String entry : noProxy.split(",")) {
                 String e = entry.strip().toLowerCase(Locale.ROOT);
@@ -116,7 +116,7 @@ public final class Proxies {
             return null;
         }
         try {
-            URI uri = URI.create(url.contains("://") ? url : "http://" + url);
+            var uri = URI.create(url.contains("://") ? url : "http://" + url);
             if (uri.getHost() == null) {
                 throw new ConfigException(setting, setting + " has no host");
             }
@@ -150,9 +150,9 @@ public final class Proxies {
     }
 
     private static boolean isAddressLiteral(String s) {
-        boolean colon = false;
-        boolean letter = false;
-        for (int i = 0; i < s.length(); i++) {
+        var colon = false;
+        var letter = false;
+        for (var i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == ':') {
                 colon = true;
@@ -167,7 +167,7 @@ public final class Proxies {
 
     /** CIDR ranges are not read. */
     private boolean excluded(String host, int port) {
-        for (Exclusion entry : noProxy) {
+        for (var entry : noProxy) {
             if (entry.port != ANY_PORT && entry.port != port) {
                 continue;
             }

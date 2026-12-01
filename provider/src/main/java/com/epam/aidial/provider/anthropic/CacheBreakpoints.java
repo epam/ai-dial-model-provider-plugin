@@ -36,7 +36,7 @@ final class CacheBreakpoints implements BodyFields.MemberScanner {
     record Candidate(Section section, int message, int index, boolean marked, @Nullable String ttl) {
 
         BodyPath path() {
-            BodyPath root = BodyPath.ROOT;
+            var root = BodyPath.ROOT;
             return switch (section) {
                 case TOOLS -> root.member("tools").index(index);
                 case SYSTEM -> root.member("system").index(index);
@@ -70,8 +70,8 @@ final class CacheBreakpoints implements BodyFields.MemberScanner {
         // Stable: a section keeps the order of its blocks, and the messages that of the conversation.
         candidates.sort(Comparator.comparing(Candidate::section));
         Candidate last = null;
-        int ttl = 0;
-        for (Candidate c : candidates) {
+        var ttl = 0;
+        for (var c : candidates) {
             if (c.marked()) {
                 ttl = Math.max(ttl, ttlSeconds(c.ttl()));
                 last = c;
@@ -126,7 +126,7 @@ final class CacheBreakpoints implements BodyFields.MemberScanner {
             parser.skipChildren();
             return;
         }
-        for (int i = 0; parser.nextToken() != JsonToken.END_ARRAY; i++) {
+        for (var i = 0; parser.nextToken() != JsonToken.END_ARRAY; i++) {
             candidates.add(block(parser, section, message, i));
         }
     }
@@ -137,7 +137,7 @@ final class CacheBreakpoints implements BodyFields.MemberScanner {
             parser.skipChildren();
             return new Candidate(section, message, index, false, null);
         }
-        CacheControl control = new CacheControl(null, null);
+        var control = new CacheControl(null, null);
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             String name = parser.currentName();
             parser.nextToken();
@@ -177,7 +177,7 @@ final class CacheBreakpoints implements BodyFields.MemberScanner {
             parser.skipChildren();
             return;
         }
-        for (int i = 0; parser.nextToken() != JsonToken.END_ARRAY; i++) {
+        for (var i = 0; parser.nextToken() != JsonToken.END_ARRAY; i++) {
             if (parser.currentToken() != JsonToken.START_OBJECT) {
                 parser.skipChildren();
                 continue;

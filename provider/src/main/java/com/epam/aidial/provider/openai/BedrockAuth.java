@@ -136,7 +136,7 @@ final class BedrockAuth {
     /** The SigV4 signer also adds the body hash as X-Amz-Content-Sha256. */
     private Authorizer signature(Target t, AwsCredentials.Provider provider, Future<Void> aborted) {
         String region = t.bedrock().region();
-        Authorizer sigV4 = Authorizer.sigV4(provider, region, "bedrock-mantle", aborted, clock);
+        var sigV4 = Authorizer.sigV4(provider, region, "bedrock-mantle", aborted, clock);
         return (method, url, headers, body) -> {
             String host = URI.create(url).getHost();
             Matcher m = MANTLE_HOST.matcher(host == null ? "" : host.toLowerCase(Locale.ROOT));

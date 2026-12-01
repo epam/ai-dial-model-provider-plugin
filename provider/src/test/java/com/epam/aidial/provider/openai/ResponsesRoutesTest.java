@@ -31,7 +31,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
@@ -52,12 +51,12 @@ class ResponsesRoutesTest {
     }
 
     private ResponsesRoutes responsesRoutes(String... settings) {
-        Map<String, String> s = new HashMap<>(Map.of("HTTP_MAX_CONNECTIONS", "10"));
-        for (int i = 0; i < settings.length; i += 2) {
+        var s = new HashMap<String, String>(Map.of("HTTP_MAX_CONNECTIONS", "10"));
+        for (var i = 0; i < settings.length; i += 2) {
             s.put(settings[i], settings[i + 1]);
         }
-        Config config = Config.from(s);
-        AwsCredentials aws = new AwsCredentials(
+        var config = Config.from(s);
+        var aws = new AwsCredentials(
                 fx.vertx(),
                 config,
                 () -> StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIDCHAIN", "s")));
@@ -99,14 +98,14 @@ class ResponsesRoutesTest {
     @Test
     void bomOfTheBodyIsSkipped() {
         byte[] received = ("\uFEFF" + HI).getBytes(StandardCharsets.UTF_8);
-        ClientBody parsed = ClientBody.parse(received, Endpoint.CREATE);
+        var parsed = ClientBody.parse(received, Endpoint.CREATE);
         assertEquals(HI, new String(parsed.bytes(), StandardCharsets.UTF_8), "forwarded without the BOM");
         assertEquals("gpt-5", parsed.model());
     }
 
     @Test
     void bodyReleasedBeforeTheAnswer() throws Exception {
-        List<HttpServerResponse> held = new CopyOnWriteArrayList<>();
+        var held = new CopyOnWriteArrayList<HttpServerResponse>();
         fx.mock().on("/hold/", r -> held.add(r.response().putHeader("Content-Type", "text/event-stream")));
         Held sent =
                 sendHeld(routes(), "{\"model\":\"gpt-5\",\"stream\":true,\"input\":\"" + "x".repeat(100_000) + "\"}");
@@ -128,7 +127,7 @@ class ResponsesRoutesTest {
     /** The request is built here, so that nothing of it stays on the test's stack. */
     private Held sendHeld(Routes routes, String json) {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
-        MultiMap h = MultiMap.caseInsensitiveMultiMap()
+        var h = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Endpoint", fx.mock().url() + "/hold/v1/responses")
                 .add("X-Upstream-Key", "k");
         Future<AdapterResponse> answer = routes.handle(Requests.of(
@@ -176,10 +175,10 @@ class ResponsesRoutesTest {
                 "eu-west-1",
                 Instant.parse("2026-01-02T03:04:05Z"));
         assertTrue(token.startsWith("bedrock-api-key-"));
-        String url = new String(
+        var url = new String(
                 Base64.getDecoder().decode(token.substring("bedrock-api-key-".length())), StandardCharsets.UTF_8);
         assertTrue(url.startsWith("bedrock.amazonaws.com/?"), url);
-        Map<String, String> query = new HashMap<>();
+        var query = new HashMap<String, String>();
         for (String pair : url.substring("bedrock.amazonaws.com/?".length()).split("&")) {
             query.put(pair.substring(0, pair.indexOf('=')), pair.substring(pair.indexOf('=') + 1));
         }

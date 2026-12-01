@@ -429,10 +429,10 @@ final class StreamTranslator {
             return;
         }
         terminated = true;
-        Map<String, Object> error = new LinkedHashMap<>();
+        var error = new LinkedHashMap<String, Object>();
         error.put("type", ErrorCodes.anthropicType(status));
         error.put("message", message);
-        Map<String, Object> event = new LinkedHashMap<>();
+        var event = new LinkedHashMap<String, Object>();
         event.put("type", "error");
         event.put("error", error);
         out.add(sse("error", event));

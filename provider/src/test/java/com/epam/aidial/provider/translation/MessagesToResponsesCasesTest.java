@@ -69,16 +69,16 @@ class MessagesToResponsesCasesTest {
         String token = stubs.path("azure_ad_token").asText(null);
         String tokenError = stubs.path("azure_ad_error").asText("no Azure AD in these cases");
         String keyId = stubs.path("aws_access_key_id").asText("AKID");
-        Config config = Config.from(CasesServer.env(setup));
+        var config = Config.from(CasesServer.env(setup));
         UpstreamClient client =
                 server.own(new UpstreamClient(vertx, config.proxies(), config.openai()), UpstreamClient::close);
-        DialApi dial = new DialApi(vertx);
-        AzureAd azure = new AzureAd(
+        var dial = new DialApi(vertx);
+        var azure = new AzureAd(
                 (scope, aborted) -> token != null
                         ? Future.succeededFuture(token)
                         : Future.failedFuture(new AzureTokens.AzureAdException(new IllegalStateException(tokenError))),
                 "scope");
-        AwsCredentials aws = new AwsCredentials(
+        var aws = new AwsCredentials(
                 vertx, config, () -> StaticCredentialsProvider.create(AwsBasicCredentials.create(keyId, "s")));
         UpstreamClient dialCore = server.own(
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))),

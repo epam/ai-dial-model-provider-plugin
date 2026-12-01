@@ -55,7 +55,7 @@ public final class CasesServer implements AutoCloseable {
 
     /** A runner whose every case is first given the routes {@code setup} builds, on this server. */
     public HttpTestRunner runner(Setup setup) {
-        HttpTestRunner runner = new HttpTestRunner(serverMember -> {
+        var runner = new HttpTestRunner(serverMember -> {
             closeResources();
             routes = setup.routes(serverMember);
             return URI.create("http://127.0.0.1:" + server.actualPort());
@@ -74,7 +74,7 @@ public final class CasesServer implements AutoCloseable {
 
     /** The case's {@code server.env} as the environment {@code Config.from} reads. */
     public static Map<String, String> env(JsonNode setup) {
-        Map<String, String> env = new HashMap<>();
+        var env = new HashMap<String, String>();
         setup.path("env")
                 .properties()
                 .forEach(e -> env.put(e.getKey(), e.getValue().asText()));

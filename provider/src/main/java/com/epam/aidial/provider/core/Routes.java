@@ -47,8 +47,8 @@ public final class Routes implements Handler {
     private final List<Route> routes = new ArrayList<>();
 
     public static Routes of(Group... groups) {
-        Routes table = new Routes();
-        for (Group group : groups) {
+        var table = new Routes();
+        for (var group : groups) {
             group.register(table);
         }
         return table;
@@ -68,7 +68,7 @@ public final class Routes implements Handler {
     public Future<AdapterResponse> handle(AdapterRequest request) {
         String path = decode(request.path());
         String allowed = null;
-        for (Route route : routes) {
+        for (var route : routes) {
             String id = route.match(path);
             if (id == null) {
                 continue;

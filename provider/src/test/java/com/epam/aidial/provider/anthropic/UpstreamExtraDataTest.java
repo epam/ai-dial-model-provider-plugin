@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class UpstreamExtraDataTest {
 
     private static AdapterRequest request(String extraData) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        var headers = MultiMap.caseInsensitiveMultiMap();
         if (extraData != null) {
             headers.set("x-upstream-extra-data", extraData);
         }
@@ -35,10 +35,10 @@ class UpstreamExtraDataTest {
     @Test
     void absentOrEmptyHeaderHasNoMembers() throws Exception {
         for (String header : new String[] {null, ""}) {
-            UpstreamExtraData.Vertex vertex = UpstreamExtraData.Vertex.of(request(header));
+            var vertex = UpstreamExtraData.Vertex.of(request(header));
             assertEquals("d", vertex.regionOr("d"));
             assertEquals("d", vertex.projectOr("d"));
-            UpstreamExtraData.Bedrock bedrock = UpstreamExtraData.Bedrock.of(request(header));
+            var bedrock = UpstreamExtraData.Bedrock.of(request(header));
             assertNull(bedrock.region());
             assertNull(bedrock.aws().accessKeyId());
         }
@@ -46,13 +46,13 @@ class UpstreamExtraDataTest {
 
     @Test
     void vertexTakesTheStringsAndLeavesTheEmptyAndNullToTheDefaults() throws Exception {
-        UpstreamExtraData.Vertex vertex = UpstreamExtraData.Vertex.of(
+        var vertex = UpstreamExtraData.Vertex.of(
                 request("""
                         {"region":"europe-west1","project":"é","n":1}"""));
         assertEquals("europe-west1", vertex.regionOr("d"));
         assertEquals("é", vertex.projectOr("d"));
         for (String empty : List.of("{}", "{\"region\":null,\"project\":\"\"}")) {
-            UpstreamExtraData.Vertex v = UpstreamExtraData.Vertex.of(request(empty));
+            var v = UpstreamExtraData.Vertex.of(request(empty));
             assertEquals("d", v.regionOr("d"), empty);
             assertEquals("d", v.projectOr("d"), empty);
         }
@@ -60,7 +60,7 @@ class UpstreamExtraDataTest {
 
     @Test
     void bedrockKeepsAbsentNullAndEmptyApart() throws Exception {
-        UpstreamExtraData.Bedrock bedrock = UpstreamExtraData.Bedrock.of(
+        var bedrock = UpstreamExtraData.Bedrock.of(
                 request(
                         """
                         {"region":"","claude_client":"mantle","aws_access_key_id":null,"aws_secret_access_key":"s","aws_assume_role_arn":""}"""));

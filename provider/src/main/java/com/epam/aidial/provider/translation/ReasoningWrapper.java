@@ -17,7 +17,7 @@ record ReasoningWrapper(String id, String encryptedContent) {
     private static final int VERSION = 2;
 
     String encode() {
-        Map<String, Object> wrapper = new LinkedHashMap<>();
+        var wrapper = new LinkedHashMap<String, Object>();
         wrapper.put("version", VERSION);
         wrapper.put("id", id);
         wrapper.put("encrypted_content", encryptedContent);

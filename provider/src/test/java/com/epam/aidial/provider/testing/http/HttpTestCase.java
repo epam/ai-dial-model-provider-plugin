@@ -28,7 +28,7 @@ public record HttpTestCase(String name, Path file, int document, JsonNode conten
                     + " (./gradlew :provider:compileHttpTestCases)");
         }
         try (Stream<Path> files = Files.walk(Path.of(url.toURI()))) {
-            List<HttpTestCase> cases = new ArrayList<>();
+            var cases = new ArrayList<HttpTestCase>();
             for (Path file :
                     files.filter(p -> p.toString().endsWith(".yaml")).sorted().toList()) {
                 cases.addAll(read(file));
@@ -43,8 +43,8 @@ public record HttpTestCase(String name, Path file, int document, JsonNode conten
 
     /** Plain YAML, read with SnakeYAML's safe constructor. */
     public static List<HttpTestCase> read(Path file) throws IOException {
-        List<HttpTestCase> cases = new ArrayList<>();
-        int document = 0;
+        var cases = new ArrayList<HttpTestCase>();
+        var document = 0;
         for (Object doc : new Yaml(new SafeConstructor(new LoaderOptions())).loadAll(Files.readString(file))) {
             JsonNode content = JsonMatch.JSON.valueToTree(doc);
             cases.add(new HttpTestCase(content.path("name").asText(), file, ++document, content));

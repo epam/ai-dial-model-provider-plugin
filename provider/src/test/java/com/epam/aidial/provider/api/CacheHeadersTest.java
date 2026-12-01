@@ -84,7 +84,7 @@ class CacheHeadersTest {
 
     @Test
     void systemWithoutInstructionsIsNothing() {
-        MessagesCacheHeaders emptySystem = new MessagesCacheHeaders(0, 1, false, List.of(new int[] {0}));
+        var emptySystem = new MessagesCacheHeaders(0, 1, false, List.of(new int[] {0}));
         assertEquals(Optional.empty(), toResponses(emptySystem, "system[0]"));
         assertEquals(Optional.empty(), toMessages(emptySystem, "instructions[0]"));
     }
@@ -152,7 +152,7 @@ class CacheHeadersTest {
 
     @Test
     void askedWhenTheRequestHasTheBreakpointHeader() {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        var headers = MultiMap.caseInsensitiveMultiMap();
         assertFalse(CacheHeaders.asked(headers));
 
         headers.set("x-dial-cache-breakpoint-path", "");
@@ -162,7 +162,7 @@ class CacheHeadersTest {
 
     @Test
     void stampWritesTheHeadersInOrder() {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Content-Type", "application/json");
+        var headers = MultiMap.caseInsensitiveMultiMap().set("Content-Type", "application/json");
 
         CacheHeaders.stamp(
                 headers, new CacheBreakpoint(BodyPath.ROOT.member("input").index(0), 600), Instant.ofEpochSecond(4000));
@@ -176,7 +176,7 @@ class CacheHeadersTest {
 
     @Test
     void stampReplacesWhatTheHeadersHold() {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap()
+        var headers = MultiMap.caseInsensitiveMultiMap()
                 .add("x-dial-cache-breakpoint-path", "upstream")
                 .add("x-dial-cache-expire-at", "1");
 
@@ -189,27 +189,25 @@ class CacheHeadersTest {
 
     @Test
     void toUpstreamCarriesThePathOverAndLeavesOutWhatNamesNothing() {
-        MultiMap carried =
-                MultiMap.caseInsensitiveMultiMap().set(CacheHeaders.BREAKPOINT, body("messages[1].content[1]"));
+        var carried = MultiMap.caseInsensitiveMultiMap().set(CacheHeaders.BREAKPOINT, body("messages[1].content[1]"));
         EXAMPLE.toUpstream(carried);
         assertEquals(body("input[1]"), carried.get(CacheHeaders.BREAKPOINT));
 
-        MultiMap nothing =
-                MultiMap.caseInsensitiveMultiMap().set(CacheHeaders.BREAKPOINT, body("messages[9].content[0]"));
+        var nothing = MultiMap.caseInsensitiveMultiMap().set(CacheHeaders.BREAKPOINT, body("messages[9].content[0]"));
         EXAMPLE.toUpstream(nothing);
         assertNull(nothing.get(CacheHeaders.BREAKPOINT));
 
-        MultiMap none = MultiMap.caseInsensitiveMultiMap();
+        var none = MultiMap.caseInsensitiveMultiMap();
         EXAMPLE.toUpstream(none);
         assertTrue(none.isEmpty());
     }
 
     @Test
     void toClientCarriesThePathBackWithItsExpiry() {
-        MultiMap upstream = MultiMap.caseInsensitiveMultiMap()
+        var upstream = MultiMap.caseInsensitiveMultiMap()
                 .set(CacheHeaders.BREAKPOINT, body("input[2]"))
                 .set(CacheHeaders.EXPIRE_AT, "1300");
-        MultiMap client = MultiMap.caseInsensitiveMultiMap();
+        var client = MultiMap.caseInsensitiveMultiMap();
 
         EXAMPLE.toClient(upstream, client);
 
@@ -219,10 +217,10 @@ class CacheHeadersTest {
 
     @Test
     void toClientLeavesOutThePathThatNamesNothingWithItsExpiry() {
-        MultiMap upstream = MultiMap.caseInsensitiveMultiMap()
+        var upstream = MultiMap.caseInsensitiveMultiMap()
                 .set(CacheHeaders.BREAKPOINT, body("input[5]"))
                 .set(CacheHeaders.EXPIRE_AT, "1300");
-        MultiMap client = MultiMap.caseInsensitiveMultiMap();
+        var client = MultiMap.caseInsensitiveMultiMap();
 
         EXAMPLE.toClient(upstream, client);
 

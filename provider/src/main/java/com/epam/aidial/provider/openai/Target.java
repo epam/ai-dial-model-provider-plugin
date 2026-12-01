@@ -44,7 +44,7 @@ record Target(
     }
 
     static String query(@Nullable String version, Map<String, String> client) {
-        StringJoiner query = new StringJoiner("&");
+        var query = new StringJoiner("&");
         if (version != null && !version.isEmpty()) {
             query.add("api-version=" + QUERY_ESCAPER.escape(version));
         }

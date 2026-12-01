@@ -79,8 +79,8 @@ public final class Smoke {
     }
 
     private static List<Row> probe() {
-        List<Row> rows = new ArrayList<>();
-        List<Deployment> deployments = new ArrayList<>();
+        var rows = new ArrayList<Row>();
+        var deployments = new ArrayList<Deployment>();
         for (Cloud cloud : Cloud.values()) {
             try {
                 deployments.addAll(Catalog.of(cloud));
@@ -102,8 +102,8 @@ public final class Smoke {
 
     private static Row ask(Deployment d) {
         Reply reply = d.tryAsk(QUESTION, null);
-        Verdict verdict = Verdict.of(reply);
-        String detail = "";
+        var verdict = Verdict.of(reply);
+        var detail = "";
         if (verdict == Verdict.OK) {
             Answer answer = d.api().read(reply.json());
             verdict = answer.text().contains("5") ? Verdict.OK : Verdict.WRONG_ANSWER;

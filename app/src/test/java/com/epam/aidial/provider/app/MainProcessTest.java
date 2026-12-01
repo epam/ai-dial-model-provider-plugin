@@ -30,7 +30,7 @@ class MainProcessTest {
 
     @Test
     void bindFailureExitsWithStatus1() throws Exception {
-        try (ServerSocket taken = new ServerSocket(0)) {
+        try (var taken = new ServerSocket(0)) {
             Run run = start(Map.of("PORT", String.valueOf(taken.getLocalPort())));
             assertEquals(1, run.waitFor());
             assertTrue(
@@ -108,21 +108,20 @@ class MainProcessTest {
 
     private static Run start(Map<String, String> env) throws IOException {
         String java = ProcessHandle.current().info().command().orElse("java");
-        ProcessBuilder builder =
-                new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), Main.class.getName());
+        var builder = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), Main.class.getName());
         builder.environment()
                 .keySet()
                 .removeIf(name -> name.startsWith("OTEL_") || name.equals("LOG_LEVEL") || name.equals("PORT"));
         builder.environment().putAll(env);
-        File out = File.createTempFile("model-provider-", ".out");
-        File err = File.createTempFile("model-provider-", ".err");
+        var out = File.createTempFile("model-provider-", ".out");
+        var err = File.createTempFile("model-provider-", ".err");
         out.deleteOnExit();
         err.deleteOnExit();
         return new Run(builder.redirectOutput(out).redirectError(err).start(), out.toPath(), err.toPath());
     }
 
     private static String get(int port, String path, Map<String, String> headers) throws Exception {
-        HttpClient client = HttpClient.newHttpClient();
+        var client = HttpClient.newHttpClient();
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path));
         headers.forEach(request::header);
         long deadline = System.currentTimeMillis() + 20_000;
@@ -140,7 +139,7 @@ class MainProcessTest {
     }
 
     private static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
+        try (var socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
     }

@@ -117,7 +117,7 @@ class AnthropicJsonTest {
     @Test
     void bodyThatIsNotObjectIsInvalidRequest() {
         for (String json : new String[] {"", "{", "[]", "5", "{\"a\":1}x"}) {
-            InvalidRequestException e = assertThrows(InvalidRequestException.class, () -> request(json), json);
+            var e = assertThrows(InvalidRequestException.class, () -> request(json), json);
             assertTrue(e.getMessage().startsWith("The request body is not valid JSON: "), e.getMessage());
         }
     }

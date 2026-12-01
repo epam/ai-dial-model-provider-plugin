@@ -99,7 +99,7 @@ public final class JsonMatch {
             }
             expected.properties()
                     .forEach(e -> match(e.getValue(), actual.get(e.getKey()), path + "." + e.getKey(), literal));
-            List<String> common = new ArrayList<>();
+            var common = new ArrayList<String>();
             actual.fieldNames().forEachRemaining(name -> {
                 if (expected.has(name)) {
                     common.add(name);
@@ -107,7 +107,7 @@ public final class JsonMatch {
                     fail(path + "." + name, "unexpected member " + show(actual.get(name)));
                 }
             });
-            List<String> declared = new ArrayList<>();
+            var declared = new ArrayList<String>();
             expected.fieldNames().forEachRemaining(name -> {
                 if (actual.has(name)) {
                     declared.add(name);
@@ -124,7 +124,7 @@ public final class JsonMatch {
             if (expected.size() != actual.size()) {
                 fail(path, "expected " + expected.size() + " elements but was " + actual.size() + ": " + show(actual));
             }
-            for (int i = 0; i < Math.min(expected.size(), actual.size()); i++) {
+            for (var i = 0; i < Math.min(expected.size(), actual.size()); i++) {
                 match(expected.get(i), actual.get(i), path + "[" + i + "]", literal);
             }
         } else if (expected.isNumber()) {
@@ -144,7 +144,7 @@ public final class JsonMatch {
         if (expected.length() + actual.length() <= 240) {
             return "expected " + TextNode.valueOf(expected) + " but was " + TextNode.valueOf(actual);
         }
-        int at = 0;
+        var at = 0;
         while (at < Math.min(expected.length(), actual.length()) && expected.charAt(at) == actual.charAt(at)) {
             at++;
         }
@@ -156,7 +156,7 @@ public final class JsonMatch {
     }
 
     private static void type(JsonMatch m, JsonNode argument, JsonNode actual, String path) {
-        List<String> allowed = new ArrayList<>();
+        var allowed = new ArrayList<String>();
         if (argument.isArray()) {
             argument.forEach(t -> allowed.add(t.asText()));
         } else {
@@ -211,10 +211,10 @@ public final class JsonMatch {
         if (argument.size() != actual.size()) {
             m.fail(path, "expected " + argument.size() + " elements but was " + actual.size() + ": " + show(actual));
         }
-        boolean[] used = new boolean[actual.size()];
-        for (int i = 0; i < argument.size(); i++) {
-            boolean found = false;
-            for (int j = 0; j < actual.size() && !found; j++) {
+        var used = new boolean[actual.size()];
+        for (var i = 0; i < argument.size(); i++) {
+            var found = false;
+            for (var j = 0; j < actual.size() && !found; j++) {
                 if (!used[j]
                         && m.child().check(argument.get(i), actual.get(j), path).isEmpty()) {
                     used[j] = found = true;
@@ -246,8 +246,8 @@ public final class JsonMatch {
             m.fail(path, "$one_of takes an array of alternatives, not " + show(argument));
             return;
         }
-        List<String> misses = new ArrayList<>();
-        for (JsonNode alternative : argument) {
+        var misses = new ArrayList<String>();
+        for (var alternative : argument) {
             List<String> failures = m.child().check(alternative, actual, path);
             if (failures.isEmpty()) {
                 return;
@@ -262,7 +262,7 @@ public final class JsonMatch {
         if (node == null) {
             return "<absent>";
         }
-        String text = node.toString();
+        var text = node.toString();
         return text.length() > 300 ? text.substring(0, 300) + "...(" + text.length() + " chars)" : text;
     }
 }

@@ -1,20 +1,50 @@
 package com.epam.aidial.provider.api;
 
-/** The message starts with the name of the setting, {@link #setting()}. */
+import org.jspecify.annotations.Nullable;
+
+/** The message starts with the name of the setting, {@link #fieldName()}. */
 public final class ConfigException extends RuntimeException {
 
-    private final String setting;
+    /** Where the refused value was set. */
+    public enum Source {
+        ENVIRONMENT("env variable"),
+        PLUGIN_SETTINGS("plugin settings");
 
-    public ConfigException(String setting, String message) {
-        this(setting, message, null);
+        private final String label;
+
+        Source(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
     }
 
-    public ConfigException(String setting, String message, Throwable cause) {
+    private final String fieldName;
+    private final @Nullable Source source;
+
+    /** For a setting whose source is not known where it is refused. */
+    public ConfigException(String fieldName, String message) {
+        this(null, fieldName, message, null);
+    }
+
+    public ConfigException(Source source, String fieldName, String message) {
+        this(source, fieldName, message, null);
+    }
+
+    public ConfigException(@Nullable Source source, String fieldName, String message, @Nullable Throwable cause) {
         super(message, cause);
-        this.setting = setting;
+        this.source = source;
+        this.fieldName = fieldName;
     }
 
-    public String setting() {
-        return setting;
+    public String fieldName() {
+        return fieldName;
+    }
+
+    /** Null when not known. */
+    public @Nullable Source source() {
+        return source;
     }
 }

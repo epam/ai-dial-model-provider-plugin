@@ -33,7 +33,7 @@ final class Catalog {
     private static final List<String> VERTEX_CLAUDE =
             List.of("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5");
     // The names of the deployments of the Azure resource.
-    private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-4-520250929");
+    private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-5-5");
     private static final List<String> AZURE_GPT = List.of("gpt-6-luna", "gpt-5.4-2026-03-05", "gpt-5.2");
 
     private Catalog() {}

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.epam.aidial.core.plugin.PluginTarget;
 import com.epam.aidial.provider.core.Adapter;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,8 +36,10 @@ class ProviderSchemasTest {
 
     @Test
     void providersDescribeThemselves() {
-        assertEquals("model-provider", modelProviderPlugin.type());
-        assertEquals("translator", translatorPlugin.type());
+        assertEquals("model-provider", modelProviderPlugin.id());
+        assertEquals("translator", translatorPlugin.id());
+        assertEquals(Set.of(PluginTarget.MODEL), modelProviderPlugin.targets());
+        assertEquals(Set.of(PluginTarget.TRANSLATOR), translatorPlugin.targets());
     }
 
     @Test

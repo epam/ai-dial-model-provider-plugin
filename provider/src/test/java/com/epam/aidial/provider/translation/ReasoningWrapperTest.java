@@ -18,13 +18,13 @@ class ReasoningWrapperTest {
 
     @Test
     void decodedBackWhatItEncodes() {
-        ReasoningWrapper wrapper = new ReasoningWrapper("rs_\"1\"", "a\nb");
+        var wrapper = new ReasoningWrapper("rs_\"1\"", "a\nb");
         assertEquals(Optional.of(wrapper), ReasoningWrapper.decode(wrapper.encode()));
     }
 
     @Test
     void decodedWithExtraMembersAndAnyOrder() {
-        String signature = "{\"x\":1,\"dial_translator_reasoning_wrapper\":"
+        var signature = "{\"x\":1,\"dial_translator_reasoning_wrapper\":"
                 + "{\"encrypted_content\":\"E\",\"extra\":[],\"id\":\"i\",\"version\":2}}";
         assertEquals(Optional.of(new ReasoningWrapper("i", "E")), ReasoningWrapper.decode(signature));
     }

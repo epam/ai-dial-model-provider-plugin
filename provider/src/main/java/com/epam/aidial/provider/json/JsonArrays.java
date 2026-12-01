@@ -21,9 +21,9 @@ public final class JsonArrays {
             if (parser.nextToken() != JsonToken.START_ARRAY) {
                 return null;
             }
-            List<byte[]> out = new ArrayList<>();
+            var out = new ArrayList<byte[]>();
             while (parser.nextToken() != JsonToken.END_ARRAY) {
-                int start = (int) parser.currentTokenLocation().getByteOffset();
+                var start = (int) parser.currentTokenLocation().getByteOffset();
                 parser.skipChildren();
                 parser.finishToken();
                 out.add(Arrays.copyOfRange(
@@ -36,9 +36,9 @@ public final class JsonArrays {
     }
 
     public static byte[] array(List<byte[]> values) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        var out = new ByteArrayOutputStream();
         out.write('[');
-        for (int i = 0; i < values.size(); i++) {
+        for (var i = 0; i < values.size(); i++) {
             if (i > 0) {
                 out.write(',');
             }

@@ -79,7 +79,7 @@ public final class AnthropicTargets {
             if (key != null) {
                 return Target.Platform.of(anthropicBase, key);
             }
-            UpstreamExtraData.Vertex extra = UpstreamExtraData.Vertex.of(request);
+            var extra = UpstreamExtraData.Vertex.of(request);
             String region = extra.regionOr(defaultRegion);
             String project = extra.projectOr(defaultProject);
             if (region.isEmpty() || project.isEmpty()) {
@@ -102,7 +102,7 @@ public final class AnthropicTargets {
     public static Resolver bedrock(Config config, AwsCredentials credentials, SessionTags tags) {
         // In this process DEFAULT_REGION is the vertexai adapter's: the bedrock adapter reads AWS_DEFAULT_REGION only.
         String defaultRegion = config.awsDefaultRegion();
-        BedrockSettings defaults = new BedrockSettings(
+        var defaults = new BedrockSettings(
                 defaultRegion == null ? "" : defaultRegion,
                 config.awsClaudeDefaultClient(),
                 AwsCredentialSettings.of(config));
@@ -162,9 +162,9 @@ public final class AnthropicTargets {
             if (key != null) {
                 return Target.Platform.of(anthropicBase, key);
             }
-            UpstreamExtraData.Bedrock extra = UpstreamExtraData.Bedrock.of(request);
+            var extra = UpstreamExtraData.Bedrock.of(request);
             BedrockSettings settings = defaults.overlay(extra);
-            BedrockClient client = BedrockClient.fromSetting(settings.claudeClient())
+            var client = BedrockClient.fromSetting(settings.claudeClient())
                     .orElseThrow(() ->
                             UpstreamRefusedException.misconfigured("the Claude client is neither legacy nor mantle"));
             if (!regionConfigured && extra.region() == null) {

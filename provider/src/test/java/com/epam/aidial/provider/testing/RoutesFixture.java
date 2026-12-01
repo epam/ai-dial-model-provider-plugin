@@ -69,7 +69,7 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
     }
 
     public void coreAtMock() {
-        Config config = Config.from(Map.of("DIAL_URL", mock.url()));
+        var config = Config.from(Map.of("DIAL_URL", mock.url()));
         core = new DialCoreHttp(
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))), config.dialUrl());
     }
@@ -93,8 +93,8 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
     public AdapterResponse send(
             Routes routes, HttpMethod method, String pathAndQuery, @Nullable String body, String... headers)
             throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
-        for (int i = 0; i < headers.length; i += 2) {
+        var h = MultiMap.caseInsensitiveMultiMap();
+        for (var i = 0; i < headers.length; i += 2) {
             h.add(headers[i], headers[i + 1]);
         }
         return send(
@@ -107,8 +107,8 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
     }
 
     public AdapterResponse post(Routes routes, String path, byte[] body, String... headers) throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
-        for (int i = 0; i < headers.length; i += 2) {
+        var h = MultiMap.caseInsensitiveMultiMap();
+        for (var i = 0; i < headers.length; i += 2) {
             h.add(headers[i], headers[i + 1]);
         }
         return send(routes, HttpMethod.POST, path, body, h);
@@ -119,7 +119,7 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
     }
 
     public AdapterResponse post(Routes routes, String path, byte[] body, Map<String, String> headers) throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
+        var h = MultiMap.caseInsensitiveMultiMap();
         headers.forEach(h::add);
         return send(routes, HttpMethod.POST, path, body, h);
     }
@@ -136,8 +136,8 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
 
     /** Pipes a streamed answer to its end or its failure. */
     public static Collected collect(AdapterResponse response) throws Exception {
-        Buffer received = Buffer.buffer();
-        AtomicBoolean failed = new AtomicBoolean();
+        var received = Buffer.buffer();
+        var failed = new AtomicBoolean();
         Promise<Void> done = Promise.promise();
         ((Body.Stream) response.body()).pipe().to(new Sink(received)).onComplete(ar -> {
             failed.set(ar.failed());

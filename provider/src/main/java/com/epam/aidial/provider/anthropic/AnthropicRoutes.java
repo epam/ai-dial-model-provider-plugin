@@ -97,7 +97,7 @@ public final class AnthropicRoutes implements Routes.Group {
             return Future.succeededFuture(failures.endpointNotSupported());
         }
         try {
-            ClientBody body = ClientBody.parse(Buffers.array(request.body()), endpoint);
+            var body = ClientBody.parse(Buffers.array(request.body()), endpoint);
             return forward(target, endpoint, request, body, path);
         } catch (InvalidRequestException e) {
             return failures.answer(e, path);
@@ -110,7 +110,7 @@ public final class AnthropicRoutes implements Routes.Group {
     private Future<AdapterResponse> forward(
             Target target, Endpoint endpoint, AdapterRequest request, ClientBody body, String path) {
         // Delivery and URL come from the body as received; the URL is also the last check of the model.
-        Delivery delivery = Delivery.of(target, body.stream());
+        var delivery = Delivery.of(target, body.stream());
         String url = target.url(endpoint, body.model(), delivery.streams());
         // Not the request: it holds the body, which the callbacks below must not keep alive (see Unsent).
         Future<Void> aborted = request.aborted();
@@ -121,7 +121,7 @@ public final class AnthropicRoutes implements Routes.Group {
         CacheBreakpoint breakpoint = body.breakpoint();
         boolean changed = Stripping.dropServerTools(fields, target.cloud().unsupportedTools);
         changed |= CloudBody.adapt(fields, target, endpoint, headers.get("Anthropic-Beta"));
-        Unsent unsent = new Unsent(changed ? fields.encode() : body.bytes());
+        var unsent = new Unsent(changed ? fields.encode() : body.bytes());
         return authorizer
                 .compose(authorize -> authorize
                         .authorize(HttpMethod.POST, url, headers, unsent.peek())

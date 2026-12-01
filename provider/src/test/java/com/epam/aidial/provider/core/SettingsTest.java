@@ -19,7 +19,7 @@ class SettingsTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static ObjectNode entry(String json) throws Exception {
-        ObjectNode entry = (ObjectNode) MAPPER.readTree(json);
+        var entry = (ObjectNode) MAPPER.readTree(json);
         if (!entry.has("adapter")) {
             entry.put("adapter", "openai");
         }
@@ -32,7 +32,7 @@ class SettingsTest {
 
     @Test
     void environmentIsTextOfTheTypesAndOtherNamesAreIgnored() {
-        Settings settings = Settings.from(Map.of(
+        var settings = Settings.from(Map.of(
                 "HTTP_MAX_CONNECTIONS", "64",
                 "DIAL_URL", "https://dial.test",
                 "AWS_SESSION_TAGS", "{\"a\":\"Bedrock.modelId\"}",
@@ -46,7 +46,7 @@ class SettingsTest {
 
     @Test
     void entryNeedsAnAdapter() {
-        ConfigException e = assertThrows(
+        var e = assertThrows(
                 ConfigException.class, () -> Settings.of(MAPPER.createObjectNode(), Map.of("adapter", "openai")));
         assertEquals("adapter", e.fieldName());
         assertEquals(Source.PLUGIN_SETTINGS, e.source(), "the environment sets no adapter");
@@ -66,7 +66,7 @@ class SettingsTest {
 
     @Test
     void entryIsJsonOfTheTypes() throws Exception {
-        Settings settings = Settings.of(
+        var settings = Settings.of(
                 entry("{\"HTTP_MAX_CONNECTIONS\": 64, \"DIAL_URL\": \"u\", \"AWS_SESSION_TAGS\": {\"a\": \"b\"}}"),
                 Map.of());
         assertEquals(64, settings.httpMaxConnections());
@@ -77,7 +77,7 @@ class SettingsTest {
     /** Reading is lax: text is an integer, and a number or a boolean is the text of a string. */
     @Test
     void entryMayGiveTheTextOfTheEnvironment() throws Exception {
-        Settings settings = Settings.of(
+        var settings = Settings.of(
                 entry(
                         """
                         {"HTTP_MAX_CONNECTIONS": "64", "SSE_HEARTBEAT_INTERVAL": "15", "DIAL_URL": 1,
@@ -93,7 +93,7 @@ class SettingsTest {
     /** Lower case wins, even when empty; upper case is read only when the lower-case name is not set. */
     @Test
     void lowerCaseProxyOfTheEnvironmentWinsOverUpperCase() {
-        Settings settings = Settings.from(Map.of(
+        var settings = Settings.from(Map.of(
                 "HTTP_PROXY",
                 "upper",
                 "http_proxy",
@@ -124,7 +124,7 @@ class SettingsTest {
     @Test
     void nullIsTheSameAsAbsent() throws Exception {
         Map<String, String> environment = Map.of("HTTP_MAX_CONNECTIONS", "5", "DIAL_URL", "env");
-        Settings settings = Settings.of(entry("{\"HTTP_MAX_CONNECTIONS\": null}"), environment);
+        var settings = Settings.of(entry("{\"HTTP_MAX_CONNECTIONS\": null}"), environment);
         assertEquals(Settings.of(entry("{}"), environment), settings);
         assertEquals(5, settings.httpMaxConnections());
         assertNull(Settings.of(entry("{\"DIAL_URL\": null}"), Map.of()).dialUrl());
@@ -132,10 +132,9 @@ class SettingsTest {
 
     @Test
     void entryOverridesTheEnvironmentWithoutReadingIt() throws Exception {
-        Settings settings =
-                Settings.of(entry("{\"HTTP_MAX_CONNECTIONS\": 10}"), Map.of("HTTP_MAX_CONNECTIONS", "many"));
+        var settings = Settings.of(entry("{\"HTTP_MAX_CONNECTIONS\": 10}"), Map.of("HTTP_MAX_CONNECTIONS", "many"));
         assertEquals(10, settings.httpMaxConnections());
-        ConfigException e = assertThrows(
+        var e = assertThrows(
                 ConfigException.class, () -> Settings.of(entry("{}"), Map.of("HTTP_MAX_CONNECTIONS", "many")));
         assertEquals("HTTP_MAX_CONNECTIONS is invalid", e.getMessage());
         assertEquals(Source.ENVIRONMENT, e.source());
@@ -144,7 +143,7 @@ class SettingsTest {
     @Test
     void refusedValueOfTheEntryIsNotTheEnvironments() throws Exception {
         Map<String, String> environment = Map.of("HTTP_MAX_CONNECTIONS", "5");
-        ConfigException e = assertThrows(
+        var e = assertThrows(
                 ConfigException.class, () -> Settings.of(entry("{\"HTTP_MAX_CONNECTIONS\": \"many\"}"), environment));
         assertEquals(Source.PLUGIN_SETTINGS, e.source(), "the entry wins, so its value is the one refused");
     }

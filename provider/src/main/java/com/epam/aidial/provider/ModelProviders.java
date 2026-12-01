@@ -41,23 +41,23 @@ public final class ModelProviders {
      * the user info.
      */
     public static CompatRouter create(Vertx vertx, Config config) {
-        AzureAd azure = new AzureAd(new AzureTokens(vertx), config.azureOpenAiScope());
-        GoogleTokens google = new GoogleTokens(vertx, config);
-        Clock now = Clock.systemUTC();
+        var azure = new AzureAd(new AzureTokens(vertx), config.azureOpenAiScope());
+        var google = new GoogleTokens(vertx, config);
+        var now = Clock.systemUTC();
 
-        DialApi dial = new DialApi(vertx);
-        AwsCredentials aws = new AwsCredentials(vertx, config);
+        var dial = new DialApi(vertx);
+        var aws = new AwsCredentials(vertx, config);
 
         Proxies proxies = config.proxies();
         // The openai mount's Messages and Responses routes call through one client: one cap and pool between them.
-        UpstreamClient openaiClient = new UpstreamClient(vertx, proxies, config.openai());
-        UpstreamClient vertexaiClient = new UpstreamClient(vertx, proxies, config.vertexai());
-        UpstreamClient bedrockClient = new UpstreamClient(vertx, proxies, config.bedrock());
+        var openaiClient = new UpstreamClient(vertx, proxies, config.openai());
+        var vertexaiClient = new UpstreamClient(vertx, proxies, config.vertexai());
+        var bedrockClient = new UpstreamClient(vertx, proxies, config.bedrock());
 
         Routes openai = openaiMount(vertx, config, "/compat/openai", openaiClient, azure, google, aws, dial, now);
-        Routes vertexai = Routes.of(new AnthropicRoutes(
+        var vertexai = Routes.of(new AnthropicRoutes(
                 "/compat/vertexai", AnthropicTargets.vertexai(config), vertexaiClient, azure, google, now));
-        Routes bedrock = Routes.of(new AnthropicRoutes(
+        var bedrock = Routes.of(new AnthropicRoutes(
                 "/compat/bedrock",
                 AnthropicTargets.bedrock(config, aws, SessionTags.of(config, dial)),
                 bedrockClient,
@@ -104,8 +104,7 @@ public final class ModelProviders {
      */
     public static HttpServerShim server(Vertx vertx, Config config) {
         CompatRouter router = standalone(vertx, config);
-        UpstreamClient dialCoreClient =
-                new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofMinutes(10)));
+        var dialCoreClient = new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofMinutes(10)));
         return new HttpServerShim(router, new DialCoreHttp(dialCoreClient, config.dialUrl()));
     }
 
@@ -122,7 +121,7 @@ public final class ModelProviders {
             AwsCredentials aws,
             DialApi dial,
             Clock now) {
-        ResponsesRoutes responses =
+        var responses =
                 new ResponsesRoutes(vertx, config, prefix, OpenAiTargets.openai(config), client, azure, aws, dial, now);
         return Routes.of(
                 new ApiDispatch(

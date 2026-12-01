@@ -50,7 +50,7 @@ class CoreCallTest {
     };
 
     private AdapterResponse call(HttpMethod method, String path, String query, String body) throws Exception {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", "k1");
+        var headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", "k1");
         Handler core = ModelProviderPlugin.coreCall(host, aborted.future());
         AdapterRequest request = Requests.of(
                 method,

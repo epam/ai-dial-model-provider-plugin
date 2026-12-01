@@ -63,14 +63,14 @@ class OpenAiResponsesCasesTest {
         String token = stubs.path("azure_ad_token").asText(null);
         String tokenError = stubs.path("azure_ad_error").asText("no Azure AD in these cases");
         String keyId = stubs.path("aws_access_key_id").asText("AKID");
-        Config config = Config.from(CasesServer.env(setup));
+        var config = Config.from(CasesServer.env(setup));
         UpstreamClient client =
                 server.own(new UpstreamClient(vertx, config.proxies(), config.openai()), UpstreamClient::close);
-        DialApi dial = new DialApi(vertx);
+        var dial = new DialApi(vertx);
         AzureTokenSource azure = (scope, aborted) -> token != null
                 ? Future.succeededFuture(token)
                 : Future.failedFuture(new AzureTokens.AzureAdException(new IllegalStateException(tokenError)));
-        AwsCredentials aws = new AwsCredentials(
+        var aws = new AwsCredentials(
                 vertx, config, () -> StaticCredentialsProvider.create(AwsBasicCredentials.create(keyId, "s")));
         return Routes.of(new ResponsesRoutes(
                 vertx,

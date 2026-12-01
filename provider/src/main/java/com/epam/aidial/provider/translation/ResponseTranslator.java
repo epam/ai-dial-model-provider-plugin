@@ -54,7 +54,7 @@ final class ResponseTranslator {
                 .orElse(false)) {
             throw failure(response);
         }
-        OutputItems items = new OutputItems(names);
+        var items = new OutputItems(names);
         response.output().forEach(item -> item.accept(items));
         List<ContentBlock> content = items.content;
         if (content.isEmpty()) {
@@ -105,7 +105,7 @@ final class ResponseTranslator {
      * redacted block; without either, nothing.
      */
     static Optional<ContentBlock> thinkingBlock(ResponseReasoningItem item) {
-        List<String> texts = new ArrayList<>();
+        var texts = new ArrayList<String>();
         item.summary().forEach(part -> texts.add(part.text()));
         item.content().ifPresent(parts -> parts.forEach(part -> texts.add(part.text())));
         String text = texts.stream().filter(t -> !t.isEmpty()).collect(Collectors.joining("\n\n"));
@@ -139,7 +139,7 @@ final class ResponseTranslator {
 
         @Override
         public Void visitMessage(ResponseOutputMessage message) {
-            MessageParts parts = new MessageParts(seenUrls, content);
+            var parts = new MessageParts(seenUrls, content);
             message.content().forEach(part -> part.accept(parts));
             isRefusal |= parts.isRefusal;
             return null;
@@ -197,7 +197,7 @@ final class ResponseTranslator {
     }
 
     static List<ContentBlock> citationBlocks(ResponseOutputMessage message, Set<String> seenUrls) {
-        List<WebSearchBlocks.Citation> citations = new ArrayList<>();
+        var citations = new ArrayList<WebSearchBlocks.Citation>();
         message.content().stream()
                 .flatMap(part -> part.outputText().stream())
                 .forEach(text -> citations.addAll(newCitations(text, seenUrls)));
@@ -205,7 +205,7 @@ final class ResponseTranslator {
     }
 
     private static List<WebSearchBlocks.Citation> newCitations(ResponseOutputText text, Set<String> seenUrls) {
-        List<WebSearchBlocks.Citation> citations = new ArrayList<>();
+        var citations = new ArrayList<WebSearchBlocks.Citation>();
         for (ResponseOutputText.Annotation annotation : text.annotations()) {
             annotation.urlCitation().ifPresent(citation -> {
                 if (seenUrls.add(citation.url())) {
@@ -296,7 +296,7 @@ final class ResponseTranslator {
     static Optional<ServerToolUsage> webSearchCounts(List<ResponseOutputItem> output) {
         long searches = 0;
         long fetches = 0;
-        for (ResponseOutputItem item : output) {
+        for (var item : output) {
             if (!item.isWebSearchCall()) {
                 continue;
             }

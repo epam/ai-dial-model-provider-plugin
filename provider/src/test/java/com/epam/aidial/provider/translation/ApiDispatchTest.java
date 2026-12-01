@@ -21,7 +21,7 @@ class ApiDispatchTest {
 
     private static final List<String> PATHS = List.of("/anthropic/v1/messages", "/anthropic/v1/messages/count_tokens");
     private static final Routes.Group MESSAGES = routes -> {
-        for (String path : PATHS) {
+        for (var path : PATHS) {
             routes.add(HttpMethod.POST, path, r -> answer("messages " + r.path()));
         }
     };
@@ -32,7 +32,7 @@ class ApiDispatchTest {
 
     private static String send(Routes routes, HttpMethod method, String path, @Nullable String endpoint)
             throws Exception {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        var headers = MultiMap.caseInsensitiveMultiMap();
         if (endpoint != null) {
             headers.add("X-Upstream-Endpoint", endpoint);
         }
@@ -49,8 +49,8 @@ class ApiDispatchTest {
     @Test
     void theUpstreamsApiDecidesWhoServesTheRoute() throws Exception {
         Handler responses = r -> answer("responses " + r.path());
-        Routes routes = Routes.of(new ApiDispatch(PATHS, MESSAGES, responses));
-        for (String path : PATHS) {
+        var routes = Routes.of(new ApiDispatch(PATHS, MESSAGES, responses));
+        for (var path : PATHS) {
             assertEquals(
                     "200 messages " + path, send(routes, HttpMethod.POST, path, "https://h/anthropic/v1/messages"));
             assertEquals("200 responses " + path, send(routes, HttpMethod.POST, path, "https://h/openai/v1/responses"));
@@ -60,7 +60,7 @@ class ApiDispatchTest {
 
     @Test
     void anEndpointThatIsNoResponsesApiIsLeftToThePassthrough() throws Exception {
-        Routes routes = Routes.of(new ApiDispatch(PATHS, MESSAGES, r -> answer("responses")));
+        var routes = Routes.of(new ApiDispatch(PATHS, MESSAGES, r -> answer("responses")));
         for (String endpoint :
                 new String[] {null, "", "https://h/messages", "https://h/v1/messages/responses", "https://h/responses/x"
                 }) {
@@ -73,7 +73,7 @@ class ApiDispatchTest {
 
     @Test
     void otherPathsAndMethodsAreTheTablesAsBefore() throws Exception {
-        Routes routes = Routes.of(new ApiDispatch(PATHS, MESSAGES, r -> answer("responses")));
+        var routes = Routes.of(new ApiDispatch(PATHS, MESSAGES, r -> answer("responses")));
         assertEquals("404 {\"detail\":\"Not Found\"}", send(routes, HttpMethod.POST, "/anthropic/v1/other", null));
         assertEquals(
                 "405 {\"detail\":\"Method Not Allowed\"}",

@@ -19,7 +19,7 @@ public record AdapterResponse(int status, MultiMap headers, Body body) {
     }
 
     private static AdapterResponse bytes(int status, String contentType, String content) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Content-Type", contentType);
+        var headers = MultiMap.caseInsensitiveMultiMap().set("Content-Type", contentType);
         return new AdapterResponse(status, headers, new Body.Bytes(Buffer.buffer(content)));
     }
 }

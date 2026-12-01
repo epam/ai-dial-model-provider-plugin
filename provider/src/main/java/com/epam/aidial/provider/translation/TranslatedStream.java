@@ -55,7 +55,7 @@ final class TranslatedStream {
     }
 
     private void add(List<String> events) {
-        for (String event : events) {
+        for (var event : events) {
             queue.add(Buffer.buffer(event.getBytes(StandardCharsets.UTF_8)));
         }
     }

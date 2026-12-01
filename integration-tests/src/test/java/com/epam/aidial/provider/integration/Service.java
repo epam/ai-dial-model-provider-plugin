@@ -28,7 +28,7 @@ final class Service {
     private static String start() {
         try {
             int port = freePort();
-            Vertx vertx = Vertx.vertx();
+            var vertx = Vertx.vertx();
             HttpServerShim shim = ModelProviders.server(vertx, Config.from(Env.all()));
             vertx.deployVerticle(
                             new ModelProviderVerticle(shim, ModelProviderVerticle.serverOptions("127.0.0.1", port)))
@@ -46,7 +46,7 @@ final class Service {
     }
 
     private static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
+        try (var socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
     }

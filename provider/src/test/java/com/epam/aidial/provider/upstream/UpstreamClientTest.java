@@ -84,7 +84,7 @@ class UpstreamClientTest {
             case "/late" -> vertx.setTimer(800, t -> response.end("late"));
             case "/burst" -> {
                 response.setChunked(true);
-                for (int i = 0; i < 5; i++) {
+                for (var i = 0; i < 5; i++) {
                     response.write(Buffer.buffer(new byte[64 << 10]));
                 }
                 response.end();
@@ -189,11 +189,11 @@ class UpstreamClientTest {
     @Test
     void noCap() throws Exception {
         UpstreamClient client = client(0, 0, 60_000, Map.of());
-        List<Future<String>> calls = new CopyOnWriteArrayList<>();
-        for (int i = 0; i < 20; i++) {
+        var calls = new CopyOnWriteArrayList<Future<String>>();
+        for (var i = 0; i < 20; i++) {
             calls.add(get(client, "/hold", NEVER).compose(r -> r.body()).map(Buffer::toString));
         }
-        for (Future<String> call : calls) {
+        for (var call : calls) {
             assertEquals("firstlast", await(call));
         }
         assertEquals(20, maxConcurrent.get());
@@ -222,8 +222,8 @@ class UpstreamClientTest {
     void slowConsumerDoesNotTimeOut() throws Exception {
         UpstreamClient client = client(1, -1, 300, Map.of());
         UpstreamClient.UpstreamResponse response = await(get(client, "/burst", NEVER));
-        CompletableFuture<Integer> total = new CompletableFuture<>();
-        AtomicInteger bytes = new AtomicInteger();
+        var total = new CompletableFuture<Integer>();
+        var bytes = new AtomicInteger();
         var stream = response.stream();
         stream.handler(chunk -> {
                     bytes.addAndGet(chunk.length());
@@ -261,7 +261,7 @@ class UpstreamClientTest {
 
         Promise<Void> aborted = Promise.promise();
         UpstreamClient.UpstreamResponse held = await(get(client, "/hold-long", aborted.future()));
-        CompletableFuture<Throwable> broken = new CompletableFuture<>();
+        var broken = new CompletableFuture<Throwable>();
         held.stream().handler(b -> {}).exceptionHandler(broken::complete).endHandler(v -> broken.complete(null));
         held.stream().resume();
         aborted.complete();
@@ -310,7 +310,7 @@ class UpstreamClientTest {
 
     @Test
     void proxyFromTheEnvironment() throws Exception {
-        List<String> proxied = new CopyOnWriteArrayList<>();
+        var proxied = new CopyOnWriteArrayList<String>();
         HttpServer proxy = await(vertx.createHttpServer()
                 .requestHandler(request -> {
                     proxied.add(request.uri());
@@ -346,7 +346,7 @@ class UpstreamClientTest {
     }
 
     private static Throwable failure(Future<?> future) {
-        ExecutionException e = assertThrows(
+        var e = assertThrows(
                 ExecutionException.class,
                 () -> future.toCompletionStage().toCompletableFuture().get(10, TimeUnit.SECONDS));
         return e.getCause();

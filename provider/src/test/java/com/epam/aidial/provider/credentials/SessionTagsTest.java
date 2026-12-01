@@ -56,7 +56,7 @@ class SessionTagsTest {
                     .end("{\"roles\":[\"r1\"],\"project\":\"" + key.substring(key.length() - 1)
                             + "\",\"userClaims\":{\"email\":\"" + key + "@b.c\"}}");
         });
-        Config config = Config.from(Map.of("DIAL_URL", dial.url()));
+        var config = Config.from(Map.of("DIAL_URL", dial.url()));
         core = new DialCoreHttp(
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))), config.dialUrl());
     }
@@ -171,8 +171,8 @@ class SessionTagsTest {
         assertEquals("Project_𝔸b: p=𝔸b", describe(fit(tag("p", project, "𝔸b"))), "characters, not UTF-16 units");
 
         // At most 50, an empty key dropped not counted.
-        List<SessionTags.Tagged> many = new ArrayList<>();
-        for (int i = 0; i < 55; i++) {
+        var many = new ArrayList<SessionTags.Tagged>();
+        for (var i = 0; i < 55; i++) {
             many.add(tag("m" + i, model, "v"));
         }
         AwsCredentials.Session s = SessionTags.fit(many);
@@ -206,7 +206,7 @@ class SessionTagsTest {
 
     @Test
     void withoutDialCore() throws Exception {
-        SessionTags tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
+        var tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
         assertEquals(
                 "BedrockAccessSession: m=x",
                 describe(await(tags.resolve(new RequestContext(NEVER, Requests.NO_CORE), headers("ka"), "x"))),
@@ -215,12 +215,12 @@ class SessionTagsTest {
 
     @Test
     void userInfoComesThroughTheRequestsCore() throws Exception {
-        List<AdapterRequest> sent = new ArrayList<>();
+        var sent = new ArrayList<AdapterRequest>();
         Handler recording = request -> {
             sent.add(request);
             return Future.succeededFuture(AdapterResponse.json(200, "{\"roles\":[],\"project\":\"p\"}"));
         };
-        SessionTags tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
+        var tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
         assertEquals(
                 "Project_p: m=x p=p",
                 describe(await(tags.resolve(new RequestContext(NEVER, recording), headers("ka"), "x"))));
@@ -252,7 +252,7 @@ class SessionTagsTest {
     }
 
     private String resolve(String tags, String apiKey, String model) throws Exception {
-        SessionTags st = new SessionTags(sessionTags(tags), new DialApi(vertx));
+        var st = new SessionTags(sessionTags(tags), new DialApi(vertx));
         try {
             // the model as the routes pass it on: its text when the body's model is a string, else null
             String stringModel =
@@ -270,7 +270,7 @@ class SessionTagsTest {
     }
 
     private static MultiMap headers(String apiKey) {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
+        var h = MultiMap.caseInsensitiveMultiMap();
         if (apiKey != null) {
             h.set("Api-Key", apiKey);
         }

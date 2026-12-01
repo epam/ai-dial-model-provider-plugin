@@ -74,9 +74,9 @@ class HttpServerShimTest {
 
     @Test
     void requestReachesTheProviderWhole() throws Exception {
-        byte[] sent = new byte[1 << 20];
+        var sent = new byte[1 << 20];
         Arrays.fill(sent, (byte) 'a');
-        AtomicReference<AdapterRequest> received = new AtomicReference<>();
+        var received = new AtomicReference<AdapterRequest>();
         provider = request -> {
             received.set(request);
             return Future.succeededFuture(AdapterResponse.json(200, "{}"));
@@ -103,7 +103,7 @@ class HttpServerShimTest {
     @Test
     void bytesResponseGetsTheServersFraming() throws Exception {
         provider = request -> {
-            MultiMap headers = MultiMap.caseInsensitiveMultiMap()
+            var headers = MultiMap.caseInsensitiveMultiMap()
                     .add("X-Kept", "1")
                     .add("X-Kept", "2")
                     .set("Content-Type", "application/json")
@@ -158,14 +158,14 @@ class HttpServerShimTest {
             vertx.setTimer(10_000, t -> response.end());
         });
         Handler relay = relay(upstream);
-        AtomicReference<WeakReference<byte[]>> body = new AtomicReference<>();
+        var body = new AtomicReference<WeakReference<byte[]>>();
         provider = request -> {
             body.set(new WeakReference<>(Buffers.array(request.body())));
             return relay.handle(request);
         };
-        byte[] sent = new byte[1 << 20];
+        var sent = new byte[1 << 20];
         Arrays.fill(sent, (byte) 'a');
-        try (Socket socket = new Socket("127.0.0.1", port)) {
+        try (var socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(5000);
             OutputStream out = socket.getOutputStream();
             out.write(("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: " + sent.length + "\r\n\r\n")
@@ -224,7 +224,7 @@ class HttpServerShimTest {
                 .request(HttpMethod.GET, upstream, "127.0.0.1", "/")
                 .compose(upstreamRequest -> upstreamRequest.send())
                 .compose(response -> {
-                    AdapterResponse answer = new AdapterResponse(
+                    var answer = new AdapterResponse(
                             200, MultiMap.caseInsensitiveMultiMap(), new Body.Stream(response.pipe()));
                     Promise<AdapterResponse> late = Promise.promise();
                     vertx.setTimer(300, t -> late.complete(answer));
@@ -239,12 +239,12 @@ class HttpServerShimTest {
 
     @Test
     void clientGoneAbortsTheUpstreamCall() throws Exception {
-        CompletableFuture<Void> upstreamClosed = new CompletableFuture<>();
+        var upstreamClosed = new CompletableFuture<Void>();
         int upstream = upstream(request -> {
             request.connection().closeHandler(v -> upstreamClosed.complete(null));
             request.response().setChunked(true).write("data: 1\n\n");
         });
-        AtomicReference<Future<Void>> aborted = new AtomicReference<>();
+        var aborted = new AtomicReference<Future<Void>>();
         Handler relay = relay(upstream);
         provider = request -> {
             aborted.set(request.aborted());
@@ -259,9 +259,9 @@ class HttpServerShimTest {
 
     @Test
     void clientGoneUnderBackpressureAbortsTheUpstreamCall() throws Exception {
-        CompletableFuture<Void> upstreamClosed = new CompletableFuture<>();
-        Buffer chunk = Buffer.buffer(new byte[64 << 10]);
-        AtomicBoolean backedUp = new AtomicBoolean();
+        var upstreamClosed = new CompletableFuture<Void>();
+        var chunk = Buffer.buffer(new byte[64 << 10]);
+        var backedUp = new AtomicBoolean();
         int upstream = upstream(request -> {
             request.connection().closeHandler(v -> upstreamClosed.complete(null));
             HttpServerResponse response = request.response().setChunked(true);
@@ -275,13 +275,13 @@ class HttpServerShimTest {
                 }
             });
         });
-        AtomicReference<Future<Void>> aborted = new AtomicReference<>();
+        var aborted = new AtomicReference<Future<Void>>();
         Handler relay = relay(upstream);
         provider = request -> {
             aborted.set(request.aborted());
             return relay.handle(request);
         };
-        try (Socket socket = new Socket("127.0.0.1", port)) {
+        try (var socket = new Socket("127.0.0.1", port)) {
             socket.setReceiveBufferSize(4096);
             socket.getOutputStream().write("GET / HTTP/1.1\r\nHost: x\r\n\r\n".getBytes(StandardCharsets.UTF_8));
             // Never read: the writes queue up until the upstream's own queue is full.
@@ -296,7 +296,7 @@ class HttpServerShimTest {
 
     @Test
     void cutBodyNeverReachesTheProvider() throws Exception {
-        AtomicReference<AdapterRequest> received = new AtomicReference<>();
+        var received = new AtomicReference<AdapterRequest>();
         provider = request -> {
             received.set(request);
             return Future.succeededFuture(AdapterResponse.json(200, "{}"));
@@ -309,7 +309,7 @@ class HttpServerShimTest {
 
     @Test
     void malformedBodyNeverReachesTheProvider() throws Exception {
-        AtomicReference<AdapterRequest> received = new AtomicReference<>();
+        var received = new AtomicReference<AdapterRequest>();
         provider = request -> {
             received.set(request);
             return Future.succeededFuture(AdapterResponse.json(200, "{}"));
@@ -347,7 +347,7 @@ class HttpServerShimTest {
     void continueIsAnswered() throws Exception {
         provider = request ->
                 Future.succeededFuture(AdapterResponse.json(200, request.body().toString()));
-        try (Socket socket = new Socket("127.0.0.1", port)) {
+        try (var socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(5000);
             OutputStream out = socket.getOutputStream();
             out.write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n"
@@ -392,7 +392,7 @@ class HttpServerShimTest {
      * the connection; with an empty until, closes right after sending.
      */
     private String exchange(String request, String until) throws IOException {
-        try (Socket socket = new Socket("127.0.0.1", port)) {
+        try (var socket = new Socket("127.0.0.1", port)) {
             socket.setSoTimeout(5000);
             socket.getOutputStream().write(request.getBytes(StandardCharsets.UTF_8));
             socket.getOutputStream().flush();
@@ -404,8 +404,8 @@ class HttpServerShimTest {
     }
 
     private static String readUntil(InputStream in, String until) throws IOException {
-        ByteArrayOutputStream received = new ByteArrayOutputStream();
-        byte[] buffer = new byte[8192];
+        var received = new ByteArrayOutputStream();
+        var buffer = new byte[8192];
         for (int n; (n = in.read(buffer)) > 0; ) {
             received.write(buffer, 0, n);
             if (until != null && received.toString(StandardCharsets.UTF_8).contains(until)) {
@@ -425,7 +425,7 @@ class HttpServerShimTest {
     }
 
     static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
+        try (var socket = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
             return socket.getLocalPort();
         }
     }

@@ -12,7 +12,7 @@ final class OpenAiHeaders {
      * decoded.
      */
     static MultiMap toUpstream(Target target, Endpoint endpoint) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().addAll(target.headers());
+        var headers = MultiMap.caseInsensitiveMultiMap().addAll(target.headers());
         if (endpoint.method() == HttpMethod.GET) {
             headers.remove("Content-Type");
         } else {

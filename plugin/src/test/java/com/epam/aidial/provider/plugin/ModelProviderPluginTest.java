@@ -83,7 +83,7 @@ class ModelProviderPluginTest {
 
     @Test
     void entryNamesOneAdapterThereIs() {
-        ModelProviderPluginProvider provider = new ModelProviderPluginProvider(Map.of());
+        var provider = new ModelProviderPluginProvider(Map.of());
         assertEquals(
                 new PluginProvider.Problem("adapter", "adapter is invalid (plugin settings)"),
                 single(provider.validate(settings().put("HTTP_MAX_CONNECTIONS", 10))));
@@ -107,8 +107,7 @@ class ModelProviderPluginTest {
                 new PluginProvider.Problem("HTTP_MAX_CONNECTIONS", "HTTP_MAX_CONNECTIONS is invalid (plugin settings)"),
                 problem);
 
-        ModelProviderPluginProvider badEnvironment =
-                new ModelProviderPluginProvider(Map.of("HTTP_MAX_CONNECTIONS", "many"));
+        var badEnvironment = new ModelProviderPluginProvider(Map.of("HTTP_MAX_CONNECTIONS", "many"));
         assertEquals(
                 new PluginProvider.Problem("HTTP_MAX_CONNECTIONS", "HTTP_MAX_CONNECTIONS is invalid (env variable)"),
                 single(badEnvironment.validate(settings("adapter", "openai"))),
@@ -134,7 +133,7 @@ class ModelProviderPluginTest {
 
     @Test
     void anEntrysSettingsHaveTheTypeOfTheSetting() {
-        ModelProviderPluginProvider provider = new ModelProviderPluginProvider(Map.of());
+        var provider = new ModelProviderPluginProvider(Map.of());
         ObjectNode object = settings("adapter", "bedrock");
         object.putObject("AWS_SESSION_TAGS").put("team", "a");
         assertEquals(List.of(), provider.validate(object), "the session tags are an object");
@@ -148,7 +147,7 @@ class ModelProviderPluginTest {
 
     @Test
     void settingsFromTheEntryThenTheEnvironment() throws Exception {
-        MultiMap keyed = MultiMap.caseInsensitiveMultiMap().add("X-Upstream-Key", "k");
+        var keyed = MultiMap.caseInsensitiveMultiMap().add("X-Upstream-Key", "k");
         Plugin fromEntry = plugin(
                 Map.of("ANTHROPIC_BASE_URL", "http://127.0.0.1:1"),
                 settings("adapter", "vertexai", "ANTHROPIC_BASE_URL", mock.url()));
@@ -169,7 +168,7 @@ class ModelProviderPluginTest {
 
     @Test
     void requestServedAsTheStandaloneServerServesIt() throws Exception {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap()
+        var headers = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Endpoint", mock.url() + "/v1/messages")
                 .add("X-Upstream-Key", "k")
                 .add("Anthropic-Beta", "a")
@@ -186,7 +185,7 @@ class ModelProviderPluginTest {
         HttpServer server = await(vertx.createHttpServer(ModelProviderVerticle.serverOptions("127.0.0.1", 0))
                 .requestHandler(new HttpServerShim(router, Requests.NO_CORE))
                 .listen());
-        Buffer[] read = new Buffer[1]; // read in the same chain: a body asked for later may have gone by
+        var read = new Buffer[1]; // read in the same chain: a body asked for later may have gone by
         HttpClientResponse standalone = await(vertx.createHttpClient()
                 .request(new RequestOptions()
                         .setMethod(HttpMethod.POST)
@@ -199,7 +198,7 @@ class ModelProviderPluginTest {
                     read[0] = b;
                     return response;
                 })));
-        String standaloneBody = read[0].toString();
+        var standaloneBody = read[0].toString();
         MockUpstream.Seen overHttp = mock.last();
         router.close();
 
@@ -245,8 +244,8 @@ class ModelProviderPluginTest {
         });
         Response answer =
                 answer(plugin(Map.of(), settings("adapter", "openai")), streamed("/stream/v1/messages"), new Host());
-        List<String> received = new CopyOnWriteArrayList<>();
-        CompletableFuture<Void> ended = new CompletableFuture<>();
+        var received = new CopyOnWriteArrayList<String>();
+        var ended = new CompletableFuture<Void>();
         ReadStream<Buffer> body = answer.body();
         onContext(() -> call(() -> body.exceptionHandler(ended::completeExceptionally)
                 .endHandler(emitted(v -> ended.complete(null)))
@@ -274,15 +273,15 @@ class ModelProviderPluginTest {
                         r.response().setChunked(true).putHeader("Content-Type", "text/event-stream"), events, 0));
         Response answer =
                 answer(plugin(Map.of(), settings("adapter", "openai")), streamed("/stream/v1/messages"), new Host());
-        List<String> received = new CopyOnWriteArrayList<>();
-        CompletableFuture<Void> ended = new CompletableFuture<>();
+        var received = new CopyOnWriteArrayList<String>();
+        var ended = new CompletableFuture<Void>();
         ReadStream<Buffer> body = answer.body();
         onContext(() -> call(() -> body.pause()
                 .endHandler(emitted(v -> ended.complete(null)))
                 .handler(emitted(chunk -> received.add(chunk.toString())))));
         Thread.sleep(300);
         assertEquals(List.of(), received, "nothing before the first fetch");
-        for (int i = 1; i <= events.size(); i++) {
+        for (var i = 1; i <= events.size(); i++) {
             onContext(() -> call(() -> body.fetch(1)));
             int expected = i;
             waitFor(() -> received.size() == expected);
@@ -294,12 +293,12 @@ class ModelProviderPluginTest {
 
     @Test
     void fullQueueHoldsTheWriterBackUntilDrained() throws Exception {
-        AnswerBody body = new AnswerBody(context);
-        CompletableFuture<Boolean> fullAfterSixteen = new CompletableFuture<>();
-        CompletableFuture<Void> drained = new CompletableFuture<>();
-        List<String> received = new CopyOnWriteArrayList<>();
+        var body = new AnswerBody(context);
+        var fullAfterSixteen = new CompletableFuture<Boolean>();
+        var drained = new CompletableFuture<Void>();
+        var received = new CopyOnWriteArrayList<String>();
         onContext(() -> {
-            for (int i = 0; i < 16; i++) {
+            for (var i = 0; i < 16; i++) {
                 assertFalse(body.sink().writeQueueFull(), "below the mark at " + i);
                 body.sink().write(Buffer.buffer(String.valueOf(i)));
             }
@@ -327,9 +326,9 @@ class ModelProviderPluginTest {
         });
         Response answer =
                 answer(plugin(Map.of(), settings("adapter", "openai")), streamed("/stream/v1/messages"), new Host());
-        List<String> received = new CopyOnWriteArrayList<>();
-        CompletableFuture<Void> ended = new CompletableFuture<>();
-        CompletableFuture<Throwable> failed = new CompletableFuture<>();
+        var received = new CopyOnWriteArrayList<String>();
+        var ended = new CompletableFuture<Void>();
+        var failed = new CompletableFuture<Throwable>();
         ReadStream<Buffer> body = answer.body();
         onContext(() -> call(() -> body.exceptionHandler(emitted(failed::complete))
                 .endHandler(emitted(v -> ended.complete(null)))
@@ -342,10 +341,10 @@ class ModelProviderPluginTest {
 
     @Test
     void clientGoneBeforeTheAnswerClosesTheUpstreamConnection() throws Exception {
-        CompletableFuture<Void> closed = new CompletableFuture<>();
+        var closed = new CompletableFuture<Void>();
         mock.on("/hold/", r -> r.connection().closeHandler(v -> closed.complete(null)));
-        Host host = new Host();
-        CompletableFuture<Boolean> failed = new CompletableFuture<>();
+        var host = new Host();
+        var failed = new CompletableFuture<Boolean>();
         Plugin plugin = plugin(Map.of(), settings("adapter", "openai"));
         onContext(() ->
                 plugin.handle(streamed("/hold/v1/messages"), host).onComplete(ar -> failed.complete(ar.failed())));
@@ -359,7 +358,7 @@ class ModelProviderPluginTest {
 
     @Test
     void answerCancelledWhileStreamedClosesTheUpstreamConnection() throws Exception {
-        CompletableFuture<Void> closed = new CompletableFuture<>();
+        var closed = new CompletableFuture<Void>();
         mock.on("/stream/", r -> {
             r.connection().closeHandler(v -> closed.complete(null));
             r.response()
@@ -369,8 +368,8 @@ class ModelProviderPluginTest {
         });
         Response answer =
                 answer(plugin(Map.of(), settings("adapter", "openai")), streamed("/stream/v1/messages"), new Host());
-        List<String> received = new CopyOnWriteArrayList<>();
-        List<Throwable> failures = new CopyOnWriteArrayList<>();
+        var received = new CopyOnWriteArrayList<String>();
+        var failures = new CopyOnWriteArrayList<Throwable>();
         onContext(() -> call(() -> answer.body()
                 .exceptionHandler(emitted(failures::add))
                 .handler(emitted(chunk -> received.add(chunk.toString())))
@@ -385,13 +384,13 @@ class ModelProviderPluginTest {
 
     @Test
     void closeClosesKeptAliveUpstreamConnections() throws Exception {
-        CompletableFuture<Void> closed = new CompletableFuture<>();
+        var closed = new CompletableFuture<Void>();
         mock.on("/kept/", r -> {
             r.connection().closeHandler(v -> closed.complete(null));
             r.response().putHeader("Content-Type", "application/json").end("{\"id\":\"msg_1\"}");
         });
         Plugin plugin = plugin(Map.of(), settings("adapter", "openai"));
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap()
+        var headers = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Endpoint", mock.url() + "/kept/v1/messages")
                 .add("X-Upstream-Key", "k");
         assertEquals(
@@ -413,7 +412,7 @@ class ModelProviderPluginTest {
     }
 
     private Plugin plugin(Map<String, String> environment, ObjectNode settings) {
-        ModelProviderPluginProvider provider = new ModelProviderPluginProvider(environment);
+        var provider = new ModelProviderPluginProvider(environment);
         assertEquals(List.of(), provider.validate(settings));
         Plugin plugin = provider.create(settings, vertx);
         plugins.add(plugin);
@@ -421,7 +420,7 @@ class ModelProviderPluginTest {
     }
 
     private Request streamed(String endpointPath) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap()
+        var headers = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Endpoint", mock.url() + endpointPath)
                 .add("X-Upstream-Key", "k");
         return request("/anthropic/v1/messages", headers, STREAMED);
@@ -433,7 +432,7 @@ class ModelProviderPluginTest {
 
     /** On the request's context, as EmbeddedProxyRequest does. */
     private Response answer(Plugin plugin, Request request, HostDelegate host) throws Exception {
-        CompletableFuture<Response> answer = new CompletableFuture<>();
+        var answer = new CompletableFuture<Response>();
         onContext(() -> plugin.handle(request, host).onComplete(ar -> {
             if (ar.succeeded()) {
                 answer.complete(ar.result());
@@ -446,8 +445,8 @@ class ModelProviderPluginTest {
 
     /** The whole body, read on the request's context, as EmbeddedProxyResponse.body() does. */
     private String read(Response answer) throws Exception {
-        CompletableFuture<String> read = new CompletableFuture<>();
-        Buffer content = Buffer.buffer();
+        var read = new CompletableFuture<String>();
+        var content = Buffer.buffer();
         ReadStream<Buffer> body = answer.body();
         onContext(() -> call(() -> body.exceptionHandler(emitted(read::completeExceptionally))
                 .endHandler(emitted(v -> read.complete(content.toString())))
@@ -513,7 +512,7 @@ class ModelProviderPluginTest {
 
     private static ObjectNode settings(String... pairs) {
         ObjectNode settings = JsonNodeFactory.instance.objectNode();
-        for (int i = 0; i < pairs.length; i += 2) {
+        for (var i = 0; i < pairs.length; i += 2) {
             settings.put(pairs[i], pairs[i + 1]);
         }
         return settings;

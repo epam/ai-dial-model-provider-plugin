@@ -61,7 +61,7 @@ final class UpstreamExtraData {
         }
 
         static Bedrock of(AdapterRequest request) {
-            Wire wire = read(request, Wire.class, Wire::new);
+            var wire = read(request, Wire.class, Wire::new);
             return new Bedrock(
                     wire.region, wire.claudeClient, read(request, AwsExtraData.class, () -> AwsExtraData.NONE));
         }

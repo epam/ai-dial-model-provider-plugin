@@ -11,7 +11,7 @@ public final class AwsFrames {
     private AwsFrames() {}
 
     private static byte[] frame(Map<String, String> headers, byte[] payload) {
-        Buffer h = Buffer.buffer();
+        var h = Buffer.buffer();
         headers.forEach((k, v) -> {
             byte[] name = k.getBytes(StandardCharsets.UTF_8);
             byte[] value = v.getBytes(StandardCharsets.UTF_8);
@@ -21,7 +21,7 @@ public final class AwsFrames {
                     .appendShort((short) value.length)
                     .appendBytes(value);
         });
-        Buffer b = Buffer.buffer().appendInt(16 + h.length() + payload.length).appendInt(h.length());
+        var b = Buffer.buffer().appendInt(16 + h.length() + payload.length).appendInt(h.length());
         b.appendInt((int) crc(b.getBytes()));
         b.appendBuffer(h).appendBytes(payload);
         b.appendInt((int) crc(b.getBytes()));
@@ -29,7 +29,7 @@ public final class AwsFrames {
     }
 
     public static byte[] event(String type, String payload) {
-        Map<String, String> headers = new LinkedHashMap<>();
+        var headers = new LinkedHashMap<String, String>();
         headers.put(":message-type", "event");
         headers.put(":event-type", type);
         headers.put(":content-type", "application/json");
@@ -37,7 +37,7 @@ public final class AwsFrames {
     }
 
     private static long crc(byte[] b) {
-        CRC32 c = new CRC32();
+        var c = new CRC32();
         c.update(b);
         return c.getValue();
     }

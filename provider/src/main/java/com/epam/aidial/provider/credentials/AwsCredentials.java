@@ -126,7 +126,7 @@ public final class AwsCredentials {
 
     private Provider newProvider(CredentialSet c, String region, Session session, Duration window) {
         if (!c.keyId().isEmpty()) {
-            SigV4.Credentials keys = new SigV4.Credentials(
+            var keys = new SigV4.Credentials(
                     c.keyId(), c.secret(), c.token().value().isEmpty() ? null : c.token());
             return aborted -> Future.succeededFuture(keys);
         }

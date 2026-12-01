@@ -36,7 +36,7 @@ public final class CoreHandler {
     }
 
     private static MultiMap headers(MultiMap request) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Content-Type", "application/json");
+        var headers = MultiMap.caseInsensitiveMultiMap().set("Content-Type", "application/json");
         request.forEach(header -> {
             if (FORWARDED_HEADERS.contains(header.getKey().toLowerCase(Locale.ROOT))) {
                 headers.add(header.getKey(), header.getValue());

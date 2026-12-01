@@ -77,8 +77,7 @@ class ProviderSchemasTest {
         assertEquals(
                 List.of("/adapter: does not have a value in the enumeration [\"openai\", \"vertexai\", \"bedrock\"]"),
                 errors(modelProvider, "{\"adapter\": \"nope\"}"));
-        String enumeration =
-                "/adapter: does not have a value in the enumeration [\"openai\", \"vertexai\", \"bedrock\"]";
+        var enumeration = "/adapter: does not have a value in the enumeration [\"openai\", \"vertexai\", \"bedrock\"]";
         assertEquals(
                 List.of("/adapter: integer found, string expected", enumeration),
                 errors(modelProvider, "{\"adapter\": 1}"));
@@ -102,7 +101,7 @@ class ProviderSchemasTest {
 
     @Test
     void modelProviderSettingsHaveTheirTypes() throws Exception {
-        String settings =
+        var settings =
                 """
                 {"adapter": "bedrock", "HTTP_MAX_CONNECTIONS": 10, "HTTP_POOL_TIMEOUT": 10, "no_proxy": "a,b",
                  "SSE_HEARTBEAT_INTERVAL": 0, "AWS_SESSION_TAGS": {"team": "UserInfo.team"},

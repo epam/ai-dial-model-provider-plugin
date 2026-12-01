@@ -21,7 +21,7 @@ public final class Bodies {
         if (answer.body() instanceof Body.Bytes) {
             return Future.succeededFuture(answer);
         }
-        Collector collector = new Collector();
+        var collector = new Collector();
         ((Body.Stream) answer.body()).pipe().to(collector).onFailure(collector::fail);
         return collector
                 .body()

@@ -32,7 +32,7 @@ final class Stripping {
     }
 
     private static boolean mentionsAny(byte[] raw, Set<String> names) {
-        for (String name : names) {
+        for (var name : names) {
             if (Bytes.indexOf(raw, ("\"" + name + "\"").getBytes(StandardCharsets.UTF_8)) >= 0) {
                 return true;
             }
@@ -46,8 +46,8 @@ final class Stripping {
         if (tools == null) {
             return null;
         }
-        List<byte[]> kept = new ArrayList<>(tools.size());
-        for (byte[] tool : tools) {
+        var kept = new ArrayList<byte[]>(tools.size());
+        for (var tool : tools) {
             if (!isDroppedTool(tool, names)) {
                 kept.add(tool);
             }
@@ -66,7 +66,7 @@ final class Stripping {
 
     /** Empty when nothing is left: an empty anthropic-beta is rejected upstream, so the caller drops the header. */
     static String dropBetas(String value, Set<String> drop) {
-        List<String> kept = new ArrayList<>();
+        var kept = new ArrayList<String>();
         for (String flag : value.split(",", -1)) {
             String f = flag.strip();
             if (!f.isEmpty() && !drop.contains(f)) {

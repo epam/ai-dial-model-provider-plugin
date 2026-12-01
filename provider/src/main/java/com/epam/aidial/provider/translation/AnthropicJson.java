@@ -96,7 +96,7 @@ public final class AnthropicJson {
 
     public static Optional<JsonValue> object(String json) {
         try {
-            JsonValue value = MAPPER.readValue(json, JsonValue.class);
+            var value = MAPPER.readValue(json, JsonValue.class);
             return field(value).asObject().isPresent() ? Optional.of(value) : Optional.empty();
         } catch (JsonProcessingException e) {
             return Optional.empty();

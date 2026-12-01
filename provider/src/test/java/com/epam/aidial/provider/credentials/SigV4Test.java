@@ -171,7 +171,7 @@ class SigV4Test {
 
     @Test
     void sessionTokenIsSigned() {
-        SigV4.Credentials session = new SigV4.Credentials("ASIA", new Secret("s"), new Secret("tok"));
+        var session = new SigV4.Credentials("ASIA", new Secret("s"), new Secret("tok"));
         Map<String, String> signed = SigV4.sign(
                 "POST",
                 URI.create("https://sts.eu-west-1.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15"),

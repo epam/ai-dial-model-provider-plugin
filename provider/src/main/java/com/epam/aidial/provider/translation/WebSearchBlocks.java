@@ -25,7 +25,7 @@ final class WebSearchBlocks {
             return List.of();
         }
         String id = "srvtoolu_" + UUID.randomUUID().toString().replace("-", "");
-        ServerToolUseBlock use = ServerToolUseBlock.builder()
+        var use = ServerToolUseBlock.builder()
                 .id(id)
                 .caller(Blocks.direct())
                 .name(ServerToolUseBlock.Name.WEB_SEARCH)
@@ -39,7 +39,7 @@ final class WebSearchBlocks {
                         .pageAge(Optional.empty())
                         .build())
                 .toList();
-        WebSearchToolResultBlock answer = WebSearchToolResultBlock.builder()
+        var answer = WebSearchToolResultBlock.builder()
                 .caller(Blocks.direct())
                 .toolUseId(id)
                 .contentOfResultBlocks(results)

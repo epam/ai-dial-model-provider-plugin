@@ -4,7 +4,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
-import java.util.List;
 
 /** An API the service passes through: how a question is put to it, and how its answer is read. */
 enum Api {
@@ -20,8 +19,8 @@ enum Api {
 
         @Override
         Answer read(JsonNode answer) {
-            StringBuilder text = new StringBuilder();
-            List<String> calls = new ArrayList<>();
+            var text = new StringBuilder();
+            var calls = new ArrayList<String>();
             for (JsonNode item : answer.path("output")) {
                 if (item.path("type").asText().equals("function_call")) {
                     calls.add(item.path("name").asText());
@@ -45,8 +44,8 @@ enum Api {
 
         @Override
         Answer read(JsonNode answer) {
-            StringBuilder text = new StringBuilder();
-            List<String> calls = new ArrayList<>();
+            var text = new StringBuilder();
+            var calls = new ArrayList<String>();
             for (JsonNode block : answer.path("content")) {
                 switch (block.path("type").asText()) {
                     case "text" -> text.append(block.path("text").asText());

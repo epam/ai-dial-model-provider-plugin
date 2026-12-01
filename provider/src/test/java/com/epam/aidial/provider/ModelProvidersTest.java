@@ -31,7 +31,7 @@ class ModelProvidersTest {
 
     @Test
     void standaloneRequiresDialUrlForUserInfoTags() {
-        ConfigException e = assertThrows(
+        var e = assertThrows(
                 ConfigException.class,
                 () -> ModelProviders.standalone(vertx, Config.from(Map.of("AWS_SESSION_TAGS", USER_INFO_TAGS))));
         assertEquals("DIAL_URL must be set when AWS_SESSION_TAGS has a UserInfo source", e.getMessage());

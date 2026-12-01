@@ -33,7 +33,7 @@ class ConfigTest {
 
     @Test
     void defaults() {
-        Config config = Config.from(Map.of());
+        var config = Config.from(Map.of());
         assertEquals(5000, config.port());
         assertEquals(limits(1000, bounded(10_000), 600_000), config.openai());
         assertEquals(limits(250, bounded(10_000), 600_000), config.vertexai());
@@ -80,7 +80,7 @@ class ConfigTest {
 
     @Test
     void oneVariableTwoAdapters() {
-        Config config = Config.from(Map.of("HTTP_MAX_CONNECTIONS", "64", "HTTP_POOL_TIMEOUT", "0"));
+        var config = Config.from(Map.of("HTTP_MAX_CONNECTIONS", "64", "HTTP_POOL_TIMEOUT", "0"));
         assertEquals(limits(64, new PoolWait.Unbounded(), 600_000), config.openai());
         assertEquals(limits(64, new PoolWait.Unbounded(), 600_000), config.vertexai());
         assertEquals(OptionalInt.of(1000), config.bedrock().maxConnections());
@@ -88,7 +88,7 @@ class ConfigTest {
 
     @Test
     void bedrockConnections() {
-        Config config = Config.from(Map.of(
+        var config = Config.from(Map.of(
                 "ANTHROPIC_MAX_CONNECTIONS", "5", "ANTHROPIC_POOL_TIMEOUT", "0", "REQUEST_TIMEOUT_SECONDS", "-3"));
         assertEquals(limits(5, new PoolWait.FailFast(), 0), config.bedrock());
         assertEquals(
@@ -108,7 +108,7 @@ class ConfigTest {
     }
 
     static Stream<Arguments> invalidSettings() {
-        List<Arguments> cases = new ArrayList<>();
+        var cases = new ArrayList<Arguments>();
         for (String port : new String[] {"x", "", "-1", "65536", "5000.0"}) {
             cases.add(arguments(Map.of("PORT", port), "PORT must be an integer from 0 to 65535"));
         }
@@ -140,7 +140,7 @@ class ConfigTest {
     @ParameterizedTest(name = "[{0}]")
     @MethodSource("invalidSettings")
     void invalidSettingsStopTheStart(Map<String, String> settings, String message) {
-        ConfigException e = assertThrows(ConfigException.class, () -> Config.from(settings));
+        var e = assertThrows(ConfigException.class, () -> Config.from(settings));
         assertEquals(message, e.getMessage());
         assertTrue(message.startsWith(e.fieldName() + " "));
     }

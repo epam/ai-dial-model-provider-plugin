@@ -11,7 +11,7 @@ class ToolNamesTest {
 
     @Test
     void nameTheApiTakesStaysAsItIs() {
-        ToolNames names = new ToolNames();
+        var names = new ToolNames();
         for (String name : new String[] {"f", "get_weather", "_x", "a-b", "A1", "x".repeat(64), ""}) {
             assertEquals(name, names.toUpstream(name));
             assertEquals(name, names.toClient(name));
@@ -20,7 +20,7 @@ class ToolNamesTest {
 
     @Test
     void aliasIsAtMost64CharactersOfAllowedOnes() {
-        ToolNames names = new ToolNames();
+        var names = new ToolNames();
         for (String name : new String[] {"a b", "1st", "x".repeat(65), "naïve ✓ tool", "😀😀", "-dash"}) {
             String alias = names.toUpstream(name);
             assertTrue(alias.matches("^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$"), alias);
@@ -30,14 +30,14 @@ class ToolNamesTest {
 
     @Test
     void aliasOfDigitOrDashLeadHasPrefix() {
-        ToolNames names = new ToolNames();
+        var names = new ToolNames();
         assertTrue(names.toUpstream("1st").startsWith("t_1st_"));
         assertTrue(names.toUpstream("-dash").startsWith("t_-dash_"));
     }
 
     @Test
     void namesThatDifferHaveAliasesThatDiffer() {
-        ToolNames names = new ToolNames();
+        var names = new ToolNames();
         assertNotEquals(names.toUpstream("a b"), names.toUpstream("a.b"));
         assertEquals(names.toUpstream("a b"), names.toUpstream("a b"));
     }

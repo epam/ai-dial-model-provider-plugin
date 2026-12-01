@@ -23,7 +23,7 @@ record ClientBody(byte[] bytes, BodyFields fields, @Nullable CacheBreakpoint bre
     static ClientBody parse(byte[] received, Endpoint endpoint) {
         boolean messages = endpoint == Endpoint.MESSAGES;
         CacheBreakpoints cache = messages ? new CacheBreakpoints() : null;
-        RequestBody parsed = RequestBody.parse(received, cache);
+        var parsed = RequestBody.parse(received, cache);
         BodyFields fields = parsed.fields();
         String model = model(fields);
         boolean stream = messages && Boolean.TRUE.equals(Json.getBool(fields.get("stream"), "stream"));

@@ -58,9 +58,9 @@ public final class DialApi {
 
     private Future<Answer> attempt(
             RequestContext ctx, HttpMethod method, String path, String key, Buffer body, Retry retry, int n) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", key);
+        var headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", key);
         Future<Void> aborted = ctx.aborted();
-        AdapterRequest request = new AdapterRequest(method, path, null, headers, body, aborted, ctx.core());
+        var request = new AdapterRequest(method, path, null, headers, body, aborted, ctx.core());
         return Answers.call(ctx.core(), request)
                 .compose(Bodies::whole)
                 .map(response -> (Answer) new Answer.Response(response.status(), bodyOf(response)))
@@ -93,8 +93,7 @@ public final class DialApi {
 
     /** 0.5 s * 2^n, jittered by up to 0.5 s either way, at least 1 ms. */
     private static long backoffMillis(int n) {
-        long millis =
-                (long) (((1 << n) / 2.0 - 0.5 + ThreadLocalRandom.current().nextDouble()) * 1000);
+        var millis = (long) (((1 << n) / 2.0 - 0.5 + ThreadLocalRandom.current().nextDouble()) * 1000);
         return Math.max(1, millis);
     }
 

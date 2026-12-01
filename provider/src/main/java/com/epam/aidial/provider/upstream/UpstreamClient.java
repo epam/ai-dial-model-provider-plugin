@@ -77,7 +77,7 @@ public final class UpstreamClient {
 
     private Future<UpstreamResponse> call(
             HttpMethod method, String url, MultiMap headers, Buffer body, Future<Void> aborted, Limiter.Slot slot) {
-        AtomicBoolean released = new AtomicBoolean();
+        var released = new AtomicBoolean();
         Runnable done = () -> {
             if (released.compareAndSet(false, true)) {
                 slot.release();
@@ -133,7 +133,7 @@ public final class UpstreamClient {
             Future<Void> aborted,
             Runnable done,
             Promise<UpstreamResponse> result) {
-        AtomicBoolean timedOut = new AtomicBoolean();
+        var timedOut = new AtomicBoolean();
         long timer = readTimeoutMillis > 0
                 ? vertx.setTimer(readTimeoutMillis, id -> {
                     timedOut.set(true);
@@ -165,7 +165,7 @@ public final class UpstreamClient {
                                 : ClientGoneException.of(response.cause(), aborted));
                 return;
             }
-            IdleReadStream stream = new IdleReadStream(vertx, request, response.result(), readTimeoutMillis, done);
+            var stream = new IdleReadStream(vertx, request, response.result(), readTimeoutMillis, done);
             result.complete(new UpstreamResponse(
                     response.result().statusCode(), response.result().headers(), stream, aborted));
         });
@@ -205,7 +205,7 @@ public final class UpstreamClient {
         /** Fails on a cut or stalled body: nothing of it is relayed. */
         public Future<Buffer> body() {
             Promise<Buffer> promise = Promise.promise();
-            Buffer whole = Buffer.buffer();
+            var whole = Buffer.buffer();
             stream.handler(whole::appendBuffer)
                     .endHandler(v -> promise.complete(whole))
                     .exceptionHandler(e -> promise.fail(ClientGoneException.of(e, aborted)));

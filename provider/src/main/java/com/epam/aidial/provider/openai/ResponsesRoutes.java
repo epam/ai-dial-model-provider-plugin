@@ -65,7 +65,7 @@ public final class ResponsesRoutes implements Routes.Group {
 
     @Override
     public void register(Routes routes) {
-        for (String base : BASES) {
+        for (var base : BASES) {
             for (Endpoint endpoint : Endpoint.values()) {
                 if (endpoint.byId()) {
                     routes.addById(
@@ -120,7 +120,7 @@ public final class ResponsesRoutes implements Routes.Group {
             Target target, Endpoint endpoint, String id, AdapterRequest request, ClientBody body, String path) {
         Map<String, String> clientQuery = request.queryParams();
         boolean stream = endpoint == Endpoint.RETRIEVE ? "true".equals(clientQuery.get("stream")) : body.stream();
-        Delivery delivery = Delivery.of(stream);
+        var delivery = Delivery.of(stream);
         CacheBreakpoint breakpoint =
                 endpoint == Endpoint.CREATE && CacheHeaders.asked(request.headers()) ? body.breakpoint() : null;
         // Not the request: it holds the body, which the callbacks below must not keep alive (see Unsent).
@@ -128,7 +128,7 @@ public final class ResponsesRoutes implements Routes.Group {
         Future<Authorizer> authorizer = auth.forRequest(request.context(), target, request.headers(), body.model());
 
         MultiMap headers = OpenAiHeaders.toUpstream(target, endpoint);
-        Unsent unsent = new Unsent(body.bytes());
+        var unsent = new Unsent(body.bytes());
         return authorizer
                 .compose(authorize -> {
                     // After the credentials: an endpoint that forms no URL is answered as any other failure to send.

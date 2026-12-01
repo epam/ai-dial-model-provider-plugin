@@ -58,7 +58,7 @@ public final class SigV4 {
                 .putProperty(AwsV4HttpSigner.DOUBLE_URL_ENCODE, true)
                 .putProperty(AwsV4HttpSigner.NORMALIZE_PATH, false)
                 .putProperty(AwsV4HttpSigner.SIGNING_CLOCK, Clock.fixed(now, ZoneOffset.UTC)));
-        Map<String, String> out = new LinkedHashMap<>();
+        var out = new LinkedHashMap<String, String>();
         signed.request().firstMatchingHeader("Host").ifPresent(value -> out.put("host", value));
         for (String name : List.of("X-Amz-Date", "X-Amz-Security-Token", "x-amz-content-sha256", "Authorization")) {
             signed.request().firstMatchingHeader(name).ifPresent(value -> out.put(name, value));

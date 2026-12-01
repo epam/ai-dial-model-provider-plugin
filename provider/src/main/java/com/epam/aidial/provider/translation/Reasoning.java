@@ -64,7 +64,7 @@ final class Reasoning {
 
     /** The efforts the OpenAI SDK has constants for: the SDK follows the API. */
     private static ReasoningEffort openAiEffort(String effort) {
-        ReasoningEffort openAi = ReasoningEffort.of(effort);
+        var openAi = ReasoningEffort.of(effort);
         try {
             openAi.known();
         } catch (OpenAIInvalidDataException e) {

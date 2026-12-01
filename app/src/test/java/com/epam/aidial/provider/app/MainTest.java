@@ -80,7 +80,7 @@ class MainTest {
         deployment.forEach(System::setProperty);
         try {
             OpenTelemetrySdk openTelemetry = Main.openTelemetry(Map.of("OTEL_TRACES_EXPORTER", "otlp"));
-            String tracing = openTelemetry.getSdkTracerProvider().toString();
+            var tracing = openTelemetry.getSdkTracerProvider().toString();
             openTelemetry.close();
             assertTrue(tracing.contains("OtlpGrpcSpanExporter"), tracing);
             System.setProperty("otel.exporter.otlp.protocol", "http/protobuf");
@@ -100,18 +100,18 @@ class MainTest {
         assertEquals(
                 "ai-dial-model-provider",
                 Main.withDefaultServiceName(Resource.getDefault()).getAttribute(name));
-        Resource named = Resource.create(Attributes.of(name, "from-resource-attributes"));
+        var named = Resource.create(Attributes.of(name, "from-resource-attributes"));
         assertEquals(
                 "from-resource-attributes", Main.withDefaultServiceName(named).getAttribute(name));
     }
 
     @Test
     void shutdownWaitsForTheRequestsInFlight() throws Exception {
-        Vertx vertx = Vertx.vertx();
+        var vertx = Vertx.vertx();
         Promise<AdapterResponse> answer = Promise.promise();
-        HttpServerShim shim = new HttpServerShim(request -> answer.future(), Requests.NO_CORE);
+        var shim = new HttpServerShim(request -> answer.future(), Requests.NO_CORE);
         int port;
-        try (ServerSocket socket = new ServerSocket(0)) {
+        try (var socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
         vertx.deployVerticle(new ModelProviderVerticle(shim, ModelProviderVerticle.serverOptions("127.0.0.1", port)))

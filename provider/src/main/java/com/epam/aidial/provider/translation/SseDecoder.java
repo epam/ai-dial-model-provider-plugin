@@ -36,8 +36,8 @@ final class SseDecoder {
     }
 
     List<SseEvent> feed(byte[] bytes) {
-        List<SseEvent> events = new ArrayList<>();
-        for (byte b : bytes) {
+        var events = new ArrayList<SseEvent>();
+        for (var b : bytes) {
             if (afterCr) {
                 afterCr = false;
                 if (b == '\n') {
@@ -59,7 +59,7 @@ final class SseDecoder {
         line.reset();
         if (text.isEmpty()) {
             if (hasData) {
-                String event = data.toString();
+                var event = data.toString();
                 if (!event.startsWith("[DONE]")) {
                     events.add(new SseEvent(false, event));
                 }

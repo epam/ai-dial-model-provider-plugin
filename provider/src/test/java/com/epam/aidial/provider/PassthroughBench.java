@@ -31,7 +31,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
-import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -79,7 +78,7 @@ class PassthroughBench {
         String up = "http://127.0.0.1:" + upstreamServer.actualPort();
         upstream = up;
 
-        Config config = Config.from(Map.of(
+        var config = Config.from(Map.of(
                 "ANTHROPIC_VERTEX_BASE_URL",
                 up,
                 "AWS_DEFAULT_REGION",
@@ -94,25 +93,25 @@ class PassthroughBench {
                 "64",
                 "ANTHROPIC_MAX_CONNECTIONS",
                 "64"));
-        AzureAd azure = new AzureAd((scope, aborted) -> Future.succeededFuture("aad"), "s");
+        var azure = new AzureAd((scope, aborted) -> Future.succeededFuture("aad"), "s");
         GoogleTokenSource google = aborted -> Future.succeededFuture("t");
-        AwsCredentials aws = new AwsCredentials(
+        var aws = new AwsCredentials(
                 vertx, config, () -> StaticCredentialsProvider.create(AwsBasicCredentials.create("AKID", "SECRET")));
-        Routes vertexai = Routes.of(new AnthropicRoutes(
+        var vertexai = Routes.of(new AnthropicRoutes(
                 "/compat/vertexai",
                 AnthropicTargets.vertexai(config),
                 new UpstreamClient(vertx, config.proxies(), config.vertexai()),
                 azure,
                 google,
                 Clock.systemUTC()));
-        Routes bedrock = Routes.of(new AnthropicRoutes(
+        var bedrock = Routes.of(new AnthropicRoutes(
                 "/compat/bedrock",
                 AnthropicTargets.bedrock(config, aws, null),
                 new UpstreamClient(vertx, config.proxies(), config.bedrock()),
                 azure,
                 google,
                 Clock.systemUTC()));
-        Routes openai = Routes.of(new AnthropicRoutes(
+        var openai = Routes.of(new AnthropicRoutes(
                 "/compat/openai",
                 AnthropicTargets.openai(),
                 new UpstreamClient(vertx, config.proxies(), config.openai()),
@@ -139,10 +138,10 @@ class PassthroughBench {
     private static final Buffer EVENT_STREAM = eventStream();
 
     private static Buffer eventStream() {
-        Buffer out = Buffer.buffer();
+        var out = Buffer.buffer();
         out.appendBuffer(frame("""
                 {"type":"message_start","message":{"id":"m"}}"""));
-        for (int i = 0; i < 1000; i++) {
+        for (var i = 0; i < 1000; i++) {
             out.appendBuffer(
                     frame(
                             """
@@ -159,7 +158,7 @@ class PassthroughBench {
     }
 
     private static Buffer frame(String type, String payload) {
-        Buffer h = Buffer.buffer();
+        var h = Buffer.buffer();
         for (String[] kv :
                 new String[][] {{":event-type", type}, {":content-type", "application/json"}, {":message-type", "event"}
                 }) {
@@ -170,13 +169,13 @@ class PassthroughBench {
                     .appendString(kv[1]);
         }
         byte[] p = payload.getBytes(StandardCharsets.UTF_8);
-        Buffer m = Buffer.buffer().appendInt(12 + h.length() + p.length + 4).appendInt(h.length());
+        var m = Buffer.buffer().appendInt(12 + h.length() + p.length + 4).appendInt(h.length());
         m.appendUnsignedInt(crc(m)).appendBuffer(h).appendBytes(p);
         return m.appendUnsignedInt(crc(m));
     }
 
     private static long crc(Buffer b) {
-        CRC32 crc = new CRC32();
+        var crc = new CRC32();
         crc.update(b.getBytes());
         return crc.getValue();
     }
@@ -259,8 +258,8 @@ class PassthroughBench {
 
     private void run(String name, String path, String body, MultiMap headers, int warmup, int requests)
             throws Exception {
-        Buffer payload = Buffer.buffer(body);
-        long[] received = new long[1];
+        var payload = Buffer.buffer(body);
+        var received = new long[1];
         batch(path, payload, headers, warmup, received);
         var os = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
         long cpu = os.getProcessCpuTime();
@@ -275,12 +274,12 @@ class PassthroughBench {
     }
 
     private static void batch(String path, Buffer body, MultiMap headers, int n, long[] received) throws Exception {
-        List<Future<Void>> lanes = new ArrayList<>();
-        AtomicInteger next = new AtomicInteger();
-        for (int i = 0; i < CONCURRENCY; i++) {
+        var lanes = new ArrayList<Future<Void>>();
+        var next = new AtomicInteger();
+        for (var i = 0; i < CONCURRENCY; i++) {
             lanes.add(lane(path, body, headers, n, next, received));
         }
-        for (Future<Void> lane : lanes) {
+        for (var lane : lanes) {
             lane.toCompletionStage().toCompletableFuture().get(10, TimeUnit.MINUTES);
         }
     }

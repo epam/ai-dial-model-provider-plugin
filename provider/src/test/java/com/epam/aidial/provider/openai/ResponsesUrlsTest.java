@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 class ResponsesUrlsTest {
 
     private static Map<String, String> params(String... pairs) {
-        Map<String, String> params = new LinkedHashMap<>();
-        for (int i = 0; i < pairs.length; i += 2) {
+        var params = new LinkedHashMap<String, String>();
+        for (var i = 0; i < pairs.length; i += 2) {
             params.put(pairs[i], pairs[i + 1]);
         }
         return params;
@@ -39,7 +39,7 @@ class ResponsesUrlsTest {
 
     @Test
     void pathIsQuotedOnceAndItsDotSegmentsAreResolved() {
-        String base = "http://h:1/v1/responses";
+        var base = "http://h:1/v1/responses";
         assertEquals(
                 "http://h:1/v1/responses/resp%201:%C3%A9!$&'()*+,;=@", Target.withPath(base, "/resp 1:é!$&'()*+,;=@"));
         assertEquals("http://h:1/v1/responses/a%22%23%3C%3E%3F%60%7B%7D", Target.withPath(base, "/a\"#<>?`{}"));

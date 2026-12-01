@@ -7,7 +7,6 @@ import java.net.URI;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
@@ -52,7 +51,7 @@ public interface Authorizer {
     static Authorizer sigV4(
             AwsCredentials.Provider provider, String region, String service, Future<Void> aborted, Clock clock) {
         return (method, url, headers, payload) -> provider.credentials(aborted).map(credentials -> {
-            Map<String, String> toSign = new LinkedHashMap<>();
+            var toSign = new LinkedHashMap<String, String>();
             headers.names().forEach(name -> toSign.put(name, String.join(",", headers.getAll(name))));
             SigV4.sign(
                             method.name(),

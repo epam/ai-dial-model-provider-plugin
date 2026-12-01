@@ -26,7 +26,7 @@ final class CloudBody {
     }
 
     private static boolean adaptToVertex(BodyFields fields, Endpoint endpoint) {
-        boolean changed = false;
+        var changed = false;
         if (endpoint == Endpoint.MESSAGES) {
             fields.delete("model"); // count_tokens keeps it
             changed = true;

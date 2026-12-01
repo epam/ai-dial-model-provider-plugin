@@ -81,7 +81,7 @@ class ProxiesTest {
 
     @Test
     void noProxyPortAbove65535RefusesTheSetting() {
-        ConfigException e = assertThrows(
+        var e = assertThrows(
                 ConfigException.class,
                 () -> proxies(Map.of("http_proxy", "proxy.test:1", "no_proxy", "host.test:99999999999")));
         assertEquals("no_proxy", e.fieldName());
@@ -97,7 +97,7 @@ class ProxiesTest {
     @Test
     void proxyWithoutHostRefusesTheSetting() {
         for (String url : new String[] {"http://:8080", "http://proxy:99999999999"}) {
-            ConfigException e = assertThrows(ConfigException.class, () -> proxies(Map.of("http_proxy", url)), url);
+            var e = assertThrows(ConfigException.class, () -> proxies(Map.of("http_proxy", url)), url);
             assertEquals("http_proxy", e.fieldName());
             assertEquals("http_proxy has no host", e.getMessage(), url);
         }
@@ -105,7 +105,7 @@ class ProxiesTest {
 
     @Test
     void unreadableProxyUrlIsRefusedWithoutItsValue() {
-        ConfigException e = assertThrows(
+        var e = assertThrows(
                 ConfigException.class, () -> proxies(Map.of("https_proxy", "http://user:p@ss word@proxy:3128")));
         assertEquals("https_proxy is not a valid proxy URL", e.getMessage());
         assertNull(e.getCause());

@@ -48,7 +48,7 @@ final class Catalog {
 
     private static List<Deployment> aws() {
         String region = Env.require("AWS_DEFAULT_REGION");
-        List<Deployment> out = new ArrayList<>();
+        var out = new ArrayList<Deployment>();
         BEDROCK_INVOKE_CLAUDE.forEach(model -> out.add(claudeOnBedrock("legacy", region, model)));
         BEDROCK_MANTLE_CLAUDE.forEach(model -> out.add(claudeOnBedrock("mantle", region, model)));
         // No key and no extra data: the AWS profile of the settings signs the call.
@@ -78,15 +78,14 @@ final class Catalog {
 
     private static List<Deployment> azure() {
         Env.Azure azure = Env.azure();
-        List<Deployment> out = new ArrayList<>();
+        var out = new ArrayList<Deployment>();
         // The key goes in X-Upstream-Key; without one the service takes an Azure AD token.
-        for (Map.Entry<String, String> auth :
-                Map.of("api-key", azure.key(), "default-credential", "").entrySet()) {
-            for (String model : AZURE_CLAUDE) {
+        for (var auth : Map.of("api-key", azure.key(), "default-credential", "").entrySet()) {
+            for (var model : AZURE_CLAUDE) {
                 Map<String, String> headers = azureHeaders(azure.resource() + "/anthropic/v1/messages", auth);
                 out.add(messages(Cloud.AZURE, auth.getKey(), "openai", model, headers));
             }
-            for (String model : AZURE_GPT) {
+            for (var model : AZURE_GPT) {
                 Map<String, String> headers = azureHeaders(azure.resource() + "/openai/v1/responses", auth);
                 out.add(responses(Cloud.AZURE, auth.getKey(), model, headers));
                 out.add(messagesOverResponses(Cloud.AZURE, auth.getKey(), model, headers));
@@ -96,7 +95,7 @@ final class Catalog {
     }
 
     private static Map<String, String> azureHeaders(String endpoint, Map.Entry<String, String> auth) {
-        Map<String, String> headers = new LinkedHashMap<>();
+        var headers = new LinkedHashMap<String, String>();
         headers.put("X-Upstream-Endpoint", endpoint);
         if (!auth.getValue().isEmpty()) {
             headers.put("X-Upstream-Key", auth.getValue());
@@ -115,7 +114,7 @@ final class Catalog {
      * X-DIAL-DEPLOYMENT-ID}.
      */
     private static Deployment messagesOverResponses(Cloud cloud, String via, String model, Map<String, String> h) {
-        Map<String, String> headers = new LinkedHashMap<>(h);
+        var headers = new LinkedHashMap<String, String>(h);
         headers.put("X-DIAL-DEPLOYMENT-ID", model);
         return messages(cloud, via + " (translated)", "openai", model, headers);
     }

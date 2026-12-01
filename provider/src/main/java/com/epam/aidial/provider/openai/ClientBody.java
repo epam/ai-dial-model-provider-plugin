@@ -22,7 +22,7 @@ record ClientBody(byte @Nullable [] bytes, @Nullable BodyFields fields, @Nullabl
         if (!endpoint.hasBody()) {
             return NONE;
         }
-        RequestBody body = RequestBody.parse(received, null);
+        var body = RequestBody.parse(received, null);
         BodyFields fields = body.fields();
         String model = Json.getStr(fields.get("model"), "model");
         // Missing or null is false.

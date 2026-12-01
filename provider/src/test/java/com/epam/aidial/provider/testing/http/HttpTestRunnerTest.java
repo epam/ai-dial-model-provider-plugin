@@ -35,7 +35,7 @@ class HttpTestRunnerTest {
 
     @Test
     void sseEventsDoNotDependOnHowTheBodyIsCut() {
-        String stream = "﻿: heartbeat\r\ndata: {\"a\":\r\ndata: 1}\r\n\r\nevent: delta\nid: 7\nretry: 50\ndata\n\n"
+        var stream = "﻿: heartbeat\r\ndata: {\"a\":\r\ndata: 1}\r\n\r\nevent: delta\nid: 7\nretry: 50\ndata\n\n"
                 + "data: x\r\rdata: é\r\n\r\n: only a comment\n\ndata: tail";
         byte[] bytes = stream.getBytes(StandardCharsets.UTF_8);
         List<Sse.Event> whole = parse(bytes, bytes.length);
@@ -46,18 +46,18 @@ class HttpTestRunnerTest {
                         new Sse.Event("message", "x", "7", null),
                         new Sse.Event("message", "é", "7", null)),
                 whole);
-        for (int size = 1; size < 8; size++) {
+        for (var size = 1; size < 8; size++) {
             assertEquals(whole, parse(bytes, size), "pieces of " + size + " bytes");
         }
-        Sse.Parser parser = new Sse.Parser();
+        var parser = new Sse.Parser();
         parser.feed(bytes, 0, bytes.length);
         parser.finish();
         assertTrue(parser.incomplete(), "data: tail has no blank line after it");
     }
 
     private static List<Sse.Event> parse(byte[] bytes, int piece) {
-        Sse.Parser parser = new Sse.Parser();
-        for (int i = 0; i < bytes.length; i += piece) {
+        var parser = new Sse.Parser();
+        for (var i = 0; i < bytes.length; i += piece) {
             parser.feed(bytes, i, Math.min(piece, bytes.length - i));
         }
         return parser.finish();
@@ -126,7 +126,7 @@ class HttpTestRunnerTest {
             exchange.close();
             String late = upstream + "/late";
             Thread.startVirtualThread(() -> {
-                try (HttpClient client = HttpClient.newHttpClient()) {
+                try (var client = HttpClient.newHttpClient()) {
                     Thread.sleep(300); // the call comes after the answer: the delay is the scenario
                     client.send(
                             HttpRequest.newBuilder(URI.create(late)).build(), HttpResponse.BodyHandlers.discarding());
@@ -152,7 +152,7 @@ class HttpTestRunnerTest {
         try (exchange) {
             byte[] request = exchange.getRequestBody().readAllBytes();
             HttpResponse<String> answer;
-            try (HttpClient client = HttpClient.newHttpClient()) {
+            try (var client = HttpClient.newHttpClient()) {
                 answer = client.send(
                         HttpRequest.newBuilder(URI.create(upstream + "/complete?alt=sse"))
                                 .header("Authorization", "Bearer t")
@@ -167,7 +167,7 @@ class HttpTestRunnerTest {
             exchange.getResponseHeaders().add("X-Trace", "1");
             exchange.sendResponseHeaders(200, 0);
             OutputStream out = exchange.getResponseBody();
-            for (JsonNode part : parts) {
+            for (var part : parts) {
                 write(out, "{\"choices\":[{\"delta\":{\"content\":" + part + "}}]}");
             }
             write(
@@ -239,7 +239,7 @@ class HttpTestRunnerTest {
         String yaml = CASE.formatted("Help")
                 .replace("x-trace: '1'", "x-trace: '2'")
                 .replace("json: {prompt: hi}\n    ", "json: {prompt: bye}\n    ");
-        AssertionError e = assertThrows(AssertionError.class, () -> runner.run(testCase(yaml)));
+        var e = assertThrows(AssertionError.class, () -> runner.run(testCase(yaml)));
         String message = e.getMessage();
         assertEquals(
                 """
@@ -252,7 +252,7 @@ class HttpTestRunnerTest {
 
     @Test
     void headerPatternsLeaveOnlyTheNamedHeaders() throws Exception {
-        AssertionError e = assertThrows(
+        var e = assertThrows(
                 AssertionError.class,
                 () -> runner.run(testCase(CASE.formatted("Hello").replace(" x-trace: '1',", ""))));
         assertEquals(
@@ -296,7 +296,7 @@ class HttpTestRunnerTest {
                     request: {method: GET, path: /never}
                     response: {status: 204}
                 expect:""");
-        AssertionError e = assertThrows(AssertionError.class, () -> runner.run(testCase(extra)));
+        var e = assertThrows(AssertionError.class, () -> runner.run(testCase(extra)));
         assertEquals(
                 """
                 case streamed chat (case.yaml #1): 1 failure(s)
@@ -326,7 +326,7 @@ class HttpTestRunnerTest {
                   status: 200
                   sse: {termination: truncated, events: [{json: {a: 1}}]}
                 """));
-        AssertionError e = assertThrows(
+        var e = assertThrows(
                 AssertionError.class,
                 () -> runner.run(
                         testCase(
@@ -344,8 +344,8 @@ class HttpTestRunnerTest {
 
     @Test
     void placeholdersAndTheirEscape() throws Exception {
-        JsonNode[] seen = new JsonNode[1];
-        HttpTestRunner capture = new HttpTestRunner(server -> {
+        var seen = new JsonNode[1];
+        var capture = new HttpTestRunner(server -> {
             seen[0] = server;
             return URI.create("http://127.0.0.1:" + service.getAddress().getPort());
         });

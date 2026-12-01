@@ -29,7 +29,7 @@ public final class ApiDispatch implements Routes.Group {
 
     @Override
     public void register(Routes routes) {
-        for (String path : paths) {
+        for (var path : paths) {
             routes.add(
                     HttpMethod.POST,
                     path,

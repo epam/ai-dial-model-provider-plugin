@@ -51,7 +51,7 @@ final class ModelProviderPlugin implements Plugin {
         host.cancelled().onComplete(v -> aborted.tryComplete());
         String uri = request.uri();
         int query = uri.indexOf('?');
-        AdapterRequest adapterRequest = new AdapterRequest(
+        var adapterRequest = new AdapterRequest(
                 request.method(),
                 prefix + (query < 0 ? uri : uri.substring(0, query)),
                 query < 0 ? null : uri.substring(query + 1),

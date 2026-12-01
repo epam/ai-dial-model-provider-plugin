@@ -92,18 +92,18 @@ class AwsCredentialsTest {
         AwsCredentials c = credentials();
         int[][] steps = {{0, 1}, {0, 1}, {1, 2}, {0, 2}, {2, 3}}; // {set, STS calls after}
         String[][] sets = {{"legacy", "a"}, {"legacy", "b"}, {"mantle", "a"}};
-        for (int[] step : steps) {
+        for (var step : steps) {
             assertEquals(
                     "AKIDSTS",
                     retrieve(c, sets[step[0]][0], session(sets[step[0]][1])).accessKeyId());
             assertEquals(step[1], sts.seen().size());
         }
-        List<Future<SigV4.Credentials>> concurrent = new ArrayList<>();
-        for (int i = 0; i < 10; i++) {
+        var concurrent = new ArrayList<Future<SigV4.Credentials>>();
+        for (var i = 0; i < 10; i++) {
             concurrent.add(c.provider(ROLE, "us-east-1", "legacy", session("c"), AwsCredentials.BEDROCK_ROLE_WINDOW)
                     .credentials(NEVER));
         }
-        for (Future<SigV4.Credentials> f : concurrent) {
+        for (var f : concurrent) {
             await(f);
         }
         assertEquals(4, sts.seen().size());
@@ -117,13 +117,13 @@ class AwsCredentialsTest {
     void lastUsed512SetsKept() throws Exception {
         AwsCredentials c = credentials();
         AwsCredentials.Provider first = keys(c, 0);
-        for (int i = 1; i < 512; i++) {
+        for (var i = 1; i < 512; i++) {
             keys(c, i);
         }
         assertSame(first, keys(c, 0), "512 sets kept");
         keys(c, 512);
         assertSame(first, keys(c, 0), "the least recently used dropped, not the first made");
-        for (int i = 513; i < 1025; i++) { // 512 sets used after it
+        for (var i = 513; i < 1025; i++) { // 512 sets used after it
             keys(c, i);
         }
         assertNotSame(first, keys(c, 0));
@@ -192,7 +192,7 @@ class AwsCredentialsTest {
     void missingProfileIsLookedUpAgainOnlyAfterTheWindow() throws Exception {
         profileFileContent = "[profile other]\nregion=us-east-1\n";
         AwsCredentials c = withProfile();
-        for (int i = 0; i < 3; i++) {
+        for (var i = 0; i < 3; i++) {
             assertThrows(ExecutionException.class, () -> await(c.checkProfile(Source.AWS_CHAIN, NEVER)));
         }
         assertEquals(1, profileReaders.size(), "the window keeps the next requests from reading the files");

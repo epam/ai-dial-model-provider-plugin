@@ -62,14 +62,14 @@ class DialApiTest {
     }
 
     private Handler http(String dialUrl) {
-        Config config = Config.from(Map.of("DIAL_URL", dialUrl));
+        var config = Config.from(Map.of("DIAL_URL", dialUrl));
         return new DialCoreHttp(
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))), config.dialUrl());
     }
 
     @Test
     void userInfoUrlAndHeaders() throws Exception {
-        for (Map.Entry<String, String> c : Map.of(
+        for (var c : Map.of(
                         "",
                         "/v1/user/info",
                         "/",
@@ -93,7 +93,7 @@ class DialApiTest {
 
     @Test
     void asksTheCoreWithTheKeyAndNoBody() throws Exception {
-        List<AdapterRequest> asked = new ArrayList<>();
+        var asked = new ArrayList<AdapterRequest>();
         Handler core = request -> {
             asked.add(request);
             return Future.succeededFuture(AdapterResponse.json(200, "{\"roles\":[\"r\"]}"));
@@ -133,7 +133,7 @@ class DialApiTest {
 
         calls.set(0);
         resets = 3;
-        DialApi.DownloadException e = assertInstanceOf(
+        var e = assertInstanceOf(
                 DialApi.DownloadException.class, failure(api.getUserInfo(new RequestContext(NEVER, core), "k1")));
         assertNotNull(e.getCause(), "the transport failure that ended the attempts");
         assertEquals(3, calls.get());
@@ -141,12 +141,12 @@ class DialApiTest {
 
     @Test
     void failureOfTheCoreCountsAsTransportFailure() throws Exception {
-        AtomicInteger attempts = new AtomicInteger();
+        var attempts = new AtomicInteger();
         Handler core = request -> {
             attempts.incrementAndGet();
             return Future.failedFuture(new IllegalStateException("the host is closed"));
         };
-        DialApi.DownloadException e = assertInstanceOf(
+        var e = assertInstanceOf(
                 DialApi.DownloadException.class, failure(api.getUserInfo(new RequestContext(NEVER, core), "k1")));
         assertEquals("the host is closed", e.getMessage());
         assertEquals(3, attempts.get());

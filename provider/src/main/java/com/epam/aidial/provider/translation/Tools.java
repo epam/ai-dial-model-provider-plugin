@@ -35,8 +35,8 @@ final class Tools {
     }
 
     List<Tool> translate(List<BetaToolUnion> tools) {
-        List<Tool> translated = new ArrayList<>();
-        for (BetaToolUnion tool : tools) {
+        var translated = new ArrayList<Tool>();
+        for (var tool : tools) {
             translated.add(
                     switch (ToolKind.of(tool)) {
                         case CUSTOM -> Tool.ofFunction(function(tool.asBetaTool()));

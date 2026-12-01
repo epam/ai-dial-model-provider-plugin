@@ -133,12 +133,12 @@ public final class SessionTags {
     }
 
     private List<Tagged> tagged(@Nullable String model, @Nullable Map<String, Object> user) {
-        List<Tagged> tags = new ArrayList<>();
+        var tags = new ArrayList<Tagged>();
         if (model != null) {
             modelKeys.forEach(k -> tags.add(new Tagged(k, MODEL_SOURCE, model)));
         }
         if (user != null) {
-            for (UserInfoTag tag : userInfoTags) {
+            for (var tag : userInfoTags) {
                 String v = resolvePath(user, tag.path());
                 if (v != null) {
                     tags.add(new Tagged(tag.key(), tag.source(), v));
@@ -160,7 +160,7 @@ public final class SessionTags {
             throw new IllegalArgumentException(
                     "the user info does not have roles as strings, project as a string and userClaims as an object");
         }
-        Map<String, Object> info = new LinkedHashMap<>();
+        var info = new LinkedHashMap<String, Object>();
         info.put("roles", roles);
         info.put("project", project);
         info.put("userClaims", claims);
@@ -223,14 +223,14 @@ public final class SessionTags {
      * Each change is logged by key or source, never by value. The session is named after the first project tag sent.
      */
     static AwsCredentials.Session fit(List<Tagged> tags) {
-        List<Tag> sent = new ArrayList<>();
-        List<String> changedKeys = new ArrayList<>();
-        List<String> changedValues = new ArrayList<>();
-        List<String> emptyKeys = new ArrayList<>();
-        List<String> collisions = new ArrayList<>();
-        Set<String> taken = new HashSet<>();
+        var sent = new ArrayList<Tag>();
+        var changedKeys = new ArrayList<String>();
+        var changedValues = new ArrayList<String>();
+        var emptyKeys = new ArrayList<String>();
+        var collisions = new ArrayList<String>();
+        var taken = new HashSet<String>();
         String project = null;
-        for (int i = 0; i < tags.size(); i++) {
+        for (var i = 0; i < tags.size(); i++) {
             Tagged t = tags.get(i);
             if (sent.size() == MAX_TAGS) {
                 List<String> omitted =
@@ -277,8 +277,8 @@ public final class SessionTags {
 
     /** AWS allows [\p{L}\p{Z}\p{N}_.:/=+\-@]; any other character becomes "_". Cut to max characters. */
     static String fitTag(String s, int max) {
-        StringBuilder out = new StringBuilder();
-        int count = 0;
+        var out = new StringBuilder();
+        var count = 0;
         for (int cp : s.codePoints().toArray()) {
             if (count == max) {
                 break;
@@ -292,7 +292,7 @@ public final class SessionTags {
 
     static String dedupeKey(String k, Set<String> taken) {
         int[] cps = k.codePoints().toArray();
-        for (int i = 1; i <= MAX_TAGS; i++) {
+        for (var i = 1; i <= MAX_TAGS; i++) {
             String suffix = "_" + i;
             String c = new String(cps, 0, Math.min(cps.length, MAX_TAG_KEY - suffix.length())) + suffix;
             if (!taken.contains(c)) {

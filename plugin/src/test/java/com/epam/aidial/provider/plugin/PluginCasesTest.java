@@ -120,7 +120,7 @@ class PluginCasesTest {
 
         @Override
         public Future<Response> call(Call call) {
-            MultiMap headers = MultiMap.caseInsensitiveMultiMap().addAll(call.headers());
+            var headers = MultiMap.caseInsensitiveMultiMap().addAll(call.headers());
             String key = request.headers().get("api-key");
             if (key != null) {
                 headers.set("Api-Key", key);

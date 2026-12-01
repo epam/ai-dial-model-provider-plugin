@@ -240,7 +240,7 @@ public final class Config {
     }
 
     private static int parsePort(String value) {
-        String message = "PORT must be an integer from 0 to 65535";
+        var message = "PORT must be an integer from 0 to 65535";
         int port;
         try {
             port = Integer.parseInt(value.trim());

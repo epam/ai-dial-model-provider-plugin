@@ -36,10 +36,17 @@ interface of a model (`anthropicMessages`) as a translator with the base URL `<t
 
 ### As a plugin of DIAL Core
 
-A plugin entry can be the translator, of the type **`translator`** (the adapters are of the type `model-provider`):
+A plugin entry can be the translator, with the `pluginId` **`translator`** (the adapters have `model-provider`):
 
 ```json
-{"plugins": {"anthropic-to-responses": {"type": "translator", "settings": {"direction": "anthropicMessagesToOpenaiResponses"}}}}
+{
+  "plugins": {
+    "anthropic-to-responses": {
+      "pluginId": "translator",
+      "settings": { "direction": "anthropicMessagesToOpenaiResponses" }
+    }
+  }
+}
 ```
 
 and a translator of DIAL Core's whose `baseUrl` is `dial-plugin://anthropic-to-responses` serves the
@@ -142,7 +149,13 @@ reasoning if the client gives it back, encrypted. The translator puts the encryp
 the `thinking` block (or the `data` of the `redacted_thinking` block) as JSON:
 
 ```json
-{"dial_translator_reasoning_wrapper":{"version":2,"id":"rs_1","encrypted_content":"gAAAA..."}}
+{
+  "dial_translator_reasoning_wrapper": {
+    "version": 2,
+    "id": "rs_1",
+    "encrypted_content": "gAAAA..."
+  }
+}
 ```
 
 A client that sends the block back unchanged in the next turn gets it turned into a `reasoning` item, with the thinking
@@ -181,21 +194,38 @@ An example. The request:
 is sent to the Responses API with the text and **only the block that this translator signed**:
 
 ```json
-{"input": [
-  {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-  {"type": "reasoning", "id": "rs_1", "encrypted_content": "ENC", "summary": [{"type": "summary_text", "text": "Our own"}]},
-  {"type": "message", "role": "assistant", "content": "Hello"}
-]}
+{
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [{ "type": "input_text", "text": "hi" }]
+    },
+    {
+      "type": "reasoning",
+      "id": "rs_1",
+      "encrypted_content": "ENC",
+      "summary": [{ "type": "summary_text", "text": "Our own" }]
+    },
+    { "type": "message", "role": "assistant", "content": "Hello" }
+  ]
+}
 ```
 
 "Claude thought this" and the redacted block are not in it. Without the block that was signed here, the same request
 sends the assistant text alone:
 
 ```json
-{"input": [
-  {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-  {"type": "message", "role": "assistant", "content": "Hello"}
-]}
+{
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [{ "type": "input_text", "text": "hi" }]
+    },
+    { "type": "message", "role": "assistant", "content": "Hello" }
+  ]
+}
 ```
 
 What to do about it: to keep a model's reasoning across turns, send its `thinking` and `redacted_thinking` blocks back

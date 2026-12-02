@@ -316,19 +316,9 @@ what DIAL Core asks for by the header is carried.
 
 Everything the client sees is in the Anthropic API's error body, `{"type":"error","error":{"type","message"}}`.
 
-**A request too big for the model** is a `400 invalid_request_error` whose message starts with `prompt is too long`.
-Claude Code reads these words: it compacts the conversation, drops its images and sends the turn again. With any other
-words the session stops. The prefix is fixed by a test; check it again with each new Claude Code version.
-
-- The upstream fails with a size limit: a `413`; a 4xx whose message has `maximum number of images` (any case); the
-  code `context_length_exceeded`. This holds for an error answer (its `error.code`), a failed response and a stream's
-  `error` or `response.failed` event (their status is the one of their code, below). The message is
-  `prompt is too long: ` and the upstream's message (as it is if it already starts with `prompt is too long`, any
-  case). The headers of the upstream still go on.
-
-Any other failure:
-
-- The upstream answers with a status of 400 or more: the same status. The message is its `error.message`, else its
+- The upstream fails with a size limit of the request: a `400` whose message starts with `prompt is too long` (see
+  [Size-limit errors and Claude Code](#size-limit-errors-and-claude-code)).
+- Any other upstream answer with a status of 400 or more: the same status. The message is its `error.message`, else its
   text, else "The Responses API handler answered <status>". Its headers go on, `Retry-After` included. `error.type`
   follows the status: 400 `invalid_request_error`, 401 `authentication_error`, 402 `billing_error`, 403
   `permission_error`, 404 `not_found_error`, 409 `conflict_error`, 429 `rate_limit_error`, 504
@@ -340,6 +330,30 @@ Any other failure:
   `500` with the message "Internal server error"; the detail is logged, never sent. An item or content part with no
   `type` is such an answer.
 - `count_tokens` is not served for a Responses API upstream: `404`, "Endpoint not supported".
+
+### Size-limit errors and Claude Code
+
+Claude Code compacts the conversation and resends the turn when it gets a 400 whose message contains `prompt is too
+long` (any case). The translator rewrites these upstream errors into 400 `invalid_request_error` with the message
+`prompt is too long: <upstream message>` (no second prefix if there is one already):
+
+- a 413;
+- a 4xx whose message has `maximum number of images`;
+- the `context_length_exceeded` code, in an HTTP error, in a failed response or in a stream's `error` or
+  `response.failed` event.
+
+The headers of the upstream still go on. The prefix is fixed by a test; check it again with each new Claude Code
+version.
+
+What Claude Code does without the rewrite:
+
+| Upstream error | Claude Code |
+| --- | --- |
+| The image-limit 400 | Does not recognize it: retries twice, stops with `API Error: 400`, and fails the same way on every next turn, because the images stay in the history |
+| 413 `request_too_large` | Stops with `Request too large (max 32MB)`, never compacts |
+| `context_length_exceeded` | Compacts if the message has a common wording (for example OpenAI's `maximum context length`); otherwise stops |
+
+A conversation of a single turn cannot be compacted: Claude Code stops either way.
 
 ## Limitations
 

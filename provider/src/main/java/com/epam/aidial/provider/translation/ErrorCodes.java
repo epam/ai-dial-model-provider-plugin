@@ -26,31 +26,27 @@ final class ErrorCodes {
             "empty_image_file",
             "failed_to_download_image");
 
-    /**
-     * The lowercase start of the message of a request too big for the model. Claude Code matches it to compact the
-     * conversation, drop its images and send the turn again; other words for the same failure end its session.
-     */
-    static final String PROMPT_TOO_LONG = "prompt is too long";
-
     private ErrorCodes() {}
 
-    /** An error as the client is told it: the status, which its type follows, and the message. */
     record ClientError(int status, String message) {}
 
-    /**
-     * The error the client is told for an error of the upstream. A size limit of the request (a 413, a 4xx over the
-     * maximum number of images, the code {@code context_length_exceeded}) is a 400 whose message is {@link
-     * #PROMPT_TOO_LONG} and the upstream's words; any other error keeps its status and message.
-     */
     static ClientError clientError(int status, String code, String message) {
-        String lower = message.toLowerCase(Locale.ROOT);
-        boolean sizeLimit = status == 413
+        // A Claude Code-specific error modification:
+        // when the request is too big (in any of the multiple possible ways),
+        // return status code 400 with a message starting with the specific prefix -
+        // this triggers auto-compaction in Claude Code.
+        //
+        // When the error is returned as-is, Claude Code stops,
+        // so that a manual intervention from the user is required.
+        var prefix = "prompt is too long";
+        var lower = message.toLowerCase(Locale.ROOT);
+        var sizeLimit = status == 413
                 || (status >= 400 && status < 500 && lower.contains("maximum number of images"))
                 || code.equals("context_length_exceeded");
         if (!sizeLimit) {
             return new ClientError(status, message);
         }
-        return new ClientError(400, lower.startsWith(PROMPT_TOO_LONG) ? message : PROMPT_TOO_LONG + ": " + message);
+        return new ClientError(400, lower.startsWith(prefix) ? message : prefix + ": " + message);
     }
 
     /** The HTTP status of a failed response's error code: 429, 504, 400 for a fault of the request, else 500. */

@@ -1,6 +1,5 @@
 # What the upstream answers with a failure: the same status, in the Anthropic API's error body, with its message and its
-# headers. A size limit of the request (a 413, a 4xx over the maximum number of images, context_length_exceeded) is a
-# 400 whose message starts with "prompt is too long", the words Claude Code compacts the conversation on.
+# headers.
 ---
 name: {{ (mode ~ ": " ~ "upstream error keeps its status and message") | tojson }}
 mocks:

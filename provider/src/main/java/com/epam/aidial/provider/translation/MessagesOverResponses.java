@@ -164,10 +164,7 @@ public final class MessagesOverResponses implements Handler {
         return message;
     }
 
-    /**
-     * The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say); a size
-     * limit of the request as {@link ErrorCodes#clientError} says.
-     */
+    /** The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say). */
     private static AdapterResponse relayedError(AdapterResponse answer, byte[] body) {
         String text = new String(body, StandardCharsets.UTF_8);
         var json = errorObject(text);
@@ -185,16 +182,14 @@ public final class MessagesOverResponses implements Handler {
         return AnthropicErrors.error(failure.status(), ErrorCodes.anthropicType(failure.status()), failure.message());
     }
 
-    /** The {@code error} object of an OpenAI-shaped body; empty for any other body. */
     private static Map<?, ?> errorObject(String body) {
         try {
-            if (Json.parse(body) instanceof Map<?, ?> json && json.get("error") instanceof Map<?, ?> error) {
-                return error;
-            }
+            return Json.parse(body) instanceof Map<?, ?> json && json.get("error") instanceof Map<?, ?> error
+                    ? error
+                    : Map.of();
         } catch (Json.ParseException e) {
-            // not JSON: no error object
+            return Map.of();
         }
-        return Map.of();
     }
 
     private static byte[] bytes(AdapterResponse answer) {

@@ -34,6 +34,10 @@ dependencies {
     implementation "com.github.victools:jsonschema-generator:${victools_jsonschema_version}"
     implementation "com.github.victools:jsonschema-module-jackson:${victools_jsonschema_version}"
 
+    constraints {
+        testImplementation("com.fasterxml.jackson:jackson-bom:${jackson_bom_test_version}")
+    }
+
     testImplementation pluginApi
     testImplementation "com.fasterxml.jackson.core:jackson-databind:${jackson_core_version}"
     testImplementation "com.networknt:json-schema-validator:${networknt_json_schema_validator_version}"

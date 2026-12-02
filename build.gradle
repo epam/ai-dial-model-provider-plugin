@@ -74,6 +74,7 @@ subprojects {
 
     dependencies {
         constraints {
+            implementation("io.opentelemetry:opentelemetry-api:${opentelemetry_version}")
             checkstyle("commons-beanutils:commons-beanutils:${commons_beanutils_version}")
             checkstyle("org.apache.commons:commons-lang3:${commons_lang3_version}")
             checkstyle("org.codehaus.plexus:plexus-utils:${plexus_utils_version}")

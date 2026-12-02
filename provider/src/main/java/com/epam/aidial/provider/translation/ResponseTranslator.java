@@ -236,11 +236,9 @@ final class ResponseTranslator {
         return response.error()
                 .map(error -> {
                     String code = error.code().asString();
-                    ErrorCodes.ClientError failure =
-                            ErrorCodes.clientError(ErrorCodes.status(code), code, error.message());
-                    return new ResponseFailedException(failure.status(), failure.message());
+                    return new ResponseFailedException(ErrorCodes.status(code), code, error.message());
                 })
-                .orElseGet(() -> new ResponseFailedException(500, "The Responses API response has failed"));
+                .orElseGet(() -> new ResponseFailedException(500, "", "The Responses API response has failed"));
     }
 
     /**
@@ -324,14 +322,20 @@ final class ResponseTranslator {
     static final class ResponseFailedException extends RuntimeException {
 
         private final int status;
+        private final String code;
 
-        ResponseFailedException(int status, String message) {
+        ResponseFailedException(int status, String code, String message) {
             super(message, null, false, false);
             this.status = status;
+            this.code = code;
         }
 
         int status() {
             return status;
+        }
+
+        String code() {
+            return code;
         }
     }
 }

@@ -170,11 +170,4 @@ class ConfigTest {
         assertEquals(List.of("a", "b"), List.copyOf(tags.keySet()));
         assertEquals("UserInfo.project", tags.get("a"));
     }
-
-    @ParameterizedTest
-    @CsvSource({"'', 50", "0, 0", "' 10 ', 10", "many, 50", "-1, 50"})
-    void maxInputImagesIsFiftyUnlessSetToWholeNumber(String value, int want) {
-        Map<String, String> settings = value.isEmpty() ? Map.of() : Map.of("MAX_INPUT_IMAGES", value);
-        assertEquals(want, Config.from(settings).maxInputImages());
-    }
 }

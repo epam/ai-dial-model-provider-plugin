@@ -48,10 +48,8 @@ passes the request to the plugin as it would to the service, at `/anthropic/v1/m
 **in its own process**, through the host of the request (the plugin API's `HostDelegate`): no HTTP call, no key to look
 up, and the call is checked, limited and charged as the request's. The body and the headers of the call are those of the
 service (the `model` is the deployment's, only the cache policy and the upstream pin go). The only setting is the
-`direction`, `anthropicMessagesToOpenaiResponses` (the one translation there is); any other setting is refused, so the
-image limit is the default, 50 (see [Failures](#failures)). A request the plugin cannot make a call for (the host
-refuses it) is answered `502`, "Failed to reach DIAL Core"; the status DIAL Core answers with is relayed as for the
-service.
+`direction`, `anthropicMessagesToOpenaiResponses` (the one translation there is); any other setting is refused. A request the plugin cannot make a call for (the host refuses it) is
+answered `502`, "Failed to reach DIAL Core"; the status DIAL Core answers with is relayed as for the service.
 
 Everything below is the same translation, in the three ways of calling it; the answer to a failed call back is relayed as
 described in [Failures](#failures).
@@ -209,8 +207,7 @@ Always sent: `store: false` and `include: ["reasoning.encrypted_content"]`. Not 
 `cache_control` is ignored.
 
 A request that cannot be translated is a `400` in the Anthropic API's error body: a body that is not a JSON object, a
-field of the wrong type, an unknown role. So is a request of more images than `MAX_INPUT_IMAGES` (see
-[Failures](#failures)).
+field of the wrong type, an unknown role.
 
 ## The answer
 
@@ -323,10 +320,6 @@ Everything the client sees is in the Anthropic API's error body, `{"type":"error
 Claude Code reads these words: it compacts the conversation, drops its images and sends the turn again. With any other
 words the session stops. The prefix is fixed by a test; check it again with each new Claude Code version.
 
-- More image blocks than `MAX_INPUT_IMAGES` (default 50, the limit of Azure OpenAI; `0`: no limit): the request is
-  refused before any call, with the message `prompt is too long: 63 images > 50 maximum (the model behind this endpoint
-  accepts at most 50 images per request)` and one warning in the log. The images counted are those of the messages, of
-  the `tool_result` blocks and of the `document` blocks of content blocks.
 - The upstream fails with a size limit: a `413`; a 4xx whose message has `maximum number of images` (any case); the
   code `context_length_exceeded`. This holds for an error answer (its `error.code`), a failed response and a stream's
   `error` or `response.failed` event (their status is the one of their code, below). The message is

@@ -196,15 +196,14 @@ final class StreamTranslator {
         @Override
         public Void visitFailed(ResponseFailedEvent failed) {
             ResponseTranslator.ResponseFailedException failure = ResponseTranslator.failure(failed.response());
-            error(failure.status(), failure.getMessage());
+            error(failure.status(), failure.code(), failure.getMessage());
             return null;
         }
 
         @Override
         public Void visitError(ResponseErrorEvent failure) {
             String code = failure.code().orElse("");
-            ErrorCodes.ClientError error = ErrorCodes.clientError(ErrorCodes.status(code), code, failure.message());
-            error(error.status(), error.message());
+            error(ErrorCodes.status(code), code, failure.message());
             return null;
         }
 
@@ -427,13 +426,18 @@ final class StreamTranslator {
     }
 
     private void error(int status, String message) {
+        error(status, "", message);
+    }
+
+    private void error(int status, String code, String message) {
         if (terminated) {
             return;
         }
         terminated = true;
+        ErrorCodes.ClientError failure = ErrorCodes.clientError(status, code, message);
         Map<String, Object> error = new LinkedHashMap<>();
-        error.put("type", ErrorCodes.anthropicType(status));
-        error.put("message", message);
+        error.put("type", ErrorCodes.anthropicType(failure.status()));
+        error.put("message", failure.message());
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("type", "error");
         event.put("error", error);

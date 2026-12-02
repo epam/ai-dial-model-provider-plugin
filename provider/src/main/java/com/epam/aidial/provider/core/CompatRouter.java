@@ -54,7 +54,7 @@ public final class CompatRouter implements Handler {
         if (path.equals("/health")) {
             return Future.succeededFuture(request.method() == HttpMethod.GET ? health() : methodNotAllowed("GET"));
         }
-        for (Map.Entry<String, Handler> mount : mounts.entrySet()) {
+        for (var mount : mounts.entrySet()) {
             String prefix = mount.getKey();
             if (path.startsWith(prefix + "/")) {
                 return mount.getValue().handle(request.withPath(path.substring(prefix.length())));
@@ -72,7 +72,7 @@ public final class CompatRouter implements Handler {
     }
 
     static AdapterResponse methodNotAllowed(String allow) {
-        AdapterResponse response = AdapterResponse.json(405, "{\"detail\":\"Method Not Allowed\"}");
+        var response = AdapterResponse.json(405, "{\"detail\":\"Method Not Allowed\"}");
         response.headers().set("Allow", allow);
         return response;
     }

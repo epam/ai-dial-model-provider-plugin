@@ -67,7 +67,7 @@ public final class Sse {
             }
             if (text.isEmpty()) {
                 if (hasData) {
-                    String d = data.toString();
+                    var d = data.toString();
                     events.add(
                             new Event(type == null ? "message" : type, d.substring(0, d.length() - 1), lastId, retry));
                 }

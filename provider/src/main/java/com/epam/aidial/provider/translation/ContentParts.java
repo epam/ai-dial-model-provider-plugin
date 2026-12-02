@@ -55,7 +55,7 @@ final class ContentParts {
     }
 
     List<ResponseInputContent> toolResult(BetaToolResultBlockParam.Content content) {
-        List<ResponseInputContent> parts = new ArrayList<>();
+        var parts = new ArrayList<ResponseInputContent>();
         content.string().ifPresent(text -> parts.addAll(texts(text)));
         for (BetaToolResultBlockParam.Content.Block block : content.blocks().orElse(List.of())) {
             if (block.isText()) {
@@ -130,7 +130,7 @@ final class ContentParts {
     }
 
     private List<ResponseInputContent> documentContent(BetaContentBlockSource.Content content) {
-        List<ResponseInputContent> parts = new ArrayList<>();
+        var parts = new ArrayList<ResponseInputContent>();
         content.string().ifPresent(text -> parts.addAll(texts(text)));
         for (BetaContentBlockSourceContent block :
                 content.betaContentBlockSource().orElse(List.of())) {

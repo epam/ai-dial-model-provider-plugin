@@ -3,7 +3,6 @@ package com.epam.aidial.provider.anthropic;
 import io.vertx.core.MultiMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /** The authentication headers are added later, by {@link UpstreamAuth}. */
 final class AnthropicHeaders {
@@ -19,8 +18,8 @@ final class AnthropicHeaders {
 
     /** accept-encoding is forwarded: the response is relayed undecoded, so its content-encoding stays true. */
     static MultiMap toUpstream(MultiMap client, Target target) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
-        for (Map.Entry<String, String> h : client) {
+        var headers = MultiMap.caseInsensitiveMultiMap();
+        for (var h : client) {
             String name = h.getKey().toLowerCase(Locale.ROOT);
             // The event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
             boolean acceptEncoding = name.equals("accept-encoding") && !target.invokeApi();
@@ -56,8 +55,8 @@ final class AnthropicHeaders {
     }
 
     static MultiMap errorToClient(MultiMap upstream) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
-        for (String name : ERROR_HEADERS) {
+        var headers = MultiMap.caseInsensitiveMultiMap();
+        for (var name : ERROR_HEADERS) {
             upstream.getAll(name).forEach(value -> headers.add(name, value));
         }
         return headers;

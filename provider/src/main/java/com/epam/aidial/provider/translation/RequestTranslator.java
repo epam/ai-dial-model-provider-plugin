@@ -35,14 +35,14 @@ final class RequestTranslator {
     static Translation translate(MessageCreateParams.Body request, ToolNames names) {
         ResponseCreateParams.Builder body = ResponseCreateParams.builder();
         AnthropicJson.model(request).ifPresent(body::model);
-        Dropped dropped = new Dropped();
+        var dropped = new Dropped();
         InputItems.Result input = new InputItems(new ContentParts(dropped), names, dropped).of(request.messages());
         body.input(ResponseCreateParams.Input.ofResponse(input.items()));
         String instructions = instructions(request);
         if (!instructions.isEmpty()) {
             body.instructions(instructions);
         }
-        Tools tools = new Tools(names, dropped);
+        var tools = new Tools(names, dropped);
         List<BetaToolUnion> sentTools = request.tools().orElse(List.of());
         if (!sentTools.isEmpty()) {
             body.tools(tools.translate(sentTools));
@@ -160,7 +160,7 @@ final class RequestTranslator {
     }
 
     private static String instructions(MessageCreateParams.Body request) {
-        List<String> parts = new ArrayList<>();
+        var parts = new ArrayList<String>();
         request.system().ifPresent(system -> {
             system.string().filter(text -> !text.isEmpty()).ifPresent(parts::add);
             system.betaTextBlockParams().ifPresent(blocks -> blocks.stream()

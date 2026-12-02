@@ -20,7 +20,7 @@ class BodyFieldsTest {
 
     @Test
     void parseKeepsSourceBytes() {
-        BodyFields fs = BodyFields.parse(utf8(" { \"a\" : [ 1, 2 ] ,\"b\":\"x\\\"y\", \"c\":{ } } "), null);
+        var fs = BodyFields.parse(utf8(" { \"a\" : [ 1, 2 ] ,\"b\":\"x\\\"y\", \"c\":{ } } "), null);
         assertNotNull(fs);
         assertEquals("[ 1, 2 ]", text(fs.get("a")));
         assertEquals("\"x\\\"y\"", text(fs.get("b")));
@@ -92,7 +92,7 @@ class BodyFieldsTest {
     @Test
     void parseTakesLargeValues() {
         String big = "a".repeat(30 << 20);
-        BodyFields fs = BodyFields.parse(utf8("{\"model\":\"m\",\"messages\":[{\"content\":\"" + big + "\"}]}"), null);
+        var fs = BodyFields.parse(utf8("{\"model\":\"m\",\"messages\":[{\"content\":\"" + big + "\"}]}"), null);
         assertNotNull(fs);
         assertEquals("\"m\"", text(fs.get("model")));
         assertFalse(fs.isNull("messages"));
@@ -100,9 +100,9 @@ class BodyFieldsTest {
 
     @Test
     void namesQuotedMinimally() {
-        BodyFields fs = BodyFields.parse(utf8("{\"<a&b>\":1,\"q\\\"\\u00e9\":2}"), null);
+        var fs = BodyFields.parse(utf8("{\"<a&b>\":1,\"q\\\"\\u00e9\":2}"), null);
         assertEquals("{\"<a&b>\":1,\"q\\\"é\":2}", text(fs.encode()));
-        BodyFields controls = BodyFields.parse(utf8("{\"a\\u0001\\n\\\\\":1}"), null);
+        var controls = BodyFields.parse(utf8("{\"a\\u0001\\n\\\\\":1}"), null);
         assertEquals("{\"a\\u0001\\n\\\\\":1}", text(controls.encode()));
     }
 
@@ -139,7 +139,7 @@ class BodyFieldsTest {
         byte[] body = utf8(
                 """
                         { "model" : "claude-x", "messages":[ {"role":"user","content":[{"type":"text","text":"hi é"}]} ] }""");
-        BodyFields fs = BodyFields.parse(body, null);
+        var fs = BodyFields.parse(body, null);
         assertNotNull(fs);
         byte[] rewritten = fs.delete("model")
                 .set("anthropic_version", "\"vertex-2023-10-16\"")

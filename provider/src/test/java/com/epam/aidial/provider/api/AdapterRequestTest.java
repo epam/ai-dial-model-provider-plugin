@@ -50,7 +50,7 @@ class AdapterRequestTest {
     void apiVersionIsTheLastOneAndNotEmpty() {
         assertEquals("b", withQuery("api-version=a&x=1&api-version=b").requiredApiVersion());
         for (String query : new String[] {"x=1", "api-version=", "api-version=a&api-version="}) {
-            InvalidRequestException e = assertThrows(
+            var e = assertThrows(
                     InvalidRequestException.class, () -> withQuery(query).requiredApiVersion(), query);
             assertEquals("api-version is a required query parameter", e.getMessage());
         }

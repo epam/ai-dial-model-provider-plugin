@@ -434,11 +434,11 @@ final class StreamTranslator {
             return;
         }
         terminated = true;
-        ErrorCodes.ClientError failure = ErrorCodes.clientError(status, code, message);
-        Map<String, Object> error = new LinkedHashMap<>();
+        var failure = ErrorCodes.clientError(status, code, message);
+        var error = new LinkedHashMap<String, Object>();
         error.put("type", ErrorCodes.anthropicType(failure.status()));
         error.put("message", failure.message());
-        Map<String, Object> event = new LinkedHashMap<>();
+        var event = new LinkedHashMap<String, Object>();
         event.put("type", "error");
         event.put("error", error);
         out.add(sse("error", event));

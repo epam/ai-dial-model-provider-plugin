@@ -17,7 +17,7 @@ class BuffersTest {
 
     @Test
     void anythingElseIsCopied() {
-        Buffer grown = Buffer.buffer().appendBytes(new byte[] {1, 2, 3}); // Vert.x's aggregate has spare capacity
+        var grown = Buffer.buffer().appendBytes(new byte[] {1, 2, 3}); // Vert.x's aggregate has spare capacity
         assertArrayEquals(new byte[] {1, 2, 3}, Buffers.array(grown));
         byte[] a = {0, 1, 2, 3};
         byte[] slice = Buffers.array(Buffers.wrap(a).slice(1, 4));

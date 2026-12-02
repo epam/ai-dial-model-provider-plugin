@@ -53,7 +53,7 @@ final class Env {
     }
 
     private static Path root() {
-        Path dir = Path.of("").toAbsolutePath();
+        var dir = Path.of("").toAbsolutePath();
         while (dir != null && !Files.exists(dir.resolve("settings.gradle"))) {
             dir = dir.getParent();
         }
@@ -65,7 +65,7 @@ final class Env {
     }
 
     private static Map<String, String> settings() {
-        Map<String, String> settings = new HashMap<>();
+        var settings = new HashMap<String, String>();
         Path file = ROOT.resolve(".env");
         if (Files.exists(file)) {
             try {

@@ -21,15 +21,15 @@ class SseDecoderTest {
     private static List<SseEvent> decode(String stream) {
         byte[] bytes = stream.getBytes(StandardCharsets.UTF_8);
         List<SseEvent> whole = new SseDecoder().feed(bytes);
-        SseDecoder decoder = new SseDecoder();
-        List<SseEvent> byByte = new ArrayList<>();
-        for (byte b : bytes) {
+        var decoder = new SseDecoder();
+        var byByte = new ArrayList<SseEvent>();
+        for (var b : bytes) {
             byByte.addAll(decoder.feed(new byte[] {b}));
         }
         assertEquals(whole, byByte, "split at every byte");
-        for (int cut = 1; cut < bytes.length; cut++) {
-            SseDecoder two = new SseDecoder();
-            List<SseEvent> events = new ArrayList<>(two.feed(java.util.Arrays.copyOfRange(bytes, 0, cut)));
+        for (var cut = 1; cut < bytes.length; cut++) {
+            var two = new SseDecoder();
+            var events = new ArrayList<SseEvent>(two.feed(java.util.Arrays.copyOfRange(bytes, 0, cut)));
             events.addAll(two.feed(java.util.Arrays.copyOfRange(bytes, cut, bytes.length)));
             assertEquals(whole, events, "cut at " + cut);
         }

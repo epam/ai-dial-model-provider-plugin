@@ -11,6 +11,7 @@ import com.epam.aidial.provider.api.CacheHeaders.MessagesCacheHeaders;
 import com.epam.aidial.provider.api.Handler;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.core.Answers;
+import com.epam.aidial.provider.core.Bodies;
 import com.epam.aidial.provider.core.Buffers;
 import com.epam.aidial.provider.json.Json;
 import com.epam.aidial.provider.upstream.AdapterErrors;
@@ -78,7 +79,7 @@ public final class MessagesOverResponses implements Handler {
             // count_tokens: the Responses API has nothing to count with
             return Future.succeededFuture(AnthropicErrors.error(404, "not_found_error", "Endpoint not supported"));
         }
-        ToolNames names = new ToolNames();
+        var names = new ToolNames();
         RequestTranslator.Translation translated;
         boolean streaming;
         try {
@@ -125,7 +126,7 @@ public final class MessagesOverResponses implements Handler {
                 return relayedError(answer, body);
             }
             Response response = ResponsesJson.parseResponse(body);
-            AdapterResponse message = AdapterResponse.json(
+            var message = AdapterResponse.json(
                     200, AnthropicJson.write(ResponseTranslator.message(response, deployment, names)));
             copyHeaders(answer.headers(), message.headers());
             cacheHeaders.toClient(answer.headers(), message.headers());
@@ -146,7 +147,7 @@ public final class MessagesOverResponses implements Handler {
         if (answer.status() >= 400) {
             return relayedError(answer, bytes(answer));
         }
-        TranslatedStream translated = new TranslatedStream(new StreamTranslator(deployment, names));
+        var translated = new TranslatedStream(new StreamTranslator(deployment, names));
         switch (answer.body()) {
             case Body.Stream stream ->
                 stream.pipe().endOnFailure(false).to(translated.sink()).onFailure(translated::fail);
@@ -155,7 +156,7 @@ public final class MessagesOverResponses implements Handler {
                 translated.sink().end();
             }
         }
-        AdapterResponse message = new AdapterResponse(
+        var message = new AdapterResponse(
                 answer.status(),
                 MultiMap.caseInsensitiveMultiMap().set("Content-Type", "text/event-stream; charset=utf-8"),
                 new Body.Stream(translated.output().pipe()));
@@ -166,7 +167,7 @@ public final class MessagesOverResponses implements Handler {
 
     /** The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say). */
     private static AdapterResponse relayedError(AdapterResponse answer, byte[] body) {
-        String text = new String(body, StandardCharsets.UTF_8);
+        var text = new String(body, StandardCharsets.UTF_8);
         var json = errorObject(text);
         var message = json.get("message") instanceof String m
                 ? m
@@ -203,7 +204,7 @@ public final class MessagesOverResponses implements Handler {
     /** The Messages request's headers go on: the {@code X-Upstream-*} ones select the upstream. */
     private static AdapterRequest upstreamRequest(
             AdapterRequest request, String json, MessagesCacheHeaders cacheHeaders) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().addAll(request.headers());
+        var headers = MultiMap.caseInsensitiveMultiMap().addAll(request.headers());
         // describe the body of the Messages request, not the translated one; the body is read whole, so plain bytes
         headers.remove("Content-Length").remove("Accept-Encoding").set("Content-Type", "application/json");
         // The path is in the Messages body's coordinates: in the Responses body's it is another one, or none
@@ -220,7 +221,7 @@ public final class MessagesOverResponses implements Handler {
 
     /** Those of the upstream that describe its body, or the cache of its coordinates, are not the client's. */
     private static void copyHeaders(MultiMap from, MultiMap to) {
-        MultiMap forwarded = MultiMap.caseInsensitiveMultiMap();
+        var forwarded = MultiMap.caseInsensitiveMultiMap();
         from.forEach(header -> {
             String name = header.getKey().toLowerCase(Locale.ROOT);
             if (!name.startsWith("content-") && !CacheHeaders.isCacheHeader(name)) {

@@ -51,7 +51,7 @@ public final class HttpServerShim implements io.vertx.core.Handler<HttpServerReq
 
     @Override
     public void handle(HttpServerRequest request) {
-        Exchange exchange = new Exchange(request);
+        var exchange = new Exchange(request);
         // A body that cannot be read, cut or malformed: Vert.x closes the connection, and the provider never runs.
         body(request).onSuccess(exchange::dispatch);
     }
@@ -71,7 +71,7 @@ public final class HttpServerShim implements io.vertx.core.Handler<HttpServerReq
         if (declared < 0 || declared > PRESIZED_MAX) {
             return request.body();
         }
-        Buffer body =
+        var body =
                 Buffer.buffer(Unpooled.wrappedBuffer(new byte[(int) declared]).clear());
         Promise<Buffer> read = Promise.promise();
         request.handler(chunk -> {
@@ -112,7 +112,7 @@ public final class HttpServerShim implements io.vertx.core.Handler<HttpServerReq
         }
 
         void dispatch(Buffer body) {
-            AdapterRequest adapterRequest = new AdapterRequest(
+            var adapterRequest = new AdapterRequest(
                     request.method(), request.path(), request.query(), request.headers(), body, aborted.future(), core);
             Answers.call(provider, adapterRequest).onComplete(ar -> {
                 if (response.closed()) {

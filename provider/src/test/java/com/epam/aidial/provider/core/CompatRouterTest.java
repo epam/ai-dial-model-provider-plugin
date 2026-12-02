@@ -102,8 +102,8 @@ class CompatRouterTest {
 
     @Test
     void eachMountIsServedBelowItsOwnPrefix() {
-        List<String> seen = new ArrayList<>();
-        CompatRouter two = new CompatRouter(Map.of(
+        var seen = new ArrayList<String>();
+        var two = new CompatRouter(Map.of(
                 "/compat/a", r -> record(seen, "a", r),
                 "/other", r -> record(seen, "other", r),
                 "/x/y/z", r -> record(seen, "xyz", r)));
@@ -140,10 +140,11 @@ class CompatRouterTest {
 
     @Test
     void onlyTheAnthropicPassthroughIsServed() throws Exception {
-        Vertx vertx = Vertx.vertx();
+        var vertx = Vertx.vertx();
         try {
             CompatRouter served = ModelProviders.create(vertx, Config.from(Map.of()));
-            for (String adapter : ModelProviders.ADAPTERS) {
+            for (Adapter each : Adapter.values()) {
+                String adapter = each.value();
                 AdapterResponse messages = served.handle(
                                 request(HttpMethod.POST, "/compat/" + adapter + "/anthropic/v1/messages", null))
                         .toCompletionStage()
@@ -166,7 +167,8 @@ class CompatRouterTest {
             }
             for (String path :
                     List.of("/openai/v1/responses", "/openai/responses", "/openai/v1/responses/input_tokens")) {
-                for (String adapter : ModelProviders.ADAPTERS) {
+                for (Adapter each : Adapter.values()) {
+                    String adapter = each.value();
                     AdapterResponse r =
                             await(served.handle(request(HttpMethod.POST, "/compat/" + adapter + path, null)));
                     assertEquals(adapter.equals("openai") ? 502 : 404, r.status(), adapter + path);
@@ -183,7 +185,7 @@ class CompatRouterTest {
 
     @Test
     void translatorIsServedBelowItsOwnPrefix() throws Exception {
-        Vertx vertx = Vertx.vertx();
+        var vertx = Vertx.vertx();
         try {
             CompatRouter served = ModelProviders.create(vertx, Config.from(Map.of()));
             AdapterResponse messages =
@@ -211,11 +213,11 @@ class CompatRouterTest {
 
     @Test
     void closeClosesUpstreamConnections() throws Exception {
-        Vertx vertx = Vertx.vertx();
+        var vertx = Vertx.vertx();
         try {
-            AtomicInteger opened = new AtomicInteger();
-            AtomicInteger closed = new AtomicInteger();
-            List<String> seen = new CopyOnWriteArrayList<>();
+            var opened = new AtomicInteger();
+            var closed = new AtomicInteger();
+            var seen = new CopyOnWriteArrayList<String>();
             HttpServer upstream = vertx.createHttpServer()
                     .connectionHandler(connection -> {
                         opened.incrementAndGet();
@@ -239,9 +241,9 @@ class CompatRouterTest {
                 {"/compat/vertexai/anthropic/v1/messages", null, "{\"model\":\"m\"}"},
                 {"/compat/bedrock/anthropic/v1/messages", null, "{\"model\":\"m\"}"}
             };
-            List<String> answers = new ArrayList<>();
-            for (String[] call : calls) {
-                MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("X-Upstream-Key", "k");
+            var answers = new ArrayList<String>();
+            for (var call : calls) {
+                var headers = MultiMap.caseInsensitiveMultiMap().set("X-Upstream-Key", "k");
                 if (call[1] != null) {
                     headers.set("X-Upstream-Endpoint", call[1]);
                 }
@@ -271,9 +273,9 @@ class CompatRouterTest {
 
     @Test
     void messagesAndResponsesOfTheOpenAiMountShareOneCap() throws Exception {
-        Vertx vertx = Vertx.vertx();
+        var vertx = Vertx.vertx();
         try {
-            AtomicInteger seen = new AtomicInteger();
+            var seen = new AtomicInteger();
             // the first request is never answered: it holds the only slot
             HttpServer upstream = vertx.createHttpServer().requestHandler(r -> {
                 if (seen.incrementAndGet() > 1) {
@@ -315,7 +317,7 @@ class CompatRouterTest {
     }
 
     private static AdapterRequest post(String path, String endpoint, String body, Future<Void> aborted) {
-        MultiMap headers =
+        var headers =
                 MultiMap.caseInsensitiveMultiMap().set("X-Upstream-Key", "k").set("X-Upstream-Endpoint", endpoint);
         return Requests.of(HttpMethod.POST, path, null, headers, Buffer.buffer(body), aborted);
     }
@@ -325,7 +327,7 @@ class CompatRouterTest {
     }
 
     private static AdapterRequest request(HttpMethod method, String path, String query) {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", "k");
+        var headers = MultiMap.caseInsensitiveMultiMap().set("Api-Key", "k");
         return Requests.of(
                 method,
                 path,

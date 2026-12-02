@@ -132,7 +132,7 @@ public final class MessagesOverResponses implements Handler {
             cacheHeaders.toClient(answer.headers(), message.headers());
             return message;
         } catch (ResponseTranslator.ResponseFailedException e) {
-            return AnthropicErrors.error(e.status(), ErrorCodes.anthropicType(e.status()), e.getMessage());
+            return clientError(e.status(), e.code(), e.getMessage());
         } catch (UpstreamResponseException | OpenAIInvalidDataException e) {
             log.error("The Responses API answered what is not a Responses API response: {}", e.getMessage());
             return internalError();
@@ -168,24 +168,29 @@ public final class MessagesOverResponses implements Handler {
     /** The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say). */
     private static AdapterResponse relayedError(AdapterResponse answer, byte[] body) {
         var text = new String(body, StandardCharsets.UTF_8);
-        AdapterResponse error = AnthropicErrors.error(
-                answer.status(), ErrorCodes.anthropicType(answer.status()), errorMessage(text, answer.status()));
+        var json = errorObject(text);
+        var message = json.get("message") instanceof String m
+                ? m
+                : text.isEmpty() ? "The Responses API handler answered " + answer.status() : text;
+        var code = json.get("code") instanceof String c ? c : "";
+        var error = clientError(answer.status(), code, message);
         copyHeaders(answer.headers(), error.headers());
         return error;
     }
 
-    /** The {@code error.message} of an OpenAI-shaped body, else the body's text, else a default. */
-    private static String errorMessage(String body, int status) {
+    private static AdapterResponse clientError(int status, String code, String message) {
+        var failure = ErrorCodes.clientError(status, code, message);
+        return AnthropicErrors.error(failure.status(), ErrorCodes.anthropicType(failure.status()), failure.message());
+    }
+
+    private static Map<?, ?> errorObject(String body) {
         try {
-            if (Json.parse(body) instanceof Map<?, ?> json
-                    && json.get("error") instanceof Map<?, ?> error
-                    && error.get("message") instanceof String message) {
-                return message;
-            }
+            return Json.parse(body) instanceof Map<?, ?> json && json.get("error") instanceof Map<?, ?> error
+                    ? error
+                    : Map.of();
         } catch (Json.ParseException e) {
-            // not JSON: the text is the message
+            return Map.of();
         }
-        return body.isEmpty() ? "The Responses API handler answered " + status : body;
     }
 
     private static byte[] bytes(AdapterResponse answer) {

@@ -1,7 +1,13 @@
 package com.epam.aidial.provider.translation;
 
+import com.epam.aidial.provider.anthropic.AnthropicErrors;
+import com.epam.aidial.provider.api.AdapterResponse;
+import com.epam.aidial.provider.json.Json;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 
 final class ErrorCodes {
 
@@ -50,7 +56,7 @@ final class ErrorCodes {
     }
 
     /** The HTTP status of a failed response's error code: 429, 504, 400 for a fault of the request, else 500. */
-    static int status(String code) {
+    static int statusOfResponsesCode(String code) {
         if (code.equals("rate_limit_exceeded")) {
             return 429;
         }
@@ -78,5 +84,55 @@ final class ErrorCodes {
             case 503, 529 -> "overloaded_error";
             default -> status >= 400 && status < 500 ? "invalid_request_error" : "api_error";
         };
+    }
+
+    /** The {@code error.type} of an HTTP status in the Responses API's (OpenAI's) error body. */
+    static String openAiType(int status) {
+        return switch (status) {
+            case 401 -> "authentication_error";
+            case 403 -> "permission_error";
+            case 404 -> "not_found_error";
+            case 429 -> "rate_limit_error";
+            default -> status >= 400 && status < 500 ? "invalid_request_error" : "server_error";
+        };
+    }
+
+    /**
+     * The {@code error.code} of a failure: the codes clients act on ({@code context_length_exceeded} makes them compact
+     * their history), else none.
+     */
+    static @Nullable String openAiCode(int status, String message) {
+        if (status == 429) {
+            return "rate_limit_exceeded";
+        }
+        if (status == 401) {
+            return "invalid_api_key";
+        }
+        return status == 400 && message.contains("prompt is too long") ? "context_length_exceeded" : null;
+    }
+
+    /** The error code of a failed response (or stream) for an Anthropic {@code error.type}. */
+    static String responsesCodeOfAnthropicType(String anthropicType) {
+        return switch (anthropicType) {
+            case "rate_limit_error" -> "rate_limit_exceeded";
+            case "invalid_request_error" -> "invalid_request_error";
+            default -> "server_error";
+        };
+    }
+
+    /** The Responses API's error answer: {@code {"error":{"message","type","param","code"}}}. */
+    static AdapterResponse openAiError(int status, String message) {
+        var error = new LinkedHashMap<String, Object>();
+        error.put("message", message);
+        error.put("type", openAiType(status));
+        error.put("param", null);
+        error.put("code", openAiCode(status, message));
+        return AdapterResponse.json(status, Json.encode(Map.of("error", error)));
+    }
+
+    /** The Messages API's error answer, once a request that is too big is told as Claude Code takes it. */
+    static AdapterResponse anthropicError(int status, String code, String message) {
+        var failure = clientError(status, code, message);
+        return AnthropicErrors.error(failure.status(), anthropicType(failure.status()), failure.message());
     }
 }

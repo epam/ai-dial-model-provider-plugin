@@ -1,0 +1,34 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro model(name) %}{% if mode == "adapter" %}model: {{ name | tojson }}{% else %}model: claude-x{% endif %}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens of 0 is refused") | tojson }}
+request: {json: {max_output_tokens: 0}}
+mocks: []
+expect: {{ invalid("max_output_tokens: must be positive") }}
+---
+name: {{ (mode ~ ": " ~ "the limit is taken from the plugin settings or the request is refused when there is none") | tojson }}
+request: {json: {max_output_tokens: !delete }}
+{% if mode == "plugin" %}
+mocks: [{request: {json: {max_tokens: 4096}}}]
+expect: {json: {max_output_tokens: !delete }}
+{% else %}
+mocks: []
+expect: {{ invalid("max_output_tokens: required: the Messages API needs a limit and none is configured") }}
+{% endif %}
+---
+name: {{ (mode ~ ": " ~ "temperature of another value than 1 is dropped while the model thinks") | tojson }}
+request: {json: {temperature: 0.5, reasoning: {effort: high}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: omitted}, output_config: {effort: high}}}}]
+expect: {json: {temperature: 0.5, reasoning: {effort: high}}}
+---
+name: {{ (mode ~ ": " ~ "safety_identifier wins over user") | tojson }}
+request: {json: {user: u-1, safety_identifier: s-1}}
+mocks: [{request: {json: {metadata: {user_id: s-1}}}}]
+expect: {json: {user: u-1}}
+---
+name: {{ (mode ~ ": " ~ "metadata is dropped") | tojson }}
+request: {json: {metadata: {k: v}}}
+expect: {json: {metadata: {k: v}}}
+---
+name: {{ (mode ~ ": " ~ "an unknown top-level member is ignored") | tojson }}
+request: {json: {brand_new: 1}}

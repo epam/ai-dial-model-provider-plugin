@@ -3,9 +3,9 @@ package com.epam.aidial.provider.translation;
 import com.epam.aidial.provider.ModelProviders;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.api.Handler;
-import com.epam.aidial.provider.core.CompatRouter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
+import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.AzureTokens;
@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,8 +85,12 @@ class MessagesToResponsesCasesTest {
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))),
                 UpstreamClient::close);
         Handler core = new DialCoreHttp(dialCore, config.dialUrl());
-        Handler service = new CompatRouter(
-                Map.of(ModelProviders.TRANSLATOR_PREFIX, MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
+        Clock clock = Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC);
+        Handler service = new MountRouter(Map.of(
+                ModelProviders.MESSAGES_TO_RESPONSES_PREFIX,
+                MessagesOverResponses.withCoreUpstream(CoreHandler::handle),
+                ModelProviders.RESPONSES_TO_MESSAGES_PREFIX,
+                ResponsesOverMessages.withCoreUpstream(CoreHandler::handle, clock, OptionalInt.empty())));
         Handler openai = ModelProviders.openaiMount(
                 vertx,
                 config,
@@ -95,8 +100,8 @@ class MessagesToResponsesCasesTest {
                 aborted -> Future.failedFuture("no Google token in these cases"),
                 aws,
                 dial,
-                Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC));
-        return request -> request.path().startsWith(ModelProviders.TRANSLATOR_PREFIX + "/")
+                clock);
+        return request -> isService(request.path())
                 ? service.handle(new AdapterRequest(
                         request.method(),
                         request.path(),
@@ -106,5 +111,10 @@ class MessagesToResponsesCasesTest {
                         request.aborted(),
                         core))
                 : openai.handle(request);
+    }
+
+    private static boolean isService(String path) {
+        return path.startsWith(ModelProviders.MESSAGES_TO_RESPONSES_PREFIX + "/")
+                || path.startsWith(ModelProviders.RESPONSES_TO_MESSAGES_PREFIX + "/");
     }
 }

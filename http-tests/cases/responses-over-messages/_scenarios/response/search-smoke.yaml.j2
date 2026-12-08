@@ -1,0 +1,39 @@
+# Citations and web searches of the answer. The cases of every mode.
+---
+name: {{ (mode ~ ": " ~ "answer, a web search citation is a url citation over the whole text") | tojson }}
+mocks:
+- response:
+    json:
+      content: !replace
+      - type: text
+        text: Paris is the capital
+        citations: [{type: web_search_result_location, url: 'https://a.example/p', title: Paris, cited_text: Paris is, encrypted_index: e1}]
+expect:
+  json:
+    output: !replace
+    - type: message
+      id: msg_1_0
+      role: assistant
+      status: completed
+      content: [{type: output_text, text: Paris is the capital, annotations: [{type: url_citation, url: 'https://a.example/p', title: Paris, start_index: 0, end_index: 20}]}]
+---
+name: {{ (mode ~ ": " ~ "answer, a web search and its result are one web search call with the urls found") | tojson }}
+mocks:
+- response:
+    json:
+      content: !replace
+      - {type: server_tool_use, id: srvtoolu_1, name: web_search, input: {query: capital of France}}
+      - type: web_search_tool_result
+        tool_use_id: srvtoolu_1
+        content:
+        - {type: web_search_result, url: 'https://a.example/1', title: One, encrypted_content: x, page_age: null}
+        - {type: web_search_result, url: 'https://b.example/2', title: Two, encrypted_content: y, page_age: 1 day ago}
+      - {type: text, text: Paris}
+expect:
+  json:
+    output: !replace
+    - type: web_search_call
+      id: ws_1_0
+      status: completed
+      action: {type: search, query: capital of France, sources: [{type: url, url: 'https://a.example/1'}, {type: url, url: 'https://b.example/2'}]}
+    - {type: message, id: msg_1_1, role: assistant, status: completed, content: [{type: output_text, text: Paris, annotations: []}]}

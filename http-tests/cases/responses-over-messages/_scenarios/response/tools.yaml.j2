@@ -1,0 +1,123 @@
+# The tool uses of the answer: function calls, and the names of the tools the client gave.
+{% macro fails() %}expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use with no input is a call with empty arguments") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: ping, input: {}}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: ping, arguments: '{}', status: completed}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, the input of a tool use is passed on nested, with every type of value") | tojson }}
+mocks:
+- response:
+    json:
+      stop_reason: tool_use
+      content: !replace
+      - type: tool_use
+        id: toolu_1
+        name: nested
+        input: {a: {b: [1, 2, {c: null}]}, d: true, e: "x\"y", f: 1.5, g: [], h: {}, i: "ż\n"}
+expect:
+  json:
+    output: !replace
+    - type: function_call
+      id: fc_1_0
+      call_id: toolu_1
+      name: nested
+      arguments: '{"a":{"b":[1,2,{"c":null}]},"d":true,"e":"x\"y","f":1.5,"g":[],"h":{},"i":"ż\n"}'
+      status: completed
+---
+name: {{ (mode ~ ": " ~ "answer, parallel tool uses are function calls in order") | tojson }}
+mocks:
+- response:
+    json:
+      stop_reason: tool_use
+      content: !replace
+      - {type: tool_use, id: toolu_1, name: a, input: {x: 1}}
+      - {type: tool_use, id: toolu_2, name: b, input: {y: 2}}
+expect:
+  json:
+    output: !replace
+    - {type: function_call, id: fc_1_0, call_id: toolu_1, name: a, arguments: '{"x":1}', status: completed}
+    - {type: function_call, id: fc_1_1, call_id: toolu_2, name: b, arguments: '{"y":2}', status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, the call id of a function call is the id of the tool use as it is") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: 'call.with spaces-and_ünï', name: a, input: {}}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: 'call.with spaces-and_ünï', name: a, arguments: '{}', status: completed}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool the client did not declare keeps the name the model used") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: surprise_f65d4328, input: {}}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: surprise_f65d4328, arguments: '{}', status: completed}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool of a namespace comes back with its namespace and its own name") | tojson }}
+request:
+  json:
+    tools: [{type: namespace, name: crm, description: Customers, tools: [{type: function, name: find, parameters: {type: object, properties: {}}}]}]
+mocks:
+- request: {json: {$partial: {stream: false}}}
+  response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: crm__find, input: {q: bob}}]}}
+expect:
+  json:
+    tools: !replace [{type: namespace, name: crm, description: Customers, tools: [{type: function, name: find, parameters: {type: object, properties: {}}}]}]
+    output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: find, namespace: crm, arguments: '{"q":"bob"}', status: completed}]
+---
+name: {{ (mode ~ ": " ~ "answer, the same function in a namespace and out of it are told apart") | tojson }}
+request:
+  json:
+    tools:
+    - {type: function, name: find, parameters: {type: object, properties: {}}}
+    - {type: namespace, name: crm, description: Customers, tools: [{type: function, name: find, parameters: {type: object, properties: {}}}]}
+mocks:
+- request: {json: {$partial: {stream: false}}}
+  response:
+    json:
+      stop_reason: tool_use
+      content: !replace
+      - {type: tool_use, id: toolu_1, name: find, input: {}}
+      - {type: tool_use, id: toolu_2, name: crm__find, input: {}}
+expect:
+  json:
+    tools: !replace
+    - {type: function, name: find, parameters: {type: object, properties: {}}}
+    - {type: namespace, name: crm, description: Customers, tools: [{type: function, name: find, parameters: {type: object, properties: {}}}]}
+    output: !replace
+    - {type: function_call, id: fc_1_0, call_id: toolu_1, name: find, arguments: '{}', status: completed}
+    - {type: function_call, id: fc_1_1, call_id: toolu_2, name: find, namespace: crm, arguments: '{}', status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, a namespaced function with an illegal name comes back with its names") | tojson }}
+request:
+  json:
+    tools: [{type: namespace, name: my crm, description: Customers, tools: [{type: function, name: find.all, parameters: {type: object, properties: {}}}]}]
+mocks:
+- request: {json: {$partial: {stream: false}}}
+  response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: my_crm__find_all_93296854, input: {}}]}}
+expect:
+  json:
+    tools: !replace [{type: namespace, name: my crm, description: Customers, tools: [{type: function, name: find.all, parameters: {type: object, properties: {}}}]}]
+    output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: find.all, namespace: my crm, arguments: '{}', status: completed}]
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use without an input is not a Message: 500") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: a}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use without an id is not a Message: 500") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, name: a, input: {}}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use without a name is not a Message: 500") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, input: {}}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use with an id that is not a string is not a Message: 500") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: 5, name: a, input: {}}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use with a null input has null arguments") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: a, input: null}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: a, arguments: 'null', status: completed}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use whose input is not an object has it as arguments as it is") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: a, input: [1, "x"]}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: a, arguments: '[1,"x"]', status: completed}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use with an unknown field is a function call") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: a, input: {}, caller: {type: direct}, future: 1}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: a, arguments: '{}', status: completed}]}}

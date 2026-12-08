@@ -1,0 +1,9 @@
+# An answer of the upstream that is not a Message. The cases of every mode.
+---
+name: {{ (mode ~ ": " ~ "answer, an upstream answer that is not JSON is a generic 500") | tojson }}
+mocks: [{response: {body: not json at all}}]
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+---
+name: {{ (mode ~ ": " ~ "answer, a message without content is a generic 500") | tojson }}
+mocks: [{response: {json: {content: !delete }}}]
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}

@@ -1,0 +1,50 @@
+{% import "responses-over-messages/roundtrip/_lib/messages.j2" as c %}
+{% set user = {"role": "user", "content": [{"type": "text", "text": "hi"}]} %}
+{% set png = {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}} %}
+{% set schema = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]} %}
+{% set weather = {"name": "get_weather", "description": "The weather of a city", "input_schema": schema} %}
+{% set empty_schema = {"type": "object", "properties": {}} %}
+{% set call_paris = {"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {"city": "Paris"}} %}
+{% set call_rome = {"type": "tool_use", "id": "toolu_2", "name": "get_weather", "input": {"city": "Rome"}} %}
+{{ c.case("request: text") }}
+{{ c.case("request: system", req={"system": "Be brief"}) }}
+{{ c.case("request: several texts in a turn", req={"messages": [{"role": "user", "content": [{"type": "text", "text": "a"}, {"type": "text", "text": "b"}]}]}) }}
+{{ c.case("request: a conversation", req={"messages": [user, {"role": "assistant", "content": [{"type": "text", "text": "Hello"}]}, {"role": "user", "content": [{"type": "text", "text": "more"}]}]}) }}
+{{ c.case("request: a prefill", req={"messages": [user, {"role": "assistant", "content": [{"type": "text", "text": "He"}]}]}) }}
+{{ c.case("request: temperature and top_p", req={"temperature": 0.5, "top_p": 0.75}) }}
+{{ c.case("request: metadata user_id", req={"metadata": {"user_id": "u1"}}) }}
+{{ c.case("request: service_tier auto", req={"service_tier": "auto"}) }}
+{{ c.case("request: service_tier standard_only", req={"service_tier": "standard_only"}) }}
+{{ c.case("request: max_tokens", req={"max_tokens": 4096}) }}
+{{ c.case("request: an image of base64", req={"messages": [{"role": "user", "content": [png, {"type": "text", "text": "what?"}]}]}) }}
+{{ c.case("request: an image of a url", req={"messages": [{"role": "user", "content": [{"type": "image", "source": {"type": "url", "url": "https://x/y.png"}}]}]}) }}
+{{ c.case("request: a document of base64 with a title", req={"messages": [{"role": "user", "content": [{"type": "document", "title": "doc.pdf", "source": {"type": "base64", "media_type": "application/pdf", "data": "QUJD"}}]}]}) }}
+{{ c.case("request: a document of a url", req={"messages": [{"role": "user", "content": [{"type": "document", "source": {"type": "url", "url": "https://x/y.pdf"}}]}]}) }}
+{{ c.case("request: a tool call and its result", req={"messages": [user, {"role": "assistant", "content": [call_paris]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}]}]}) }}
+{{ c.case("request: text before a tool call", req={"messages": [user, {"role": "assistant", "content": [{"type": "text", "text": "Let me look"}, call_paris]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}]}]}) }}
+{{ c.case("request: a tool call of numbers, unicode and an empty object", req={"messages": [user, {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {"n": 1.0, "big": 12345678901234, "s": "\u00e9\ud83d\ude00\n", "e": {}}}]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}]}]}) }}
+{{ c.case("request: a tool call with no input", req={"messages": [user, {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {}}]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}]}]}) }}
+{{ c.case("request: parallel tool calls and their results", req={"messages": [user, {"role": "assistant", "content": [call_paris, call_rome]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}, {"type": "tool_result", "tool_use_id": "toolu_2", "content": "rain"}]}]}) }}
+{{ c.case("request: a tool result with an image", req={"messages": [user, {"role": "assistant", "content": [call_paris]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": [{"type": "text", "text": "sunny"}, png]}]}]}) }}
+{{ c.case("request: a text after the tool results", req={"messages": [user, {"role": "assistant", "content": [call_paris]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}, {"type": "text", "text": "thanks"}]}]}) }}
+{{ c.case("request: a tool", req={"tools": [weather]}) }}
+{{ c.case("request: a tool with no description and an empty schema", req={"tools": [{"name": "ping", "input_schema": empty_schema}]}) }}
+{{ c.case("request: two tools", req={"tools": [weather, {"name": "ping", "input_schema": empty_schema}]}) }}
+{{ c.case("request: tool_choice auto", req={"tools": [weather], "tool_choice": {"type": "auto"}}) }}
+{{ c.case("request: tool_choice any", req={"tools": [weather], "tool_choice": {"type": "any"}}) }}
+{{ c.case("request: tool_choice tool", req={"tools": [weather], "tool_choice": {"type": "tool", "name": "get_weather"}}) }}
+{{ c.case("request: tool_choice none", req={"tools": [weather], "tool_choice": {"type": "none"}}) }}
+{{ c.case("request: tool_choice auto without parallel tool use", req={"tools": [weather], "tool_choice": {"type": "auto", "disable_parallel_tool_use": true}}) }}
+{{ c.case("request: tool_choice any without parallel tool use", req={"tools": [weather], "tool_choice": {"type": "any", "disable_parallel_tool_use": true}}) }}
+{{ c.case("request: a web search tool", req={"tools": [{"type": "web_search_20250305", "name": "web_search"}]}) }}
+{{ c.case("request: a web search tool with domains, a limit and a location", req={"tools": [{"type": "web_search_20250305", "name": "web_search", "allowed_domains": ["a.com", "b.org"], "max_uses": 3, "user_location": {"type": "approximate", "city": "Paris", "country": "FR"}}]}) }}
+{{ c.case("request: a web search tool next to a tool", req={"tools": [weather, {"type": "web_search_20250305", "name": "web_search"}]}) }}
+{{ c.case("request: tool_choice for the web search tool", req={"tools": [{"type": "web_search_20250305", "name": "web_search"}], "tool_choice": {"type": "tool", "name": "web_search"}}) }}
+{% for effort in ["low", "medium", "high", "xhigh", "max"] %}
+{{ c.case("request: thinking, effort " ~ effort, req={"thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": effort}}) }}
+{% endfor %}
+{{ c.case("request: thinking with no effort", req={"thinking": {"type": "adaptive", "display": "summarized"}}) }}
+{{ c.case("request: thinking whose text is omitted", req={"thinking": {"type": "adaptive", "display": "omitted"}, "output_config": {"effort": "high"}}) }}
+{{ c.case("request: thinking disabled", req={"thinking": {"type": "disabled"}}) }}
+{{ c.case("request: structured output", req={"output_config": {"format": {"type": "json_schema", "schema": schema}}}) }}
+{{ c.case("request: everything at once", req={"system": "Be brief", "metadata": {"user_id": "u1"}, "service_tier": "auto", "tools": [weather], "tool_choice": {"type": "auto", "disable_parallel_tool_use": true}, "thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": schema}}, "messages": [user, {"role": "assistant", "content": [{"type": "text", "text": "Let me look"}, call_paris, call_rome]}, {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "sunny"}, {"type": "tool_result", "tool_use_id": "toolu_2", "content": [{"type": "text", "text": "rain"}, png]}, {"type": "text", "text": "thanks"}]}]}) }}

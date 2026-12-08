@@ -1,0 +1,168 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro model(name) %}{% if mode == "adapter" %}model: {{ name | tojson }}{% else %}model: claude-x{% endif %}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens is max_tokens") | tojson }}
+request: {json: {max_output_tokens: 4096}}
+mocks: [{request: {json: {max_tokens: 4096}}}]
+expect: {json: {max_output_tokens: 4096}}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens of 1 is max_tokens") | tojson }}
+request: {json: {max_output_tokens: 1}}
+mocks: [{request: {json: {max_tokens: 1}}}]
+expect: {json: {max_output_tokens: 1}}
+---
+name: {{ (mode ~ ": " ~ "a negative max_output_tokens is refused") | tojson }}
+request: {json: {max_output_tokens: -5}}
+mocks: []
+expect: {{ invalid("max_output_tokens: must be positive") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped max_output_tokens is refused") | tojson }}
+request: {json: {max_output_tokens: lots}}
+mocks: []
+expect: {{ invalid("`max_output_tokens` is invalid, received lots") }}
+---
+name: {{ (mode ~ ": " ~ "a model without a known ceiling takes any max_output_tokens") | tojson }}
+request: {json: {max_output_tokens: 200000}}
+mocks: [{request: {json: {max_tokens: 200000}}}]
+expect: {json: {max_output_tokens: 200000}}
+{% if mode == "adapter" %}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens above the ceiling of the model is clamped to it") | tojson }}
+request: {json: {model: claude-sonnet-4-5, max_output_tokens: 128000}}
+mocks: [{request: {json: {model: claude-sonnet-4-5, max_tokens: 64000}}}]
+expect: {json: {max_output_tokens: 128000}}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens at the ceiling of the model is kept") | tojson }}
+request: {json: {model: claude-sonnet-4-5, max_output_tokens: 64000}}
+mocks: [{request: {json: {model: claude-sonnet-4-5, max_tokens: 64000}}}]
+expect: {json: {max_output_tokens: 64000}}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens below the ceiling of the model is kept") | tojson }}
+request: {json: {model: claude-opus-4-1, max_output_tokens: 20000}}
+mocks: [{request: {json: {model: claude-opus-4-1, max_tokens: 20000}}}]
+expect: {json: {max_output_tokens: 20000}}
+---
+name: {{ (mode ~ ": " ~ "the ceiling of an older opus is lower") | tojson }}
+request: {json: {model: claude-opus-4-1, max_output_tokens: 64000}}
+mocks: [{request: {json: {model: claude-opus-4-1, max_tokens: 32000}}}]
+expect: {json: {max_output_tokens: 64000}}
+---
+name: {{ (mode ~ ": " ~ "a request without a model is refused") | tojson }}
+request: {json: {model: !delete }}
+mocks: []
+expect: {{ invalid("model: Field required") }}
+{% endif %}
+---
+name: {{ (mode ~ ": " ~ "max_output_tokens null is as absent") | tojson }}
+request: {json: {max_output_tokens: null}}
+mocks: []
+expect: {{ invalid("max_output_tokens: required: the Messages API needs a limit and none is configured") }}
+---
+name: {{ (mode ~ ": " ~ "temperature is passed") | tojson }}
+request: {json: {temperature: 0.5}}
+mocks: [{request: {json: {temperature: 0.5}}}]
+expect: {json: {temperature: 0.5}}
+---
+name: {{ (mode ~ ": " ~ "temperature of 0 is passed") | tojson }}
+request: {json: {temperature: 0}}
+mocks: [{request: {json: {temperature: 0.0}}}]
+expect: {json: {temperature: 0.0}}
+---
+name: {{ (mode ~ ": " ~ "top_p is passed") | tojson }}
+request: {json: {top_p: 0.9}}
+mocks: [{request: {json: {top_p: 0.9}}}]
+expect: {json: {top_p: 0.9}}
+---
+name: {{ (mode ~ ": " ~ "temperature and top_p are both passed") | tojson }}
+request: {json: {temperature: 0.5, top_p: 0.9}}
+mocks: [{request: {json: {temperature: 0.5, top_p: 0.9}}}]
+expect: {json: {temperature: 0.5, top_p: 0.9}}
+---
+name: {{ (mode ~ ": " ~ "temperature null is not sent") | tojson }}
+request: {json: {temperature: null, top_p: null}}
+---
+name: {{ (mode ~ ": " ~ "a mistyped temperature is refused") | tojson }}
+request: {json: {temperature: hot}}
+mocks: []
+expect: {{ invalid("`temperature` is invalid, received hot") }}
+---
+name: {{ (mode ~ ": " ~ "temperature of 1 is kept while the model thinks") | tojson }}
+request: {json: {temperature: 1, reasoning: {effort: high}}}
+mocks: [{request: {json: {temperature: 1.0, thinking: {type: adaptive, display: omitted}, output_config: {effort: high}}}}]
+expect: {json: {temperature: 1.0, reasoning: {effort: high}}}
+---
+name: {{ (mode ~ ": " ~ "top_p under 0.95 is dropped while the model thinks") | tojson }}
+request: {json: {top_p: 0.9, reasoning: {effort: high}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: omitted}, output_config: {effort: high}}}}]
+expect: {json: {top_p: 0.9, reasoning: {effort: high}}}
+---
+name: {{ (mode ~ ": " ~ "top_p of 0.95 is kept while the model thinks") | tojson }}
+request: {json: {top_p: 0.95, reasoning: {effort: high}}}
+mocks: [{request: {json: {top_p: 0.95, thinking: {type: adaptive, display: omitted}, output_config: {effort: high}}}}]
+expect: {json: {top_p: 0.95, reasoning: {effort: high}}}
+---
+name: {{ (mode ~ ": " ~ "temperature is kept when thinking is disabled") | tojson }}
+request: {json: {temperature: 0.5, reasoning: {effort: none}}}
+mocks: [{request: {json: {temperature: 0.5, thinking: {type: disabled}}}}]
+expect: {json: {temperature: 0.5, reasoning: {effort: none}}}
+{% if mode == "adapter" %}
+---
+name: {{ (mode ~ ": " ~ "a model that takes no sampling parameters gets no temperature") | tojson }}
+request: {json: {model: claude-sonnet-5-5, temperature: 0.5}}
+mocks: [{request: {json: {model: claude-sonnet-5-5}}}]
+expect: {json: {temperature: 0.5}}
+---
+name: {{ (mode ~ ": " ~ "a model that takes no sampling parameters gets no top_p") | tojson }}
+request: {json: {model: claude-opus-5-5, top_p: 0.9}}
+mocks: [{request: {json: {model: claude-opus-5-5}}}]
+expect: {json: {top_p: 0.9}}
+---
+name: {{ (mode ~ ": " ~ "a budget-thinking model takes temperature") | tojson }}
+request: {json: {model: claude-sonnet-4-5, temperature: 0.5}}
+mocks: [{request: {json: {model: claude-sonnet-4-5, temperature: 0.5}}}]
+expect: {json: {temperature: 0.5}}
+{% endif %}
+{% for tier, sent in [("auto", "auto"), ("default", "standard_only")] %}
+---
+name: {{ (mode ~ ": " ~ "service_tier " ~ tier ~ " is " ~ sent) | tojson }}
+request: {json: {service_tier: {{ tier }}}}
+mocks: [{request: {json: {service_tier: {{ sent }}}}}]
+{% endfor %}
+{% for tier in ["flex", "priority", "scale"] %}
+---
+name: {{ (mode ~ ": " ~ "service_tier " ~ tier ~ " is not sent") | tojson }}
+request: {json: {service_tier: {{ tier }}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "service_tier null is not sent") | tojson }}
+request: {json: {service_tier: null}}
+---
+name: {{ (mode ~ ": " ~ "user is the user_id") | tojson }}
+request: {json: {user: u-1}}
+mocks: [{request: {json: {metadata: {user_id: u-1}}}}]
+expect: {json: {user: u-1}}
+---
+name: {{ (mode ~ ": " ~ "safety_identifier is the user_id") | tojson }}
+request: {json: {safety_identifier: s-1}}
+mocks: [{request: {json: {metadata: {user_id: s-1}}}}]
+---
+name: {{ (mode ~ ": " ~ "a user of 256 characters is kept") | tojson }}
+request: {json: {safety_identifier: {{ ("a" * 256) | tojson }}}}
+mocks: [{request: {json: {metadata: {user_id: {{ ("a" * 256) | tojson }}}}}}]
+---
+name: {{ (mode ~ ": " ~ "a user of more than 256 characters is dropped, not truncated") | tojson }}
+request: {json: {safety_identifier: {{ ("a" * 257) | tojson }}}}
+---
+name: {{ (mode ~ ": " ~ "an empty user is not sent") | tojson }}
+request: {json: {safety_identifier: '', user: ''}}
+expect: {json: {user: ''}}
+---
+name: {{ (mode ~ ": " ~ "user null is not sent") | tojson }}
+request: {json: {user: null, safety_identifier: null}}
+---
+name: {{ (mode ~ ": " ~ "store is ignored") | tojson }}
+request: {json: {store: false}}
+---
+name: {{ (mode ~ ": " ~ "parameters with no Messages counterpart are not sent") | tojson }}
+request: {json: {prompt_cache_key: k, prompt_cache_retention: 24h, stream_options: {include_obfuscation: false}, moderation: auto}}
+

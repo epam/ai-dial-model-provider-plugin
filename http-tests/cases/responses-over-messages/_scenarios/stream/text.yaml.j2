@@ -1,0 +1,43 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set one = s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish() %}
+{{ s.case(mode, "a text stream is one message item: the types of its events",
+    s.start() ~ ", " ~ s.text(0, ["Hel", "lo"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type, s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a text block with no delta is an empty message that still opens and closes its part",
+    s.start() ~ ", " ~ s.text(0, []) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "an empty text delta says nothing",
+    s.start() ~ ", " ~ s.text(0, ["", "a", ""]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "delta", "equals": ["a"]}) }}
+{{ s.case(mode, "the text of the done events is all the deltas",
+    s.start() ~ ", " ~ s.text(0, ["a", "b", "c"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "text", "equals": ["abc"]}) }}
+{{ s.case(mode, "text of the stream keeps its newlines, quotes and non-ASCII characters",
+    s.start() ~ ", " ~ s.text(0, ["Hé\n", "\"日本\" \\ \t"]) ~ ", " ~ s.finish(),
+    {"type": "concat", "path": "delta", "equals": "Hé\n\"日本\" \\ \t"}) }}
+{{ s.case(mode, "the text a text block starts with is said as a delta",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": "Hi"}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "!"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "delta", "equals": ["Hi", "!"]}) }}
+{{ s.case(mode, "two text blocks are two message items, not two parts of one",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.text(1, ["b"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "the items of two text blocks have the next ids",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.text(1, ["b"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["msg_1_0", "msg_1_0", "msg_1_1", "msg_1_1"]}) }}
+{{ s.case(mode, "the deltas of the second text block are of output index 1",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.text(1, ["b"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "output_index", "equals": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]}) }}
+{{ s.case(mode, "a text delta of a block that was never opened is ignored",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.delta(3, {"type": "text_delta", "text": "lost"}) ~ ", " ~ s.finish(),
+    {"type": "concat", "path": "delta", "equals": "a"}) }}
+{{ s.case(mode, "a text delta of a block that is already stopped is ignored",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "late"}) ~ ", " ~ s.finish(),
+    {"type": "concat", "path": "delta", "equals": "a"}) }}
+{{ s.case(mode, "a block that is never stopped is closed by message_stop",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "cut"}) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a text block of the stream is the last in the whole message",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.text(1, ["b"]) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output", "equals": [
+      {"id": "msg_1_0", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "a", "annotations": []}]},
+      {"id": "msg_1_1", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "b", "annotations": []}]}]}) }}

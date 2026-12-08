@@ -1,0 +1,84 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set weather = {"type": "function", "name": "get weather!", "parameters": {"type": "object", "properties": {}}} %}
+{% set plain = {"type": "function", "name": "get_weather", "parameters": {"type": "object", "properties": {}}} %}
+{{ s.case(mode, "a tool call is a function_call item: the types of its events",
+    s.start() ~ ", " ~ s.tool_use(0, ["{\"city\":", "\"Oslo\"}"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "types", "equals": s.head + s.call_open + [s.args_delta_type, s.args_delta_type] + s.call_close + ["response.completed"]}) }}
+{{ s.case(mode, "the argument deltas of a tool call are said as they come",
+    s.start() ~ ", " ~ s.tool_use(0, ["{\"city\":", "\"Oslo\"}"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "delta", "equals": ["{\"city\":", "\"Oslo\"}"]}) }}
+{{ s.case(mode, "an empty argument delta says nothing",
+    s.start() ~ ", " ~ s.tool_use(0, ["", "{}", ""]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "delta", "equals": ["{}"]}) }}
+{{ s.case(mode, "the arguments done are all the deltas",
+    s.start() ~ ", " ~ s.tool_use(0, ["{\"a\":", "1}"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "arguments", "equals": ["{\"a\":1}"]}) }}
+{{ s.case(mode, "a tool call with no argument deltas ends with the arguments {}, never an empty text",
+    s.start() ~ ", " ~ s.tool_use(0, []) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item.arguments", "equals": ["", "{}"]}) }}
+{{ s.case(mode, "a tool call with no argument deltas has the arguments {} in the done event too",
+    s.start() ~ ", " ~ s.tool_use(0, []) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "arguments", "equals": ["{}"]}) }}
+{{ s.case(mode, "a tool call whose start carries its input and has no deltas has them as arguments",
+    s.start() ~ ", " ~ s.tool_use(0, [], input={"city": "Oslo"}) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "arguments", "equals": ["{\"city\":\"Oslo\"}"]}) }}
+{{ s.case(mode, "only empty argument deltas are no deltas: the arguments are {}",
+    s.start() ~ ", " ~ s.tool_use(0, ["", ""]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "arguments", "equals": ["{}"]}) }}
+{{ s.case(mode, "argument deltas that are not JSON by themselves are passed as they are",
+    s.start() ~ ", " ~ s.tool_use(0, ["{\"a", "\":\"b", "\"}"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "arguments", "equals": ["{\"a\":\"b\"}"]}) }}
+{{ s.case(mode, "argument deltas that never make JSON are passed as they are",
+    s.start() ~ ", " ~ s.tool_use(0, ["{\"a\":"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "arguments", "equals": ["{\"a\":"]}) }}
+{{ s.case(mode, "two tool calls are two items with their own call ids",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], id="toolu_1") ~ ", " ~ s.tool_use(1, ["{}"], id="toolu_2") ~ ", " ~ s.finish("tool_use"),
+    {"type": "last_value", "path": "response.output", "equals": [
+      {"id": "fc_1_0", "type": "function_call", "call_id": "toolu_1", "name": "get_weather", "arguments": "{}", "status": "completed"},
+      {"id": "fc_1_1", "type": "function_call", "call_id": "toolu_2", "name": "get_weather", "arguments": "{}", "status": "completed"}]}) }}
+{{ s.case(mode, "the argument deltas of two tool calls go to their own output indices",
+    s.start() ~ ", " ~ s.tool_use(0, ["{\"a\":1}"], id="toolu_1") ~ ", " ~ s.tool_use(1, ["{\"b\":2}"], id="toolu_2") ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "delta", "equals": ["{\"a\":1}", "{\"b\":2}"]}) }}
+{{ s.case(mode, "the item ids of two tool calls follow the output index",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], id="toolu_1") ~ ", " ~ s.tool_use(1, ["{}"], id="toolu_2") ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item_id", "equals": ["fc_1_0", "fc_1_0", "fc_1_1", "fc_1_1"]}) }}
+{{ s.case(mode, "a tool call after text is the next item",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.tool_use(1, ["{}"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item.id", "equals": ["msg_1_0", "msg_1_0", "fc_1_1", "fc_1_1"]}) }}
+{{ s.case(mode, "text after a tool call is the next item",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"]) ~ ", " ~ s.text(1, ["a"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item.id", "equals": ["fc_1_0", "fc_1_0", "msg_1_1", "msg_1_1"]}) }}
+{{ s.case(mode, "a tool call between two texts makes three items",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.tool_use(1, ["{}"]) ~ ", " ~ s.text(2, ["b"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "last_value", "path": "response.output", "equals": [
+      {"id": "msg_1_0", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "a", "annotations": []}]},
+      {"id": "fc_1_1", "type": "function_call", "call_id": "toolu_1", "name": "get_weather", "arguments": "{}", "status": "completed"},
+      {"id": "msg_1_2", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "b", "annotations": []}]}]}) }}
+{{ s.case(mode, "an argument delta of a text block is ignored",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "input_json_delta", "partial_json": "{}"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a tool call that is never stopped is closed by message_stop",
+    s.start() ~ ", " ~ s.block(0, {"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {}}) ~ ", " ~ s.delta(0, {"type": "input_json_delta", "partial_json": "{\"a\":1}"}) ~ ", " ~ s.finish("tool_use"),
+    {"type": "types", "equals": s.head + s.call_open + [s.args_delta_type] + s.call_close + ["response.completed"]}) }}
+{{ s.case(mode, "a tool name that is no alias comes back as it is",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], name="other_tool") ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item.name", "equals": ["other_tool", "other_tool"]},
+    {"tools": [plain]}, {"tools": [{"$partial": {"name": "get_weather"}}]}) }}
+{{ s.case(mode, "the name of a tool with an illegal name is restored in the stream",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], name="get_weather__b7025540") ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item.name", "equals": ["get weather!", "get weather!"]},
+    {"tools": [weather]}, {"tools": [{"$partial": {"name": "get_weather__b7025540"}}]}) }}
+{{ s.case(mode, "the name of a tool with an illegal name is restored in the whole response",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], name="get_weather__b7025540") ~ ", " ~ s.finish("tool_use"),
+    {"type": "last_value", "path": "response.output.0.name", "equals": "get weather!"},
+    {"tools": [weather]}, {"tools": [{"$partial": {"name": "get_weather__b7025540"}}]}) }}
+{{ s.case(mode, "the name of a tool that is too long is restored in the stream",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], name="a" * 55 ~ "_6bd5e503") ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item.name", "equals": ["a" * 70, "a" * 70]},
+    {"tools": [{"type": "function", "name": "a" * 70, "parameters": {"type": "object", "properties": {}}}]},
+    {"tools": [{"$partial": {"name": "a" * 55 ~ "_6bd5e503"}}]}) }}
+{{ s.case(mode, "the namespace of a tool is restored in the stream",
+    s.start() ~ ", " ~ s.tool_use(0, ["{}"], name="weather__get_weather") ~ ", " ~ s.finish("tool_use"),
+    {"type": "last_value", "path": "response.output.0", "equals": {"id": "fc_1_0", "type": "function_call", "call_id": "toolu_1", "name": "get_weather", "namespace": "weather", "arguments": "{}", "status": "completed"}},
+    {"tools": [{"type": "namespace", "name": "weather", "description": "w", "tools": [plain]}]},
+    {"tools": [{"$partial": {"name": "weather__get_weather"}}]}) }}

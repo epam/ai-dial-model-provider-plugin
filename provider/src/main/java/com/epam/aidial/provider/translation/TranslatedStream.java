@@ -14,7 +14,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The stream of the upstream, translated, as a stream. The upstream's pipe writes into {@link #sink()}; what the
- * {@link StreamTranslator} makes of it is read from {@link #output()}. The sink says it is full while the output has
+ * {@link MessagesEventStream} makes of it is read from {@link #output()}. The sink says it is full while the output has
  * more than {@link #HIGH_WATER_MARK} chunks the reader has not taken, so a slow client slows the upstream down, and the
  * output emits only what the reader has asked for. Whatever the upstream does, the output ends: a failure of the
  * upstream, or an end without the final event, is an {@code error} event first (the response is 200 already).
@@ -26,14 +26,14 @@ final class TranslatedStream {
     static final int HIGH_WATER_MARK = 16;
 
     private final SseDecoder decoder = new SseDecoder();
-    private final StreamTranslator translator;
+    private final EventTranslator translator;
     private final ArrayDeque<Buffer> queue = new ArrayDeque<>();
     private final Sink sink = new Sink();
     private final Output output = new Output();
     private boolean ended;
     private boolean endEmitted;
 
-    TranslatedStream(StreamTranslator translator) {
+    TranslatedStream(EventTranslator translator) {
         this.translator = translator;
     }
 

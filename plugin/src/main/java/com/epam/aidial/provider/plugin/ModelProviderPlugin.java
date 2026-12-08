@@ -11,8 +11,8 @@ import com.epam.aidial.provider.api.Body;
 import com.epam.aidial.provider.api.Handler;
 import com.epam.aidial.provider.core.Answers;
 import com.epam.aidial.provider.core.Buffers;
-import com.epam.aidial.provider.core.CompatRouter;
 import com.epam.aidial.provider.core.HttpServerShim;
+import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.upstream.ClientGoneException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -36,9 +36,9 @@ final class ModelProviderPlugin implements Plugin {
 
     private final Vertx vertx;
     private final String prefix;
-    private final CompatRouter router;
+    private final MountRouter router;
 
-    ModelProviderPlugin(Vertx vertx, String prefix, CompatRouter router) {
+    ModelProviderPlugin(Vertx vertx, String prefix, MountRouter router) {
         this.vertx = vertx;
         this.prefix = prefix;
         this.router = router;

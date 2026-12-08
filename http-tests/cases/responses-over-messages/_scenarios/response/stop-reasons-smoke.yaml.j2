@@ -1,0 +1,12 @@
+# Why the answer ended. The cases of every mode.
+---
+name: {{ (mode ~ ": " ~ "answer, max_tokens is incomplete for the output limit") | tojson }}
+mocks: [{response: {json: {stop_reason: max_tokens}}}]
+expect: {json: {status: incomplete, incomplete_details: {reason: max_output_tokens}}}
+---
+name: {{ (mode ~ ": " ~ "answer, refusal is incomplete for the content filter") | tojson }}
+mocks: [{response: {json: {stop_reason: refusal}}}]
+expect: {json: {status: incomplete, incomplete_details: {reason: content_filter}}}
+---
+name: {{ (mode ~ ": " ~ "answer, a stop reason nobody knows is completed") | tojson }}
+mocks: [{response: {json: {stop_reason: brand_new}}}]

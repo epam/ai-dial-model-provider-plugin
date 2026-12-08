@@ -1,0 +1,20 @@
+# The text of the answer: what a Messages answer of text blocks becomes. The cases of every mode.
+---
+name: {{ (mode ~ ": " ~ "answer, plain text") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: text, text: Hi there}]}}}]
+expect: {json: {output: !replace [{type: message, id: msg_1_0, role: assistant, status: completed, content: [{type: output_text, text: Hi there, annotations: []}]}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, no content is no output") | tojson }}
+mocks: [{response: {json: {content: !replace []}}}]
+expect: {json: {output: !replace []}}
+---
+name: {{ (mode ~ ": " ~ "answer, two adjacent texts are two message items") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: text, text: One}, {type: text, text: Two}]}}}]
+expect:
+  json:
+    output: !replace
+    - {type: message, id: msg_1_0, role: assistant, status: completed, content: [{type: output_text, text: One, annotations: []}]}
+    - {type: message, id: msg_1_1, role: assistant, status: completed, content: [{type: output_text, text: Two, annotations: []}]}
+---
+name: {{ (mode ~ ": " ~ "answer, a block of a type the translator does not know is dropped") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: future_block, a: 1}, {type: text, text: Hello}]}}}]

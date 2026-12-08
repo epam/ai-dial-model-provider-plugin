@@ -5,27 +5,20 @@ import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.epam.aidial.provider.anthropic.AnthropicErrors;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.api.AdapterResponse;
-import com.epam.aidial.provider.api.Body;
-import com.epam.aidial.provider.api.CacheHeaders;
 import com.epam.aidial.provider.api.CacheHeaders.MessagesCacheHeaders;
 import com.epam.aidial.provider.api.Handler;
+import com.epam.aidial.provider.api.InterfaceType;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.core.Answers;
 import com.epam.aidial.provider.core.Bodies;
 import com.epam.aidial.provider.core.Buffers;
-import com.epam.aidial.provider.json.Json;
 import com.epam.aidial.provider.upstream.AdapterErrors;
 import com.epam.aidial.provider.upstream.ClientGoneException;
 import com.epam.aidial.provider.upstream.UpstreamClient;
 import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.models.responses.Response;
 import io.vertx.core.Future;
-import io.vertx.core.MultiMap;
-import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpMethod;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
-import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,6 +36,7 @@ public final class MessagesOverResponses implements Handler {
 
     private static final String MESSAGES_PATH = "/anthropic/v1/messages";
     private static final String RESPONSES_PATH = "/openai/v1/responses";
+    private static final InterfaceType UPSTREAM = InterfaceType.OPENAI_RESPONSES;
 
     /** DIAL Core names the deployment the client called: the model of the message, whatever model the request says. */
     static final String DEPLOYMENT_HEADER = "X-DIAL-DEPLOYMENT-ID";
@@ -75,24 +69,29 @@ public final class MessagesOverResponses implements Handler {
 
     @Override
     public Future<AdapterResponse> handle(AdapterRequest request) {
-        if (request.method() != HttpMethod.POST || !request.path().equals(MESSAGES_PATH)) {
-            // count_tokens: the Responses API has nothing to count with
-            return Future.succeededFuture(AnthropicErrors.error(404, "not_found_error", "Endpoint not supported"));
+        if (request.method() == HttpMethod.POST && request.path().equals(MESSAGES_PATH)) {
+            return create(request);
         }
-        var names = new ToolNames();
-        RequestTranslator.Translation translated;
+        return notSupported();
+    }
+
+    private static Future<AdapterResponse> notSupported() {
+        return Future.succeededFuture(AnthropicErrors.error(404, "not_found_error", "Endpoint not supported"));
+    }
+
+    private Future<AdapterResponse> create(AdapterRequest request) {
+        var names = new ToolNamesNormalizer();
+        ResponsesRequest.Translation translated;
         boolean streaming;
         try {
-            MessageCreateParams.Body body = AnthropicJson.parseRequest(Buffers.array(request.body()));
-            boolean stream = AnthropicJson.stream(body);
-            translated = RequestTranslator.translate(body, names);
+            MessageCreateParams.Body body = MessagesJson.parseRequest(Buffers.array(request.body()));
+            boolean stream = MessagesJson.getStream(body);
+            translated = ResponsesRequest.translate(body, names);
             streaming = stream;
-        } catch (InvalidRequestException e) {
-            return Future.succeededFuture(invalidRequest(e.getMessage()));
-        } catch (AnthropicInvalidDataException e) {
+        } catch (InvalidRequestException | AnthropicInvalidDataException e) {
             return Future.succeededFuture(invalidRequest(e.getMessage()));
         }
-        String deployment = request.headers().get(DEPLOYMENT_HEADER);
+        var deployment = request.headers().get(DEPLOYMENT_HEADER);
         if (deployment == null || deployment.isEmpty()) {
             // DIAL Core always sends it: a bug of the caller, not of the client's request
             log.error("The request has no {} header", DEPLOYMENT_HEADER);
@@ -101,15 +100,20 @@ public final class MessagesOverResponses implements Handler {
         if (callsCore) {
             translated.request().model(deployment);
         }
-        AdapterRequest call = upstreamRequest(
-                request, ResponsesJson.requestJson(translated.request(), streaming), translated.cacheHeaders());
+        var cacheHeaders = translated.cacheHeaders();
+        // The path is in the Messages body's coordinates: in the Responses body's it is another one, or none
+        var call = TranslatorCalls.upstreamRequest(
+                request,
+                RESPONSES_PATH,
+                ResponsesJson.requestJson(translated.request(), streaming),
+                cacheHeaders::toUpstream);
         return Answers.call(upstream, call)
                 .compose(answer -> streaming && UpstreamClient.UpstreamResponse.isSuccess(answer.status())
                         ? Future.succeededFuture(answer)
                         : Bodies.whole(answer))
                 .map(answer -> streaming
-                        ? stream(answer, deployment, names, translated.cacheHeaders())
-                        : answer(answer, deployment, names, translated.cacheHeaders()))
+                        ? stream(answer, deployment, names, cacheHeaders)
+                        : answer(answer, deployment, names, cacheHeaders))
                 .recover(ClientGoneException.unlessGone(request.aborted(), MessagesOverResponses::failed));
     }
 
@@ -119,20 +123,21 @@ public final class MessagesOverResponses implements Handler {
     }
 
     private AdapterResponse answer(
-            AdapterResponse answer, String deployment, ToolNames names, MessagesCacheHeaders cacheHeaders) {
+            AdapterResponse answer, String deployment, ToolNamesNormalizer names, MessagesCacheHeaders cacheHeaders) {
         try {
-            byte[] body = bytes(answer);
-            if (answer.status() >= 400) {
-                return relayedError(answer, body);
+            var failure = TranslatorCalls.relayedFailure(answer, UPSTREAM);
+            if (failure.isPresent()) {
+                return failure.get();
             }
+            byte[] body = TranslatorCalls.bytes(answer, UPSTREAM);
             Response response = ResponsesJson.parseResponse(body);
             var message = AdapterResponse.json(
-                    200, AnthropicJson.write(ResponseTranslator.message(response, deployment, names)));
-            copyHeaders(answer.headers(), message.headers());
+                    200, MessagesJson.toString(MessagesAnswer.message(response, deployment, names)));
+            TranslatorHeaders.toClient(answer.headers(), message.headers());
             cacheHeaders.toClient(answer.headers(), message.headers());
             return message;
-        } catch (ResponseTranslator.ResponseFailedException e) {
-            return clientError(e.status(), e.code(), e.getMessage());
+        } catch (MessagesAnswer.ResponseFailedException e) {
+            return ErrorCodes.anthropicError(e.status(), e.code(), e.getMessage());
         } catch (UpstreamResponseException | OpenAIInvalidDataException e) {
             log.error("The Responses API answered what is not a Responses API response: {}", e.getMessage());
             return internalError();
@@ -143,92 +148,13 @@ public final class MessagesOverResponses implements Handler {
     }
 
     private AdapterResponse stream(
-            AdapterResponse answer, String deployment, ToolNames names, MessagesCacheHeaders cacheHeaders) {
-        if (answer.status() >= 400) {
-            return relayedError(answer, bytes(answer));
+            AdapterResponse answer, String deployment, ToolNamesNormalizer names, MessagesCacheHeaders cacheHeaders) {
+        var failure = TranslatorCalls.relayedFailure(answer, UPSTREAM);
+        if (failure.isPresent()) {
+            return failure.get();
         }
-        var translated = new TranslatedStream(new StreamTranslator(deployment, names));
-        switch (answer.body()) {
-            case Body.Stream stream ->
-                stream.pipe().endOnFailure(false).to(translated.sink()).onFailure(translated::fail);
-            case Body.Bytes whole -> {
-                translated.sink().write(whole.buffer());
-                translated.sink().end();
-            }
-        }
-        var message = new AdapterResponse(
-                answer.status(),
-                MultiMap.caseInsensitiveMultiMap().set("Content-Type", "text/event-stream; charset=utf-8"),
-                new Body.Stream(translated.output().pipe()));
-        copyHeaders(answer.headers(), message.headers());
-        cacheHeaders.toClient(answer.headers(), message.headers());
-        return message;
-    }
-
-    /** The upstream's failure with the same status, its message and its headers (a {@code Retry-After}, say). */
-    private static AdapterResponse relayedError(AdapterResponse answer, byte[] body) {
-        var text = new String(body, StandardCharsets.UTF_8);
-        var json = errorObject(text);
-        var message = json.get("message") instanceof String m
-                ? m
-                : text.isEmpty() ? "The Responses API handler answered " + answer.status() : text;
-        var code = json.get("code") instanceof String c ? c : "";
-        var error = clientError(answer.status(), code, message);
-        copyHeaders(answer.headers(), error.headers());
-        return error;
-    }
-
-    private static AdapterResponse clientError(int status, String code, String message) {
-        var failure = ErrorCodes.clientError(status, code, message);
-        return AnthropicErrors.error(failure.status(), ErrorCodes.anthropicType(failure.status()), failure.message());
-    }
-
-    private static Map<?, ?> errorObject(String body) {
-        try {
-            return Json.parse(body) instanceof Map<?, ?> json && json.get("error") instanceof Map<?, ?> error
-                    ? error
-                    : Map.of();
-        } catch (Json.ParseException e) {
-            return Map.of();
-        }
-    }
-
-    private static byte[] bytes(AdapterResponse answer) {
-        if (answer.body() instanceof Body.Bytes bytes) {
-            return Buffers.array(bytes.buffer());
-        }
-        // a whole answer was asked for
-        throw new IllegalStateException("The Responses API answered a stream for a request that is not streamed");
-    }
-
-    /** The Messages request's headers go on: the {@code X-Upstream-*} ones select the upstream. */
-    private static AdapterRequest upstreamRequest(
-            AdapterRequest request, String json, MessagesCacheHeaders cacheHeaders) {
-        var headers = MultiMap.caseInsensitiveMultiMap().addAll(request.headers());
-        // describe the body of the Messages request, not the translated one; the body is read whole, so plain bytes
-        headers.remove("Content-Length").remove("Accept-Encoding").set("Content-Type", "application/json");
-        // The path is in the Messages body's coordinates: in the Responses body's it is another one, or none
-        cacheHeaders.toUpstream(headers);
-        return new AdapterRequest(
-                request.method(),
-                RESPONSES_PATH,
-                request.query(),
-                headers,
-                Buffer.buffer(json),
-                request.aborted(),
-                request.core());
-    }
-
-    /** Those of the upstream that describe its body, or the cache of its coordinates, are not the client's. */
-    private static void copyHeaders(MultiMap from, MultiMap to) {
-        var forwarded = MultiMap.caseInsensitiveMultiMap();
-        from.forEach(header -> {
-            String name = header.getKey().toLowerCase(Locale.ROOT);
-            if (!name.startsWith("content-") && !CacheHeaders.isCacheHeader(name)) {
-                forwarded.add(header.getKey(), header.getValue());
-            }
-        });
-        Answers.copyForwarded(forwarded, to);
+        var translator = new MessagesEventStream(deployment, names);
+        return TranslatorCalls.stream(answer, UPSTREAM, translator, cacheHeaders::toClient);
     }
 
     private static AdapterResponse invalidRequest(String message) {

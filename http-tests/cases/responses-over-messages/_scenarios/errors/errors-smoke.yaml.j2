@@ -1,0 +1,76 @@
+# The errors of the other modes: of the many cases of the adapter, one of each kind; the adapter runs them too. In these
+# modes DIAL Core answers the translator's call back, so the headers it sets pass as they are.
+{% set gateway = "<html><body>" ~ ("502 Bad Gateway. " * 100) ~ "</body></html>" %}
+---
+name: {{ (mode ~ ": upstream error keeps Retry-After") | tojson }}
+mocks:
+- response:
+    status: 429
+    headers: {Retry-After: '7'}
+    json: !replace {type: error, error: {type: rate_limit_error, message: slow down}}
+expect:
+  status: 429
+  headers: {retry-after: '7'}
+  json: !delete
+---
+name: {{ (mode ~ ": upstream error that is not JSON is the message") | tojson }}
+mocks:
+- response: {status: 502, headers: {Content-Type: text/plain}, body: bad gateway, json: !delete }
+expect:
+  status: 502
+  json: !replace {error: {message: bad gateway, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": upstream error that is a long HTML page is cut to 1024 characters") | tojson }}
+mocks:
+- response: {status: 502, headers: {Content-Type: text/html}, body: {{ gateway | tojson }}, json: !delete }
+expect:
+  status: 502
+  json: !replace {error: {message: {{ (gateway[:1024] ~ "…") | tojson }}, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": error: prompt is too long is a context length error") | tojson }}
+mocks:
+- response:
+    status: 400
+    json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: 250000 tokens > 200000 maximum'}}
+expect:
+  status: 400
+  json: !replace {error: {message: 'prompt is too long: 250000 tokens > 200000 maximum', type: invalid_request_error, param: null, code: context_length_exceeded}}
+---
+name: {{ (mode ~ ": error: a failure of a streamed request is the whole JSON error, 529") | tojson }}
+request: {json: {stream: true}}
+mocks:
+- request: {json: {stream: true}}
+  response:
+    status: 529
+    headers: {Retry-After: '3'}
+    json: !replace {type: error, error: {type: overloaded_error, message: Overloaded}}
+expect:
+  status: 529
+  headers: {content-type: application/json, retry-after: '3'}
+  json: !replace {error: {message: Overloaded, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": error: body that is not JSON") | tojson }}
+request: {json: !delete , body: '{"model":'}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: '^The request body is not valid JSON: '}, type: invalid_request_error, param: null, code: null}}}
+---
+name: {{ (mode ~ ": error: max_output_tokens of the wrong type names the field") | tojson }}
+request: {json: {max_output_tokens: many}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: '`max_output_tokens` is invalid, received many', type: invalid_request_error, param: null, code: null}}}
+{% if mode != "adapter" %}
+---
+name: {{ (mode ~ ": error: the model of the request is not read, the deployment's is the model") | tojson }}
+request: {json: {model: 5}}
+---
+name: {{ (mode ~ ": upstream error keeps a request id header") | tojson }}
+mocks:
+- response:
+    status: 500
+    headers: {X-Request-Id: req-1, Request-Id: req-2}
+    json: !replace {type: error, error: {type: api_error, message: boom}}
+expect:
+  status: 500
+  headers: {x-request-id: req-1, request-id: req-2}
+  json: !delete
+{% endif %}

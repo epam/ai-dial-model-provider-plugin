@@ -1,0 +1,19 @@
+{% import "responses-over-messages/_scenarios/cache/_macros.j2" as c with context %}
+---
+name: {{ (mode ~ ": no cache header in, no cache header out, and the Messages request still asks for caching") | tojson }}
+mocks:
+- request: {json: {$partial: {cache_control: {type: ephemeral}}}}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}
+---
+name: {{ (mode ~ ": the client is not told of a breakpoint it did not ask for") | tojson }}
+{{ c.stamped_mock("prefix.body.messages[0].content[0]") }}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}
+---
+name: {{ (mode ~ ": the cache header asked for is the Responses coordinates of the upstream's stamp") | tojson }}
+request: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.input[0]'}}
+{{ c.stamped_mock("prefix.body.messages[0].content[0]") }}
+expect: {headers: {x-dial-cache-breakpoint-path: 'prefix.body.input[0]', x-dial-cache-expire-at: {{ c.expire() | tojson }}}}
+---
+name: {{ (mode ~ ": the cache header of the client is not sent to the upstream") | tojson }}
+request: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.input[0]', X-Dial-Cache-Policy: no-store}}
+mocks: [{request: {headers: {x-dial-cache-breakpoint-path: {$absent: true}}}}]

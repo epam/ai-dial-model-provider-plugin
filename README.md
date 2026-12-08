@@ -39,9 +39,9 @@ HTTP hop.
 | OpenAI Responses (create, retrieve, delete, cancel, `input_tokens`) | `openaiResponses`   | OpenAI, Azure OpenAI, Bedrock Mantle and Runtime, Alibaba Cloud |
 
 Requests go upstream as they are. Only the model name in the URL, the provider's version field, the credentials and
-unsupported beta flags change. The one exception: a model that only speaks the OpenAI Responses API can also be called
-with the Anthropic Messages API, which the plugin
-[translates](#messages-api-for-a-responses-model).
+unsupported beta flags change. The one exception: a model that only speaks one of the two APIs can also be called with the
+other, which the plugin translates: the Anthropic Messages API for a [Responses model](#messages-api-for-a-responses-model),
+the OpenAI Responses API for a [Messages model](#responses-api-for-a-messages-model).
 
 > [!WARNING]
 > Preview. Not yet proven in production. Settings, packaging and DIAL Core's plugin API may change between releases.
@@ -106,7 +106,8 @@ One entry per adapter you use:
 - `adapter` is `openai`, `vertexai` or `bedrock`. It decides how the upstream is chosen
   (see [Upstreams](#upstreams)).
 - A translator is an entry of its own plugin, `translator`, with its own settings: see
-  [Messages API for a Responses model](#messages-api-for-a-responses-model).
+  [Messages API for a Responses model](#messages-api-for-a-responses-model) and
+  [Responses API for a Messages model](#responses-api-for-a-messages-model).
 - Other settings are the [variables](#settings) the plugin reads, by name, and no other name is accepted. A variable
   is an integer (the connection, timeout and heartbeat settings), an object of strings (`AWS_SESSION_TAGS`) or a string
   (the rest). `null` is the same as leaving the variable out.
@@ -207,7 +208,8 @@ is passed through, as always). Point the model's `anthropicMessages` interface a
 
 Another way is DIAL Core's *translator* contract, where the model's Messages interface is a translator and the Responses
 call goes to DIAL Core itself (the model is then the deployment `out`). The plugin entry, of the `translator` plugin, has
-one setting, the `direction` of the translation; the one there is is `anthropicMessagesToOpenaiResponses`.
+one setting, the `direction` of the translation: `anthropicMessagesToOpenaiResponses` here, and
+`openaiResponsesToAnthropicMessages` [below](#responses-api-for-a-messages-model).
 
 1. Declare the plugin entry:
 
@@ -270,6 +272,55 @@ is `<this service>/openaiResponses`; it calls `<DIAL_URL>openai/v1/responses` wi
 What is translated, what is dropped (thinking blocks of another model's signature, `cache_control`, `blocked_domains`
 and more), and every failure are in [docs/messages-to-responses-translation.md](docs/messages-to-responses-translation.md).
 
+## Responses API for a Messages model
+
+The other way round: a model whose upstream speaks only the Anthropic Messages API (Claude on Azure AI Foundry or on Anthropic's API) can be called with the OpenAI Responses API, so that a client such as Codex or the OpenAI SDKs works with it. The `openai` adapter looks at the endpoint of the upstream of each Responses request, and an endpoint with `/v1/messages` in it is translated (one ending in `/responses` is passed through, as always). The `vertexai` and `bedrock` adapters, whose upstream always speaks the Messages API, translate every Responses request. Point the model's `openaiResponses` interface at the `openai` entry, with the Messages `upstreams` of the model; DIAL Core sends the Responses request to `responsesEndpoint`:
+
+```json
+{
+  "models": {
+    "claude-sonnet-5-5": {
+      "type": "chat",
+      "interfaces": {
+        "anthropicMessages": { "base_url": "dial-plugin://model-provider-openai" },
+        "openaiResponses": { "base_url": "dial-plugin://model-provider-openai" }
+      },
+      "upstreams": [
+        {
+          "endpoint": "https://contoso.services.ai.azure.com/anthropic/v1/messages",
+          "responsesEndpoint": "https://contoso.services.ai.azure.com/anthropic/v1/messages",
+          "key": "AZURE_AI_FOUNDRY_KEY"
+        }
+      ]
+    }
+  }
+}
+```
+
+The same through DIAL Core's *translator* contract: the plugin entry has the `direction` `openaiResponsesToAnthropicMessages` and a setting **`MAX_OUTPUT_TOKENS`, required**: the `max_tokens` of a request that sets no `max_output_tokens` (Anthropic requires one).
+
+```json
+{
+  "plugins": {
+    "responses-to-anthropic": {
+      "pluginId": "translator",
+      "settings": { "direction": "openaiResponsesToAnthropicMessages", "MAX_OUTPUT_TOKENS": 32000 }
+    }
+  },
+  "translators": {
+    "openaiResponsesToAnthropicMessages": {
+      "in": "openaiResponses",
+      "out": "anthropicMessages",
+      "baseUrl": "dial-plugin://responses-to-anthropic"
+    }
+  }
+}
+```
+
+and the model's `openaiResponses` interface is `{ "mode": "translator", "translator": "openaiResponsesToAnthropicMessages" }` beside its pass-through `anthropicMessages` interface. The standalone service serves the same at `POST /anthropicMessages/openai/v1/responses`; it calls `<DIAL_URL>anthropic/v1/messages` with the caller's key, and has no default for `max_output_tokens`.
+
+Nothing is stored: a response cannot be retrieved or continued (`previous_response_id`). Only function tools and the web search are translated; the other tools of the Responses API are a `400`. What is translated, how thinking is carried between turns, and every failure are in [docs/responses-to-messages-translation.md](docs/responses-to-messages-translation.md).
+
 ## Settings
 
 Set them in the plugin entry or in DIAL Core's environment. The cloud SDKs also read their own variables from there:
@@ -323,7 +374,9 @@ Paths served. Everything else answers `404 {"detail":"Not Found"}`:
 | `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages`              | Messages API, streamed or whole              |
 | `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages/count_tokens` | Token counts (`404` on Bedrock invoke-model) |
 | `POST /compat/openai/openai/v1/responses`                                   | Responses API: create, streamed or whole     |
+| `POST /compat/{vertexai,bedrock}/openai/v1/responses`                       | Responses API over their Messages API        |
 | `POST /openaiResponses/anthropic/v1/messages`                               | Messages API over DIAL Core's Responses API  |
+| `POST /anthropicMessages/openai/v1/responses`                               | Responses API over DIAL Core's Messages API  |
 | `POST …/responses/input_tokens`                                             | Input token count                            |
 | `GET`, `DELETE …/responses/{id}`, `POST …/responses/{id}/cancel`            | Retrieve, delete, cancel                     |
 | `GET /health`                                                               | Health check                                 |
@@ -345,10 +398,11 @@ Service-only variables:
 - A missing or wrong upstream setting (endpoint, key) answers `502`.
 - Upstream calls are not retried. Redirects are not followed.
 - The Messages API for a Responses model: `count_tokens` is `404`; `cache_control` is ignored (no `prompt_cache_key` is
-  sent: only DIAL Core's cache affinity headers are carried over); `top_k`, `stop_sequences` and a few more parameters
+  sent: only DIAL Core's cache affinity headers are carried over); `stop_sequences` and a few more parameters
   are dropped; a web search's `blocked_domains` is dropped, so the search is not restricted; a `thinking` block that
   this plugin did not sign (another model's, or without its signature) is dropped with its text. See the
   [translation docs](docs/messages-to-responses-translation.md).
+- The Responses API for a Messages model: nothing is stored (no `previous_response_id`, no retrieval); only function tools and the web search are translated (any other tool is a `400`); a `reasoning` item that this plugin did not wrap is dropped with its summary; prompt caching is always requested. See the [translation docs](docs/responses-to-messages-translation.md).
 
 ## Development
 

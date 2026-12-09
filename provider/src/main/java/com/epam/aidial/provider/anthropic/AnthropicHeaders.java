@@ -23,7 +23,10 @@ final class AnthropicHeaders {
             String name = h.getKey().toLowerCase(Locale.ROOT);
             // The event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
             boolean acceptEncoding = name.equals("accept-encoding") && !target.invokeApi();
-            if (name.startsWith("anthropic-") || acceptEncoding) {
+            // Vertex AI and Bedrock invoke-model take the version in the body: Vertex AI refuses a header that names
+            // another one, and neither documents the header.
+            boolean version = name.equals("anthropic-version") && target.versionInBody();
+            if ((name.startsWith("anthropic-") && !version) || acceptEncoding) {
                 headers.add(h.getKey(), h.getValue());
             }
         }
@@ -47,7 +50,7 @@ final class AnthropicHeaders {
         }
     }
 
-    /** A client's own version wins, an empty one too; there is no default when the version goes into the body. */
+    /** A client's own version wins, an empty one too; the version of a target that takes it in the body is not sent. */
     private static void setVersion(MultiMap headers, MultiMap client, Target target) {
         if (!client.contains(ANTHROPIC_VERSION) && !target.versionInBody()) {
             headers.set(ANTHROPIC_VERSION, DEFAULT_VERSION);

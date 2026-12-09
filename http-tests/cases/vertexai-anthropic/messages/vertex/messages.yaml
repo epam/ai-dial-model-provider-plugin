@@ -45,15 +45,21 @@ request:
     X-Other: dropped
     Anthropic-Foo: '1'
     Accept-Encoding: gzip
-    Anthropic-Version: '2023-01-01'
 mocks:
 - request:
     headers:
       anthropic-foo: '1'
-      anthropic-version: '2023-01-01'
       accept-encoding: gzip
       x-other: {$absent: true}
       x-upstream-*: {$absent: true}
+---
+name: vertex drops the client anthropic-version, the body carries it
+request:
+  headers:
+    Anthropic-Version: '2026-10-21'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
 ---
 name: vertex sends no anthropic-version by default
 mocks:

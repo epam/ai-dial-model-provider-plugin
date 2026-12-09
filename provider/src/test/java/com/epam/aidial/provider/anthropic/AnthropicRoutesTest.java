@@ -202,6 +202,14 @@ class AnthropicRoutesTest {
                 "count_tokens keeps the model");
         assertTrue(fx.mock().last().path().endsWith("/count-tokens:rawPredict"));
 
+        var withVersion = new HashMap<>(gcp);
+        withVersion.put("anthropic-version", "2026-10-21");
+        fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"messages\":[]}", withVersion);
+        assertNull(
+                fx.mock().last().headers().get("Anthropic-Version"),
+                "vertex refuses a header that names another version than the body");
+        assertTrue(fx.mock().last().body().contains("\"anthropic_version\":\"vertex-2023-10-16\""));
+
         fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", Map.of("X-Upstream-Key", "k"));
         assertEquals("2023-06-01", fx.mock().last().headers().get("Anthropic-Version"));
         fx.post(

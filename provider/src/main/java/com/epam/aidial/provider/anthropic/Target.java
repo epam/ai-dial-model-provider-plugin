@@ -23,7 +23,7 @@ public sealed interface Target {
 
     String url(Endpoint endpoint, String model, boolean stream);
 
-    /** Whether the cloud's SDK sends anthropic_version in the body, and no default anthropic-version header. */
+    /** Whether the API takes anthropic_version in the body and no anthropic-version header. */
     default boolean versionInBody() {
         return false;
     }

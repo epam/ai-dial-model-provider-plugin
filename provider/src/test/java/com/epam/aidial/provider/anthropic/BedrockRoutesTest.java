@@ -181,14 +181,15 @@ class BedrockRoutesTest {
     }
 
     @Test
-    void invokeForwardsTheClientsAnthropicVersionAsReceived() throws Exception {
+    void invokeDropsTheClientsAnthropicVersion() throws Exception {
         fx.mock().on("/model/", r -> r.response().end("{}"));
         var body = "{\"model\":\"m\",\"messages\":[]}";
 
-        fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", "");
-        assertEquals("", fx.mock().last().headers().get("Anthropic-Version"), "an empty value too");
-        fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", "2023-01-01");
-        assertEquals("2023-01-01", fx.mock().last().headers().get("Anthropic-Version"));
+        for (var version : List.of("", "2023-06-01", "2026-10-21")) {
+            fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", version);
+            assertNull(fx.mock().last().headers().get("Anthropic-Version"), "version '" + version + "'");
+            assertTrue(fx.mock().last().body().contains("\"anthropic_version\":\"bedrock-2023-05-31\""));
+        }
     }
 
     @Test

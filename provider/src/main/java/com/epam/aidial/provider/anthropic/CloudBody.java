@@ -8,11 +8,8 @@ import org.jspecify.annotations.Nullable;
 
 final class CloudBody {
 
-    // JSON strings: the SDKs' default anthropic_version of each cloud
-    private static final String VERTEX_LEGACY_VERSION = "\"vertex-2023-10-16\"";
-    private static final String PLATFORM_JSON_VERSION = "\"2026-10-21\"";
-    private static final String BEDROCK_LEGACY_VERSION = "\"bedrock-2023-05-31\"";
-
+    private static final String VERTEX_LEGACY_VERSION = "vertex-2023-10-16";
+    private static final String BEDROCK_LEGACY_VERSION = "bedrock-2023-05-31";
     private static final String PLATFORM_VERSION = "2026-10-21";
     private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
@@ -39,7 +36,7 @@ final class CloudBody {
             changed = true;
         }
         if (!fields.has("anthropic_version")) {
-            fields.set("anthropic_version", cloudVersion(version, VERTEX_LEGACY_VERSION));
+            fields.setString("anthropic_version", cloudVersion(version, VERTEX_LEGACY_VERSION));
             changed = true;
         }
         return changed;
@@ -53,7 +50,7 @@ final class CloudBody {
     private static String cloudVersion(@Nullable String clientVersion, String legacy) {
         var date = clientVersion == null ? "" : clientVersion.strip();
         var platform = DATE.matcher(date).matches() && date.compareTo(PLATFORM_VERSION) >= 0;
-        return platform ? PLATFORM_JSON_VERSION : legacy;
+        return platform ? PLATFORM_VERSION : legacy;
     }
 
     private static boolean adaptToBedrock(
@@ -64,10 +61,10 @@ final class CloudBody {
         fields.delete("model");
         fields.delete("stream");
         if (!fields.has("anthropic_version")) {
-            fields.set("anthropic_version", cloudVersion(version, BEDROCK_LEGACY_VERSION));
+            fields.setString("anthropic_version", cloudVersion(version, BEDROCK_LEGACY_VERSION));
         }
         if (betas != null && !betas.isEmpty() && !fields.has("anthropic_beta")) {
-            fields.set("anthropic_beta", Json.encode(List.of(betas.split(",", -1))));
+            fields.setJson("anthropic_beta", Json.encode(List.of(betas.split(",", -1))));
         }
         return true;
     }

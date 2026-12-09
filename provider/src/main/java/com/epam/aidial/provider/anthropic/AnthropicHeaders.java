@@ -3,12 +3,14 @@ package com.epam.aidial.provider.anthropic;
 import io.vertx.core.MultiMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /** The authentication headers are added later, by {@link UpstreamAuth}. */
 final class AnthropicHeaders {
 
     private static final String ANTHROPIC_BETA = "Anthropic-Beta";
     private static final String ANTHROPIC_VERSION = "Anthropic-Version";
+    private static final String ACCEPT_ENCODING = "Accept-Encoding";
     private static final String DEFAULT_VERSION = "2023-06-01"; // the SDK's default anthropic-version header
 
     private static final List<String> ERROR_HEADERS =
@@ -21,17 +23,13 @@ final class AnthropicHeaders {
         var headers = MultiMap.caseInsensitiveMultiMap();
         for (var h : client) {
             String name = h.getKey().toLowerCase(Locale.ROOT);
-            // The event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
-            boolean acceptEncoding = name.equals("accept-encoding") && !target.invokeApi();
-            // Vertex AI and Bedrock invoke-model take the version in the body: Vertex AI refuses a header that names
-            // another one, and neither documents the header.
-            boolean version = name.equals("anthropic-version") && target.versionInBody();
-            if ((name.startsWith("anthropic-") && !version) || acceptEncoding) {
+            if (name.startsWith("anthropic-") && !name.equalsIgnoreCase(ANTHROPIC_VERSION)) {
                 headers.add(h.getKey(), h.getValue());
             }
         }
         dropUnsupportedBetas(headers, target.cloud());
         setVersion(headers, client, target);
+        setAcceptEncoding(headers, client, target);
         headers.set("Content-Type", "application/json");
         headers.set("Accept", "application/json");
         return headers;
@@ -50,10 +48,21 @@ final class AnthropicHeaders {
         }
     }
 
-    /** A client's own version wins, an empty one too; the version of a target that takes it in the body is not sent. */
+    /** A client's own version wins, an empty one too. */
     private static void setVersion(MultiMap headers, MultiMap client, Target target) {
-        if (!client.contains(ANTHROPIC_VERSION) && !target.versionInBody()) {
-            headers.set(ANTHROPIC_VERSION, DEFAULT_VERSION);
+        // Vertex AI and Bedrock invoke-model take the version in the body: Vertex AI refuses a header that names
+        // another one, and neither documents the header.
+        if (!target.versionInBody()) {
+            var version = Objects.requireNonNullElse(client.get(ANTHROPIC_VERSION), DEFAULT_VERSION);
+            headers.set(ANTHROPIC_VERSION, version);
+        }
+    }
+
+    private static void setAcceptEncoding(MultiMap headers, MultiMap client, Target target) {
+        var encoding = client.get(ACCEPT_ENCODING);
+        // The event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
+        if (!target.invokeApi() && encoding != null) {
+            headers.set(ACCEPT_ENCODING, encoding);
         }
     }
 

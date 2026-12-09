@@ -219,6 +219,22 @@ class AnthropicRoutesTest {
     }
 
     @Test
+    void streamedRequestAsksNoUpstreamForCompression() throws Exception {
+        var vertexHeaders =
+                Map.of("X-Upstream-Extra-Data", "{\"region\":\"global\",\"project\":\"p\"}", "Accept-Encoding", "gzip");
+        var keyHeaders = Map.of("X-Upstream-Key", "k", "Accept-Encoding", "gzip");
+
+        for (var headers : List.of(vertexHeaders, keyHeaders)) {
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":true}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a stream");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":false}", headers);
+            assertEquals("gzip", fx.mock().last().headers().get("Accept-Encoding"), "a whole answer");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", headers);
+            assertEquals("gzip", fx.mock().last().headers().get("Accept-Encoding"), "no stream member");
+        }
+    }
+
+    @Test
     void betaHeaderLines() throws Exception {
         var h = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Extra-Data", GCP)

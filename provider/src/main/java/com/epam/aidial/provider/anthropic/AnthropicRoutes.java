@@ -116,7 +116,7 @@ public final class AnthropicRoutes implements Routes.Group {
         Future<Void> aborted = request.aborted();
         Future<Authorizer> authorizer = auth.forRequest(request.context(), target, request.headers(), body.model());
 
-        MultiMap headers = AnthropicHeaders.toUpstream(request.headers(), target);
+        MultiMap headers = AnthropicHeaders.toUpstream(request.headers(), target, body.stream());
         BodyFields fields = body.fields();
         CacheBreakpoint breakpoint = body.breakpoint();
         boolean changed = Stripping.dropServerTools(fields, target.cloud().unsupportedTools);

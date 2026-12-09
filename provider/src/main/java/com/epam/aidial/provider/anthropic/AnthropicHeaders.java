@@ -16,13 +16,17 @@ final class AnthropicHeaders {
 
     private AnthropicHeaders() {}
 
-    /** accept-encoding is forwarded: the response is relayed undecoded, so its content-encoding stays true. */
-    static MultiMap toUpstream(MultiMap client, Target target) {
+    /**
+     * accept-encoding is forwarded: the response is relayed undecoded, so its content-encoding stays true. Not for a
+     * stream: DIAL Core parses a stream as SSE text and writes the events again, so a compressed one reaches the client
+     * empty. DIAL Core compresses the stream for the client itself.
+     */
+    static MultiMap toUpstream(MultiMap client, Target target, boolean stream) {
         var headers = MultiMap.caseInsensitiveMultiMap();
         for (var h : client) {
             String name = h.getKey().toLowerCase(Locale.ROOT);
-            // The event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
-            boolean acceptEncoding = name.equals("accept-encoding") && !target.invokeApi();
+            // The Bedrock event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
+            boolean acceptEncoding = name.equals("accept-encoding") && !target.invokeApi() && !stream;
             if (name.startsWith("anthropic-") || acceptEncoding) {
                 headers.add(h.getKey(), h.getValue());
             }

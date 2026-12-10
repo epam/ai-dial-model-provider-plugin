@@ -29,10 +29,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
-class CompatRouterTest {
+class MountRouterTest {
 
     private final List<AdapterRequest> openaiRequests = new ArrayList<>();
-    private final CompatRouter router = new CompatRouter(Map.of("/compat/openai", request -> {
+    private final MountRouter router = new MountRouter(Map.of("/compat/openai", request -> {
         openaiRequests.add(request);
         return Future.succeededFuture(AdapterResponse.json(200, "{\"adapter\":\"openai\"}"));
     }));
@@ -103,7 +103,7 @@ class CompatRouterTest {
     @Test
     void eachMountIsServedBelowItsOwnPrefix() {
         var seen = new ArrayList<String>();
-        var two = new CompatRouter(Map.of(
+        var two = new MountRouter(Map.of(
                 "/compat/a", r -> record(seen, "a", r),
                 "/other", r -> record(seen, "other", r),
                 "/x/y/z", r -> record(seen, "xyz", r)));
@@ -117,11 +117,10 @@ class CompatRouterTest {
     void mountPrefixesArePathsAndNeverNested() {
         Handler none = r -> Future.succeededFuture(AdapterResponse.json(200, "{}"));
         for (String bad : List.of("", "/", "compat", "/compat/")) {
-            assertThrows(IllegalArgumentException.class, () -> new CompatRouter(Map.of(bad, none)), bad);
+            assertThrows(IllegalArgumentException.class, () -> new MountRouter(Map.of(bad, none)), bad);
         }
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new CompatRouter(Map.of("/compat", none, "/compat/openai", none)));
+                IllegalArgumentException.class, () -> new MountRouter(Map.of("/compat", none, "/compat/openai", none)));
     }
 
     private static Future<AdapterResponse> record(List<String> seen, String mount, AdapterRequest request) {
@@ -132,7 +131,7 @@ class CompatRouterTest {
     @Test
     void closeCompletesWhenEverythingIsReleased() {
         Promise<Void> released = Promise.promise();
-        Future<Void> closed = new CompatRouter(Map.of(), released::future).close();
+        Future<Void> closed = new MountRouter(Map.of(), released::future).close();
         assertFalse(closed.isComplete(), "not before what the adapters hold is released");
         released.complete();
         assertTrue(closed.succeeded());
@@ -142,7 +141,7 @@ class CompatRouterTest {
     void onlyTheAnthropicPassthroughIsServed() throws Exception {
         var vertx = Vertx.vertx();
         try {
-            CompatRouter served = ModelProviders.create(vertx, Config.from(Map.of()));
+            MountRouter served = ModelProviders.createModelProvider(vertx, Config.from(Map.of()));
             for (Adapter each : Adapter.values()) {
                 String adapter = each.value();
                 AdapterResponse messages = served.handle(
@@ -187,7 +186,7 @@ class CompatRouterTest {
     void translatorIsServedBelowItsOwnPrefix() throws Exception {
         var vertx = Vertx.vertx();
         try {
-            CompatRouter served = ModelProviders.create(vertx, Config.from(Map.of()));
+            MountRouter served = ModelProviders.createModelProvider(vertx, Config.from(Map.of()));
             AdapterResponse messages =
                     await(served.handle(request(HttpMethod.POST, "/openaiResponses/anthropic/v1/messages", null)));
             assertEquals(400, messages.status(), "the translator answers: this body has no messages");
@@ -235,7 +234,8 @@ class CompatRouterTest {
                             .toCompletableFuture()
                             .get(10, TimeUnit.SECONDS)
                             .actualPort();
-            CompatRouter served = ModelProviders.create(vertx, Config.from(Map.of("ANTHROPIC_BASE_URL", url)));
+            MountRouter served =
+                    ModelProviders.createModelProvider(vertx, Config.from(Map.of("ANTHROPIC_BASE_URL", url)));
             String[][] calls = {
                 {"/compat/openai/anthropic/v1/messages", url + "/v1/messages", "{\"model\":\"m\"}"},
                 {"/compat/vertexai/anthropic/v1/messages", null, "{\"model\":\"m\"}"},
@@ -288,7 +288,7 @@ class CompatRouterTest {
                             .toCompletableFuture()
                             .get(10, TimeUnit.SECONDS)
                             .actualPort();
-            CompatRouter served = ModelProviders.create(
+            MountRouter served = ModelProviders.createModelProvider(
                     vertx, Config.from(Map.of("HTTP_MAX_CONNECTIONS", "1", "HTTP_POOL_TIMEOUT", "1")));
             Promise<Void> clientGone = Promise.promise();
             served.handle(post(

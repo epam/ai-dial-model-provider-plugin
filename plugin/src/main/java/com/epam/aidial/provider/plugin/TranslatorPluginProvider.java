@@ -43,6 +43,7 @@ public final class TranslatorPluginProvider implements PluginProvider {
 
     @Override
     public Plugin create(ObjectNode node, Vertx vertx) {
-        return new ModelProviderPlugin(vertx, ModelProviders.TRANSLATOR_PREFIX, ModelProviders.createTranslator());
+        return new ModelProviderPlugin(
+                vertx, ModelProviders.MESSAGES_TO_RESPONSES_PREFIX, ModelProviders.createMessagesTranslator());
     }
 }

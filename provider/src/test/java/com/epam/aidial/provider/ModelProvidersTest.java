@@ -53,7 +53,7 @@ class ModelProvidersTest {
 
     @Test
     void pluginStartsWithoutDialUrl() throws Exception {
-        await(ModelProviders.create(vertx, Config.from(Map.of("AWS_SESSION_TAGS", USER_INFO_TAGS)))
+        await(ModelProviders.createModelProvider(vertx, Config.from(Map.of("AWS_SESSION_TAGS", USER_INFO_TAGS)))
                 .close());
     }
 }

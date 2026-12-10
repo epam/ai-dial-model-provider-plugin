@@ -14,7 +14,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The OpenAI SDK's models behind one small door, as {@link AnthropicJson} is the Anthropic SDK's. What the upstream
+ * The OpenAI SDK's models behind one small door, as {@link MessagesJson} is the Anthropic SDK's. What the upstream
  * answers is read here; a body that is not JSON is an {@link UpstreamResponseException}. As there, parsing is lazy, and
  * a getter that finds a field missing or mistyped throws {@code OpenAIInvalidDataException}.
  */
@@ -51,9 +51,9 @@ public final class ResponsesJson {
 
     /**
      * The {@code type} as sent of an item, part or event that the SDK has no variant for, which is given as raw JSON;
-     * {@code (none)} if there is none, as for {@link AnthropicJson#typeName}.
+     * {@code (none)} if there is none, as for {@link MessagesJson#typeName}.
      */
-    public static String unknownType(@Nullable JsonValue json) {
+    public static String getType(@Nullable JsonValue json) {
         return Optional.ofNullable(json)
                 .flatMap(value -> field(value).asObject())
                 .flatMap(object -> Optional.ofNullable(object.get("type")))
@@ -75,11 +75,11 @@ public final class ResponsesJson {
      */
     public static String requestJson(ResponseCreateParams.Builder request, boolean stream) {
         request.putAdditionalBodyProperty("stream", JsonValue.from(stream));
-        return write(request.build()._body());
+        return toString(request.build()._body());
     }
 
-    public static String write(Object model) {
-        return SdkJson.write(MAPPER, model);
+    public static String toString(Object model) {
+        return SdkJson.toString(MAPPER, model);
     }
 
     /**
@@ -88,7 +88,7 @@ public final class ResponsesJson {
      */
     public static <T> T fromAnthropic(Object model, Class<T> type) {
         try {
-            return MAPPER.readValue(AnthropicJson.write(model), type);
+            return MAPPER.readValue(MessagesJson.toString(model), type);
         } catch (IOException e) {
             throw new IllegalStateException("cannot read " + type.getSimpleName() + " from " + model, e);
         }

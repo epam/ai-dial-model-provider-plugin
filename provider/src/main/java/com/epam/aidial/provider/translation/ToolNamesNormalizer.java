@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * letter or underscore), {@code _} and 8 hex digits of the name's SHA-256. The alias is remembered, so that the name
  * comes back in the answer. Not shared between requests.
  */
-final class ToolNames {
+final class ToolNamesNormalizer {
 
     private static final Pattern CONFORMING = Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$");
     private static final Pattern DISALLOWED_CHAR = Pattern.compile("[^a-zA-Z0-9_-]");
@@ -25,7 +25,7 @@ final class ToolNames {
 
     private final Map<String, String> originals = new HashMap<>();
 
-    String toUpstream(String name) {
+    String normalize(String name) {
         if (name.isEmpty() || CONFORMING.matcher(name).matches()) {
             return name;
         }
@@ -34,7 +34,7 @@ final class ToolNames {
         return alias;
     }
 
-    String toClient(String name) {
+    String restore(String name) {
         return originals.getOrDefault(name, name);
     }
 

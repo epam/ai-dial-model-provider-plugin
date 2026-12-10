@@ -3,9 +3,9 @@ package com.epam.aidial.provider.translation;
 import com.epam.aidial.provider.ModelProviders;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.api.Handler;
-import com.epam.aidial.provider.core.CompatRouter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
+import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.AzureTokens;
@@ -84,8 +84,9 @@ class MessagesToResponsesCasesTest {
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))),
                 UpstreamClient::close);
         Handler core = new DialCoreHttp(dialCore, config.dialUrl());
-        Handler service = new CompatRouter(
-                Map.of(ModelProviders.TRANSLATOR_PREFIX, MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
+        Handler service = new MountRouter(Map.of(
+                ModelProviders.MESSAGES_TO_RESPONSES_PREFIX,
+                MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
         Handler openai = ModelProviders.openaiMount(
                 vertx,
                 config,
@@ -96,7 +97,7 @@ class MessagesToResponsesCasesTest {
                 aws,
                 dial,
                 Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC));
-        return request -> request.path().startsWith(ModelProviders.TRANSLATOR_PREFIX + "/")
+        return request -> request.path().startsWith(ModelProviders.MESSAGES_TO_RESPONSES_PREFIX + "/")
                 ? service.handle(new AdapterRequest(
                         request.method(),
                         request.path(),

@@ -13,11 +13,11 @@ import java.util.Optional;
  * The content blocks of a Messages API answer, as the Anthropic SDK's models: the one source of the blocks of a message
  * and of the blocks a stream opens.
  */
-final class Blocks {
+final class MessagesBlocks {
 
     private static final DirectCaller DIRECT = DirectCaller.builder().build();
 
-    private Blocks() {}
+    private MessagesBlocks() {}
 
     static DirectCaller direct() {
         return DIRECT;

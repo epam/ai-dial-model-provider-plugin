@@ -13,7 +13,7 @@ import java.util.function.Supplier;
  * mount at {@code /compat/openai} as {@code /x}. Besides the mounts, {@code /health} is the process's own; anything
  * else is a 404.
  */
-public final class CompatRouter implements Handler {
+public final class MountRouter implements Handler {
 
     private final Map<String, Handler> mounts;
     private final Supplier<Future<Void>> close;
@@ -22,15 +22,15 @@ public final class CompatRouter implements Handler {
      * @param mounts by path prefix: a path segment boundary follows it ({@code /compat/openai}); none may be below
      *     another
      */
-    public CompatRouter(Map<String, Handler> mounts) {
+    public MountRouter(Map<String, Handler> mounts) {
         this(mounts, Future::succeededFuture);
     }
 
     /**
-     * @param mounts see {@link #CompatRouter(Map)}
+     * @param mounts see {@link #MountRouter(Map)}
      * @param close started by {@link #close}; completes when everything the mounts hold is released
      */
-    public CompatRouter(Map<String, Handler> mounts, Supplier<Future<Void>> close) {
+    public MountRouter(Map<String, Handler> mounts, Supplier<Future<Void>> close) {
         for (String prefix : mounts.keySet()) {
             if (!prefix.startsWith("/") || prefix.endsWith("/")) {
                 throw new IllegalArgumentException("a mount's prefix is /segment[/segment...]: " + prefix);

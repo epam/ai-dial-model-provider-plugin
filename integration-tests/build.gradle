@@ -25,7 +25,7 @@ tasks.register('integrationTest', Test) {
     outputs.upToDateWhen { false }
     testLogging {
         events 'passed', 'skipped', 'failed'
-        exceptionFormat 'short'
+        exceptionFormat = 'short'
         showStandardStreams = false
     }
 }

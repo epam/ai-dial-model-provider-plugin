@@ -3,6 +3,9 @@ plugins {
 }
 
 repositories {
+    // Maven Central mirror by Google first: to avoid 429s from Maven Central, especially in CI/CD
+    // Maven Central serves the rest, including what the mirror doesn't have yet (it may be ~1-1.5 days behind)
+    maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
     mavenCentral() // Spotless downloads the formatter from here
 }
 
@@ -45,6 +48,9 @@ subprojects {
     }
 
     repositories {
+        // Maven Central mirror by Google first: to avoid 429s from Maven Central, especially in CI/CD
+        // Maven Central serves the rest, including what the mirror doesn't have yet (it may be ~1-1.5 days behind)
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 

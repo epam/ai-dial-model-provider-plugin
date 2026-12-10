@@ -27,7 +27,7 @@ public final class MountRouter implements Handler {
     }
 
     /**
-     * @param mounts see {@link #CompatRouter(Map)}
+     * @param mounts see {@link #MountRouter(Map)}
      * @param close started by {@link #close}; completes when everything the mounts hold is released
      */
     public MountRouter(Map<String, Handler> mounts, Supplier<Future<Void>> close) {

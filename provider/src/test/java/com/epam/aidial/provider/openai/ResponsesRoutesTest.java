@@ -77,7 +77,7 @@ class ResponsesRoutesTest {
     }
 
     @Test
-    void createServesTheRequestOfAnotherPathAsTheResponsesRouteDoes() throws Exception {
+    void handleServesTheRequestOfAnotherPathAsTheResponsesRouteDoes() throws Exception {
         fx.mock().reply("/v1/responses", 200, Map.of("Content-Type", "application/json"), "{\"id\":\"resp_1\"}");
         AdapterResponse answer = await(responsesRoutes()
                 .handle(Requests.of(

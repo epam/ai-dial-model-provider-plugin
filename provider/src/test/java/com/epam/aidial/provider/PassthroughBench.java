@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.epam.aidial.provider.anthropic.AnthropicRoutes;
 import com.epam.aidial.provider.anthropic.AnthropicTargets;
-import com.epam.aidial.provider.core.CompatRouter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.HttpServerShim;
 import com.epam.aidial.provider.core.ModelProviderVerticle;
+import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
@@ -120,7 +120,7 @@ class PassthroughBench {
                 Clock.systemUTC()));
         HttpServer server = await(vertx.createHttpServer(ModelProviderVerticle.serverOptions("127.0.0.1", 0))
                 .requestHandler(new HttpServerShim(
-                        new CompatRouter(Map.of(
+                        new MountRouter(Map.of(
                                 "/compat/vertexai", vertexai, "/compat/bedrock", bedrock, "/compat/openai", openai)),
                         Requests.NO_CORE))
                 .listen());

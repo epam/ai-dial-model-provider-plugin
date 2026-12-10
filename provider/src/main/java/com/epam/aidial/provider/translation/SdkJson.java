@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.io.IOException;
 
-/** What {@link AnthropicJson} and {@link ResponsesJson} share: the models of both SDKs are Jackson's. */
+/** What {@link MessagesJson} and {@link ResponsesJson} share: the models of both SDKs are Jackson's. */
 final class SdkJson {
 
     private SdkJson() {}
@@ -14,7 +14,7 @@ final class SdkJson {
     }
 
     /** A model of an SDK as JSON, in the order and spelling its API uses. */
-    static String write(JsonMapper mapper, Object model) {
+    static String toString(JsonMapper mapper, Object model) {
         try {
             return mapper.writeValueAsString(model);
         } catch (JsonProcessingException e) {

@@ -81,9 +81,9 @@ public final class Routes implements Handler {
             }
         }
         if (allowed == null) {
-            return Future.succeededFuture(CompatRouter.notFound());
+            return Future.succeededFuture(MountRouter.notFound());
         }
-        return Future.succeededFuture(CompatRouter.methodNotAllowed(allowed));
+        return Future.succeededFuture(MountRouter.methodNotAllowed(allowed));
     }
 
     /** {@code +} stays a plus, unlike form decoding; a path with a malformed escape is matched as it is. */

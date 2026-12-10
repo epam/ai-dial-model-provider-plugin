@@ -77,10 +77,10 @@ class ResponsesRoutesTest {
     }
 
     @Test
-    void createServesTheRequestOfAnotherPathAsTheResponsesRouteDoes() throws Exception {
+    void handleServesTheRequestOfAnotherPathAsTheResponsesRouteDoes() throws Exception {
         fx.mock().reply("/v1/responses", 200, Map.of("Content-Type", "application/json"), "{\"id\":\"resp_1\"}");
         AdapterResponse answer = await(responsesRoutes()
-                .create(Requests.of(
+                .handle(Requests.of(
                         HttpMethod.POST,
                         "/anthropic/v1/messages",
                         null,

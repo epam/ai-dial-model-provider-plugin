@@ -4,7 +4,7 @@ import com.anthropic.models.beta.messages.BetaTool;
 import com.anthropic.models.beta.messages.BetaToolUnion;
 
 /** What a tool of the Messages request becomes. */
-enum ToolKind {
+enum MessagesToolKind {
     /** A client's tool, which becomes a function tool. */
     CUSTOM,
     /** The server's web search, which becomes the built-in one. */
@@ -14,7 +14,7 @@ enum ToolKind {
 
     private static final String WEB_SEARCH_NAME = "web_search";
 
-    static ToolKind of(BetaToolUnion tool) {
+    static MessagesToolKind of(BetaToolUnion tool) {
         if (tool.isBetaTool()) {
             // The SDK takes a tool of a type it does not know for a custom one: it is one only if its type says so
             boolean custom = tool.asBetaTool()

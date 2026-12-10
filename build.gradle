@@ -3,7 +3,7 @@ plugins {
 }
 
 repositories {
-    maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+    maven { url = maven_central_mirror_url }
     mavenCentral() // Spotless downloads the formatter from here
 }
 
@@ -46,7 +46,7 @@ subprojects {
     }
 
     repositories {
-        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        maven { url = maven_central_mirror_url }
         mavenCentral()
     }
 

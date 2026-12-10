@@ -16,11 +16,6 @@ final class AnthropicHeaders {
 
     private AnthropicHeaders() {}
 
-    /**
-     * No accept-encoding is forwarded: DIAL Core reads the response of an embedded plugin as text, to find the token
-     * usage and to rewrite a stream as SSE, so a compressed one is lost (a stream reaches the client empty, a whole
-     * answer is not accounted). DIAL Core compresses the response for the client itself.
-     */
     static MultiMap toUpstream(MultiMap client, Target target) {
         var headers = MultiMap.caseInsensitiveMultiMap();
         for (var h : client) {
@@ -30,6 +25,7 @@ final class AnthropicHeaders {
         }
         dropUnsupportedBetas(headers, target.cloud());
         setVersion(headers, client, target);
+        // Once epam/ai-dial-core#2487 is closed, Accept-Encoding can be proxied too.
         headers.set("Content-Type", "application/json");
         headers.set("Accept", "application/json");
         return headers;

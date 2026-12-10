@@ -47,4 +47,8 @@ public final class ConfigException extends RuntimeException {
     public @Nullable Source source() {
         return source;
     }
+
+    public String messageWithSource() {
+        return source == null ? getMessage() : getMessage() + " (" + source.label() + ")";
+    }
 }

@@ -79,13 +79,13 @@ public final class MessagesOverResponses implements Handler {
             // count_tokens: the Responses API has nothing to count with
             return Future.succeededFuture(AnthropicErrors.error(404, "not_found_error", "Endpoint not supported"));
         }
-        var names = new ToolNames();
-        RequestTranslator.Translation translated;
+        var names = new ToolNamesNormalizer();
+        ResponsesRequest.Translation translated;
         boolean streaming;
         try {
-            MessageCreateParams.Body body = AnthropicJson.parseRequest(Buffers.array(request.body()));
-            boolean stream = AnthropicJson.stream(body);
-            translated = RequestTranslator.translate(body, names);
+            MessageCreateParams.Body body = MessagesJson.parseRequest(Buffers.array(request.body()));
+            boolean stream = MessagesJson.getStream(body);
+            translated = ResponsesRequest.translate(body, names);
             streaming = stream;
         } catch (InvalidRequestException e) {
             return Future.succeededFuture(invalidRequest(e.getMessage()));
@@ -119,7 +119,7 @@ public final class MessagesOverResponses implements Handler {
     }
 
     private AdapterResponse answer(
-            AdapterResponse answer, String deployment, ToolNames names, MessagesCacheHeaders cacheHeaders) {
+            AdapterResponse answer, String deployment, ToolNamesNormalizer names, MessagesCacheHeaders cacheHeaders) {
         try {
             byte[] body = bytes(answer);
             if (answer.status() >= 400) {
@@ -127,11 +127,11 @@ public final class MessagesOverResponses implements Handler {
             }
             Response response = ResponsesJson.parseResponse(body);
             var message = AdapterResponse.json(
-                    200, AnthropicJson.write(ResponseTranslator.message(response, deployment, names)));
+                    200, MessagesJson.toString(MessagesAnswer.message(response, deployment, names)));
             copyHeaders(answer.headers(), message.headers());
             cacheHeaders.toClient(answer.headers(), message.headers());
             return message;
-        } catch (ResponseTranslator.ResponseFailedException e) {
+        } catch (MessagesAnswer.ResponseFailedException e) {
             return clientError(e.status(), e.code(), e.getMessage());
         } catch (UpstreamResponseException | OpenAIInvalidDataException e) {
             log.error("The Responses API answered what is not a Responses API response: {}", e.getMessage());
@@ -143,11 +143,11 @@ public final class MessagesOverResponses implements Handler {
     }
 
     private AdapterResponse stream(
-            AdapterResponse answer, String deployment, ToolNames names, MessagesCacheHeaders cacheHeaders) {
+            AdapterResponse answer, String deployment, ToolNamesNormalizer names, MessagesCacheHeaders cacheHeaders) {
         if (answer.status() >= 400) {
             return relayedError(answer, bytes(answer));
         }
-        var translated = new TranslatedStream(new StreamTranslator(deployment, names));
+        var translated = new TranslatedStream(new MessagesEventStream(deployment, names));
         switch (answer.body()) {
             case Body.Stream stream ->
                 stream.pipe().endOnFailure(false).to(translated.sink()).onFailure(translated::fail);

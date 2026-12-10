@@ -37,18 +37,18 @@ import org.slf4j.LoggerFactory;
  * <p>Items and parts are told apart by the SDK's visitors. One of a type the translator does not handle, or of none,
  * is dropped, with a warning.
  */
-final class ResponseTranslator {
+final class MessagesAnswer {
 
-    private static final Logger log = LoggerFactory.getLogger(ResponseTranslator.class);
+    private static final Logger log = LoggerFactory.getLogger(MessagesAnswer.class);
 
-    private ResponseTranslator() {}
+    private MessagesAnswer() {}
 
     /**
      * @param model the model the client asked for, as the deployment names it
      * @throws ResponseFailedException when the response is a failed one
      * @throws com.openai.errors.OpenAIInvalidDataException when a field it reads is missing or mistyped
      */
-    static Message message(Response response, String model, ToolNames names) {
+    static Message message(Response response, String model, ToolNamesNormalizer names) {
         if (response.status()
                 .map(status -> status.value() == ResponseStatus.Value.FAILED)
                 .orElse(false)) {
@@ -58,7 +58,7 @@ final class ResponseTranslator {
         response.output().forEach(item -> item.accept(items));
         List<ContentBlock> content = items.content;
         if (content.isEmpty()) {
-            content.add(Blocks.text(""));
+            content.add(MessagesBlocks.text(""));
         }
         return messageBuilder(response.id(), model)
                 .content(content)
@@ -111,12 +111,12 @@ final class ResponseTranslator {
         String text = texts.stream().filter(t -> !t.isEmpty()).collect(Collectors.joining("\n\n"));
         String signature = item.encryptedContent()
                 .filter(encrypted -> !encrypted.isEmpty())
-                .map(encrypted -> new ReasoningWrapper(item.id(), encrypted).encode())
+                .map(encrypted -> new ResponsesReasoningWrapper(item.id(), encrypted).encode())
                 .orElse("");
         if (!text.isEmpty()) {
-            return Optional.of(Blocks.thinking(text, signature));
+            return Optional.of(MessagesBlocks.thinking(text, signature));
         }
-        return signature.isEmpty() ? Optional.empty() : Optional.of(Blocks.redactedThinking(signature));
+        return signature.isEmpty() ? Optional.empty() : Optional.of(MessagesBlocks.redactedThinking(signature));
     }
 
     private static final class OutputItems implements ResponseOutputItem.Visitor<Void> {
@@ -125,9 +125,9 @@ final class ResponseTranslator {
         boolean hasToolCall;
         boolean isRefusal;
         private final Set<String> seenUrls = new HashSet<>();
-        private final ToolNames names;
+        private final ToolNamesNormalizer names;
 
-        OutputItems(ToolNames names) {
+        OutputItems(ToolNamesNormalizer names) {
             this.names = names;
         }
 
@@ -155,7 +155,7 @@ final class ResponseTranslator {
         /** Any other item, which the SDK hands here too when it has no use for it. */
         @Override
         public Void unknown(com.openai.core.JsonValue json) {
-            log.warn("Dropping an unsupported Responses API output item: {}", ResponsesJson.unknownType(json));
+            log.warn("Dropping an unsupported Responses API output item: {}", ResponsesJson.getType(json));
             return null;
         }
     }
@@ -173,21 +173,21 @@ final class ResponseTranslator {
 
         @Override
         public Void visitOutputText(ResponseOutputText text) {
-            content.add(Blocks.text(text.text()));
-            content.addAll(WebSearchBlocks.of(newCitations(text, seenUrls)));
+            content.add(MessagesBlocks.text(text.text()));
+            content.addAll(MessagesWebSearchBlocks.of(newCitations(text, seenUrls)));
             return null;
         }
 
         @Override
         public Void visitRefusal(ResponseOutputRefusal refusal) {
             isRefusal = true;
-            content.add(Blocks.text(refusal.refusal()));
+            content.add(MessagesBlocks.text(refusal.refusal()));
             return null;
         }
 
         @Override
         public Void unknown(com.openai.core.JsonValue json) {
-            log.warn("Dropping an unsupported Responses API content part: {}", ResponsesJson.unknownType(json));
+            log.warn("Dropping an unsupported Responses API content part: {}", ResponsesJson.getType(json));
             return null;
         }
     }
@@ -197,33 +197,33 @@ final class ResponseTranslator {
     }
 
     static List<ContentBlock> citationBlocks(ResponseOutputMessage message, Set<String> seenUrls) {
-        var citations = new ArrayList<WebSearchBlocks.Citation>();
+        var citations = new ArrayList<MessagesWebSearchBlocks.Citation>();
         message.content().stream()
                 .flatMap(part -> part.outputText().stream())
                 .forEach(text -> citations.addAll(newCitations(text, seenUrls)));
-        return WebSearchBlocks.of(citations);
+        return MessagesWebSearchBlocks.of(citations);
     }
 
-    private static List<WebSearchBlocks.Citation> newCitations(ResponseOutputText text, Set<String> seenUrls) {
-        var citations = new ArrayList<WebSearchBlocks.Citation>();
+    private static List<MessagesWebSearchBlocks.Citation> newCitations(ResponseOutputText text, Set<String> seenUrls) {
+        var citations = new ArrayList<MessagesWebSearchBlocks.Citation>();
         for (ResponseOutputText.Annotation annotation : text.annotations()) {
             annotation.urlCitation().ifPresent(citation -> {
                 if (seenUrls.add(citation.url())) {
-                    citations.add(new WebSearchBlocks.Citation(citation.url(), citation.title()));
+                    citations.add(new MessagesWebSearchBlocks.Citation(citation.url(), citation.title()));
                 }
             });
         }
         return citations;
     }
 
-    private static ContentBlock toolUse(ResponseFunctionToolCall call, ToolNames names) {
-        return Blocks.toolUse(call.callId(), names.toClient(call.name()), arguments(call.arguments()));
+    private static ContentBlock toolUse(ResponseFunctionToolCall call, ToolNamesNormalizer names) {
+        return MessagesBlocks.toolUse(call.callId(), names.restore(call.name()), arguments(call.arguments()));
     }
 
     /** The arguments as an object; {@code {}} for what is none. */
     private static JsonValue arguments(String arguments) {
         if (!arguments.isEmpty()) {
-            Optional<JsonValue> object = AnthropicJson.object(arguments);
+            Optional<JsonValue> object = MessagesJson.object(arguments);
             if (object.isPresent()) {
                 return object.get();
             }
@@ -236,7 +236,7 @@ final class ResponseTranslator {
         return response.error()
                 .map(error -> {
                     String code = error.code().asString();
-                    return new ResponseFailedException(ErrorCodes.status(code), code, error.message());
+                    return new ResponseFailedException(ErrorCodes.statusOfResponsesCode(code), code, error.message());
                 })
                 .orElseGet(() -> new ResponseFailedException(500, "", "The Responses API response has failed"));
     }

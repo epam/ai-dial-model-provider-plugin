@@ -3,10 +3,10 @@ package com.epam.aidial.provider;
 import com.epam.aidial.provider.anthropic.AnthropicRoutes;
 import com.epam.aidial.provider.anthropic.AnthropicTargets;
 import com.epam.aidial.provider.api.ConfigException;
-import com.epam.aidial.provider.core.CompatRouter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
 import com.epam.aidial.provider.core.HttpServerShim;
+import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
@@ -40,7 +40,7 @@ public final class ModelProviders {
      * is needed here: a plugin's core is its host. Without a core that reaches DIAL Core, no tag takes its value from
      * the user info.
      */
-    public static CompatRouter create(Vertx vertx, Config config) {
+    public static MountRouter createModelProvider(Vertx vertx, Config config) {
         var azure = new AzureAd(new AzureTokens(vertx), config.azureOpenAiScope());
         var google = new GoogleTokens(vertx, config);
         var now = Clock.systemUTC();
@@ -66,7 +66,7 @@ public final class ModelProviders {
                 now));
 
         List<UpstreamClient> clients = List.of(openaiClient, vertexaiClient, bedrockClient);
-        return new CompatRouter(
+        return new MountRouter(
                 Map.of(
                         "/compat/openai",
                         openai,
@@ -74,13 +74,14 @@ public final class ModelProviders {
                         vertexai,
                         "/compat/bedrock",
                         bedrock,
-                        TRANSLATOR_PREFIX,
+                        MESSAGES_TO_RESPONSES_PREFIX,
                         MessagesOverResponses.withCoreUpstream(CoreHandler::handle)),
                 () -> close(vertx, clients, aws));
     }
 
-    public static CompatRouter createTranslator() {
-        return new CompatRouter(Map.of(TRANSLATOR_PREFIX, MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
+    public static MountRouter createMessagesTranslator() {
+        return new MountRouter(
+                Map.of(MESSAGES_TO_RESPONSES_PREFIX, MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
     }
 
     /**
@@ -89,11 +90,11 @@ public final class ModelProviders {
      *
      * @throws ConfigException when AWS_SESSION_TAGS has a UserInfo source and DIAL_URL is unset
      */
-    public static CompatRouter standalone(Vertx vertx, Config config) {
+    public static MountRouter standalone(Vertx vertx, Config config) {
         if (config.dialUrl() == null && SessionTags.usesUserInfo(config)) {
             throw new ConfigException("DIAL_URL", "DIAL_URL must be set when AWS_SESSION_TAGS has a UserInfo source");
         }
-        return create(vertx, config);
+        return createModelProvider(vertx, config);
     }
 
     /**
@@ -103,13 +104,13 @@ public final class ModelProviders {
      * @throws ConfigException see {@link #standalone}
      */
     public static HttpServerShim server(Vertx vertx, Config config) {
-        CompatRouter router = standalone(vertx, config);
+        MountRouter router = standalone(vertx, config);
         var dialCoreClient = new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofMinutes(10)));
         return new HttpServerShim(router, new DialCoreHttp(dialCoreClient, config.dialUrl()));
     }
 
     /** DIAL Core's translator contract: Core calls {@code <base URL>/anthropic/v1/messages}, and is called back. */
-    public static final String TRANSLATOR_PREFIX = "/openaiResponses";
+    public static final String MESSAGES_TO_RESPONSES_PREFIX = "/openaiResponses";
 
     public static Routes openaiMount(
             Vertx vertx,
@@ -127,7 +128,7 @@ public final class ModelProviders {
                 new ApiDispatch(
                         AnthropicRoutes.PATHS,
                         new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, now),
-                        MessagesOverResponses.withOwnUpstream(responses::create)),
+                        MessagesOverResponses.withOwnUpstream(responses::handle)),
                 responses);
     }
 

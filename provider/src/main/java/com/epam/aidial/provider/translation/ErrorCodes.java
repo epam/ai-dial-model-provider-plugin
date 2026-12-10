@@ -50,7 +50,7 @@ final class ErrorCodes {
     }
 
     /** The HTTP status of a failed response's error code: 429, 504, 400 for a fault of the request, else 500. */
-    static int status(String code) {
+    static int statusOfResponsesCode(String code) {
         if (code.equals("rate_limit_exceeded")) {
             return 429;
         }

@@ -14,10 +14,10 @@ import com.epam.aidial.core.plugin.Request;
 import com.epam.aidial.core.plugin.Response;
 import com.epam.aidial.provider.ModelProviders;
 import com.epam.aidial.provider.core.Adapter;
-import com.epam.aidial.provider.core.CompatRouter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.HttpServerShim;
 import com.epam.aidial.provider.core.ModelProviderVerticle;
+import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.testing.MockUpstream;
 import com.epam.aidial.provider.testing.Requests;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -181,7 +181,7 @@ class ModelProviderPluginTest {
         String body = read(answer);
         MockUpstream.Seen inProcess = mock.last();
 
-        CompatRouter router = ModelProviders.create(vertx, Config.from(Map.of()));
+        MountRouter router = ModelProviders.createModelProvider(vertx, Config.from(Map.of()));
         HttpServer server = await(vertx.createHttpServer(ModelProviderVerticle.serverOptions("127.0.0.1", 0))
                 .requestHandler(new HttpServerShim(router, Requests.NO_CORE))
                 .listen());
@@ -219,7 +219,7 @@ class ModelProviderPluginTest {
     @Test
     void bugIsTheStandaloneServersAnswer() throws Exception {
         Plugin throwing =
-                new ModelProviderPlugin(vertx, "/compat/openai", new CompatRouter(Map.of("/compat/openai", r -> {
+                new ModelProviderPlugin(vertx, "/compat/openai", new MountRouter(Map.of("/compat/openai", r -> {
                     throw new IllegalStateException("bug");
                 })));
         Response thrown = answer(
@@ -228,7 +228,7 @@ class ModelProviderPluginTest {
         assertEquals("Internal Server Error", read(thrown));
 
         Plugin failing = new ModelProviderPlugin(
-                vertx, "/compat/openai", new CompatRouter(Map.of("/compat/openai", r -> Future.failedFuture("bug"))));
+                vertx, "/compat/openai", new MountRouter(Map.of("/compat/openai", r -> Future.failedFuture("bug"))));
         Response failed = answer(
                 failing, request("/anthropic/v1/messages", MultiMap.caseInsensitiveMultiMap(), MESSAGES), new Host());
         assertEquals(500, failed.statusCode());

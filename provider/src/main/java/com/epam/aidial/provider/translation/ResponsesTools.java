@@ -19,28 +19,28 @@ import java.util.Optional;
 
 /**
  * The tools of a Messages API request, its {@code tool_choice} and what depends on them. A tool is read by its kind
- * (see {@link ToolKind}): a custom tool becomes a function tool, a web search the built-in one, any other is forwarded
- * as sent, for the deployment to refuse.
+ * (see {@link MessagesToolKind}): a custom tool becomes a function tool, a web search the built-in one, any other is
+ * forwarded as sent, for the deployment to refuse.
  */
-final class Tools {
+final class ResponsesTools {
 
     private static final String WEB_SEARCH = "web_search";
 
-    private final ToolNames names;
+    private final ToolNamesNormalizer names;
     private final Dropped dropped;
 
-    Tools(ToolNames names, Dropped dropped) {
+    ResponsesTools(ToolNamesNormalizer names, Dropped dropped) {
         this.names = names;
         this.dropped = dropped;
     }
 
-    List<Tool> translate(List<BetaToolUnion> tools) {
+    List<Tool> toResponses(List<BetaToolUnion> tools) {
         var translated = new ArrayList<Tool>();
         for (var tool : tools) {
             translated.add(
-                    switch (ToolKind.of(tool)) {
-                        case CUSTOM -> Tool.ofFunction(function(tool.asBetaTool()));
-                        case WEB_SEARCH -> Tool.ofWebSearch(webSearch(tool));
+                    switch (MessagesToolKind.of(tool)) {
+                        case CUSTOM -> Tool.ofFunction(responsesFunction(tool.asBetaTool()));
+                        case WEB_SEARCH -> Tool.ofWebSearch(responsesWebSearch(tool));
                         // The deployment is to refuse it: it is sent as it is
                         case OTHER -> ResponsesJson.fromAnthropic(tool, Tool.class);
                     });
@@ -48,17 +48,17 @@ final class Tools {
         return translated;
     }
 
-    private FunctionTool function(BetaTool tool) {
+    private FunctionTool responsesFunction(BetaTool tool) {
         FunctionTool.Builder function = FunctionTool.builder()
-                .name(names.toUpstream(tool.name()))
-                .parameters(parameters(tool))
+                .name(names.normalize(tool.name()))
+                .parameters(responsesParameters(tool))
                 .strict(tool.strict().orElse(false));
         tool.description().filter(description -> !description.isEmpty()).ifPresent(function::description);
         return function.build();
     }
 
     /** {@code $schema} is valid JSON Schema, but OpenAI rejects function parameters that contain it. */
-    private static FunctionTool.Parameters parameters(BetaTool tool) {
+    private static FunctionTool.Parameters responsesParameters(BetaTool tool) {
         if (tool._inputSchema().isMissing()) {
             return FunctionTool.Parameters.builder()
                     .putAdditionalProperty("type", JsonValue.from("object"))
@@ -70,20 +70,20 @@ final class Tools {
                 .build();
     }
 
-    private WebSearchTool webSearch(BetaToolUnion tool) {
+    private WebSearchTool responsesWebSearch(BetaToolUnion tool) {
         WebSearchTool.Builder search = WebSearchTool.builder().type(WebSearchTool.Type.WEB_SEARCH);
         tool.allowedDomains()
                 .filter(domains -> !domains.isEmpty())
                 .ifPresent(domains -> search.filters(
                         WebSearchTool.Filters.builder().allowedDomains(domains).build()));
-        tool.userLocation().ifPresent(location -> search.userLocation(approximate(location)));
+        tool.userLocation().ifPresent(location -> search.userLocation(responsesApproximateLocation(location)));
         if (tool.blockedDomains().filter(blocked -> !blocked.isEmpty()).isPresent()) {
             dropped.add("web_search blocked_domains: the search isn't restricted");
         }
         return search.build();
     }
 
-    private static WebSearchTool.UserLocation approximate(BetaUserLocation location) {
+    private static WebSearchTool.UserLocation responsesApproximateLocation(BetaUserLocation location) {
         // What the request does not give is null, not left out
         return WebSearchTool.UserLocation.builder()
                 .type(WebSearchTool.UserLocation.Type.APPROXIMATE)
@@ -98,9 +98,9 @@ final class Tools {
      * {@code max_tool_calls} caps the calls of all the built-in tools together, which is the cap of a web search when
      * it is the only built-in tool.
      */
-    Optional<Long> maxToolCalls(List<BetaToolUnion> tools) {
+    Optional<Long> responsesMaxToolCalls(List<BetaToolUnion> tools) {
         List<BetaToolUnion> searches = tools.stream()
-                .filter(tool -> ToolKind.of(tool) == ToolKind.WEB_SEARCH)
+                .filter(tool -> MessagesToolKind.of(tool) == MessagesToolKind.WEB_SEARCH)
                 .toList();
         if (searches.size() != 1) {
             if (searches.stream().anyMatch(search -> search.maxUses().isPresent())) {
@@ -112,19 +112,19 @@ final class Tools {
     }
 
     /** {@code tool_choice} as the Responses API says it; empty for a type it has no word for. */
-    Optional<ResponseCreateParams.ToolChoice> toolChoice(BetaToolChoice choice, List<BetaToolUnion> tools) {
+    Optional<ResponseCreateParams.ToolChoice> responsesToolChoice(BetaToolChoice choice, List<BetaToolUnion> tools) {
         return switch (choice.type().value()) {
             case AUTO -> Optional.of(ResponseCreateParams.ToolChoice.ofOptions(ToolChoiceOptions.AUTO));
             case ANY -> Optional.of(ResponseCreateParams.ToolChoice.ofOptions(ToolChoiceOptions.REQUIRED));
             case NONE -> Optional.of(ResponseCreateParams.ToolChoice.ofOptions(ToolChoiceOptions.NONE));
-            case TOOL -> Optional.of(namedTool(choice.asTool().name(), tools));
+            case TOOL -> Optional.of(responsesNamedToolChoice(choice.asTool().name(), tools));
             case _UNKNOWN -> Optional.empty();
         };
     }
 
-    private ResponseCreateParams.ToolChoice namedTool(String name, List<BetaToolUnion> tools) {
+    private ResponseCreateParams.ToolChoice responsesNamedToolChoice(String name, List<BetaToolUnion> tools) {
         boolean webSearch = tools.stream()
-                .anyMatch(tool -> ToolKind.of(tool) == ToolKind.WEB_SEARCH
+                .anyMatch(tool -> MessagesToolKind.of(tool) == MessagesToolKind.WEB_SEARCH
                         && tool.name().filter(name::equals).isPresent());
         if (webSearch) {
             // The tool is sent as the built-in web search, which a choice cannot name
@@ -136,11 +136,11 @@ final class Tools {
                     .build());
         }
         return ResponseCreateParams.ToolChoice.ofFunction(
-                ToolChoiceFunction.builder().name(names.toUpstream(name)).build());
+                ToolChoiceFunction.builder().name(names.normalize(name)).build());
     }
 
     /** {@code parallel_tool_calls}, only when {@code tool_choice} says {@code disable_parallel_tool_use}. */
-    static Optional<Boolean> parallelToolCalls(BetaToolChoice choice) {
+    static Optional<Boolean> responsesParallelToolCalls(BetaToolChoice choice) {
         return choice.disableParallelToolUse().map(disable -> !disable);
     }
 }

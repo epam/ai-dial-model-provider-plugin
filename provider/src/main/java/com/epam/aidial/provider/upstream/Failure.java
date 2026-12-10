@@ -38,14 +38,19 @@ public final class Failure {
             case UpstreamTimeoutException ignored -> logged(e, path, errors.timeout());
             case ConnectTimeoutException ignored -> logged(e, path, errors.timeout());
             // an endpoint that forms no valid request URL is this service's to answer; any other is the connection's
-            case IllegalArgumentException ignored -> logged(e, path, errors.internalError());
-            default -> logged(e, path, errors.connectionFailed());
+            case IllegalArgumentException ignored -> unexpected(e, path, errors.internalError());
+            default -> unexpected(e, path, errors.connectionFailed());
         };
     }
 
     private static Future<AdapterResponse> logged(Throwable cause, String path, AdapterResponse response) {
         String error = cause.getMessage() == null ? cause.toString() : cause.getMessage();
         LOG.atError().addKeyValue("path", path).addKeyValue("error", error).log("request failed");
+        return Future.succeededFuture(response);
+    }
+
+    private static Future<AdapterResponse> unexpected(Throwable cause, String path, AdapterResponse response) {
+        LOG.atError().addKeyValue("path", path).setCause(cause).log("request failed");
         return Future.succeededFuture(response);
     }
 }

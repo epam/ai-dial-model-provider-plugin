@@ -150,16 +150,16 @@ class PluginJarIsolationTest {
      */
     @Test
     void theSdksParseAndWriteBothApis() throws Exception {
-        Class<?> anthropic = isolated.loadClass("com.epam.aidial.provider.translation.AnthropicJson");
+        Class<?> anthropic = isolated.loadClass("com.epam.aidial.provider.translation.MessagesJson");
         Object body = anthropic
                 .getMethod("parseRequest", byte[].class)
                 .invoke(null, "{\"model\":\"m\",\"max_tokens\":4,\"stream\":true,\"messages\":[]}".getBytes(UTF_8));
         Class<?> bodyType = isolated.loadClass("com.anthropic.models.beta.messages.MessageCreateParams$Body");
-        assertEquals(true, anthropic.getMethod("stream", bodyType).invoke(null, body));
+        assertEquals(true, anthropic.getMethod("getStream", bodyType).invoke(null, body));
         Object stop = isolated.loadClass("com.anthropic.models.messages.RawContentBlockStopEvent")
                 .getMethod("of", long.class)
                 .invoke(null, 3L);
-        var written = (String) anthropic.getMethod("write", Object.class).invoke(null, stop);
+        var written = (String) anthropic.getMethod("toString", Object.class).invoke(null, stop);
         assertTrue(written.contains("\"index\":3"), written);
 
         Class<?> responses = isolated.loadClass("com.epam.aidial.provider.translation.ResponsesJson");

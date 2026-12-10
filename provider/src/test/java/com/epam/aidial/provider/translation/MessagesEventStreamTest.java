@@ -7,12 +7,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The state machine's corners that a stream of events written by hand does not reach. */
-class StreamTranslatorTest {
+class MessagesEventStreamTest {
 
     private static final String CREATED = "{\"type\":\"response.created\",\"response\":{\"id\":\"r\"}}";
     private static final String COMPLETED = "{\"type\":\"response.completed\",\"response\":{\"id\":\"r\"}}";
 
-    private final StreamTranslator translator = new StreamTranslator("m", new ToolNames());
+    private final MessagesEventStream translator = new MessagesEventStream("m", new ToolNamesNormalizer());
 
     private static String types(List<String> events) {
         return events.stream()

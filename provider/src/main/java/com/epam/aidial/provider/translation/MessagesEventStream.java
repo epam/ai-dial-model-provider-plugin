@@ -52,12 +52,12 @@ import org.slf4j.LoggerFactory;
  * <p>A failure of the stream (an event that is not one, an error event, an end without the final event) is an {@code
  * error} event, the response being 200 already.
  */
-final class StreamTranslator {
+final class MessagesEventStream {
 
-    private static final Logger log = LoggerFactory.getLogger(StreamTranslator.class);
+    private static final Logger log = LoggerFactory.getLogger(MessagesEventStream.class);
 
     private final String model;
-    private final ToolNames names;
+    private final ToolNamesNormalizer names;
     /** The SSE text said by the event being told, which {@link #drain} hands over. */
     private final List<String> out = new ArrayList<>();
 
@@ -74,7 +74,7 @@ final class StreamTranslator {
     private @Nullable String reasoningPart;
     private final Set<String> seenUrls = new HashSet<>();
 
-    StreamTranslator(String model, ToolNames names) {
+    MessagesEventStream(String model, ToolNamesNormalizer names) {
         this.model = model;
         this.names = names;
     }
@@ -195,7 +195,7 @@ final class StreamTranslator {
 
         @Override
         public Void visitFailed(ResponseFailedEvent failed) {
-            ResponseTranslator.ResponseFailedException failure = ResponseTranslator.failure(failed.response());
+            MessagesAnswer.ResponseFailedException failure = MessagesAnswer.failure(failed.response());
             error(failure.status(), failure.code(), failure.getMessage());
             return null;
         }
@@ -203,13 +203,13 @@ final class StreamTranslator {
         @Override
         public Void visitError(ResponseErrorEvent failure) {
             String code = failure.code().orElse("");
-            error(ErrorCodes.status(code), code, failure.message());
+            error(ErrorCodes.statusOfResponsesCode(code), code, failure.message());
             return null;
         }
 
         @Override
         public Void unknown(com.openai.core.JsonValue json) {
-            dropped(ResponsesJson.unknownType(json));
+            dropped(ResponsesJson.getType(json));
             return null;
         }
     }
@@ -232,7 +232,7 @@ final class StreamTranslator {
             return;
         }
         started = true;
-        Usage usage = ResponseTranslator.usageBuilder()
+        Usage usage = MessagesAnswer.usageBuilder()
                 .inputTokens(0)
                 .outputTokens(0)
                 .cacheCreationInputTokens(0)
@@ -241,7 +241,7 @@ final class StreamTranslator {
                 .serverToolUse(Optional.empty())
                 .build();
         out.add(sse(RawMessageStreamEvent.ofMessageStart(
-                RawMessageStartEvent.of(ResponseTranslator.messageBuilder(messageId, model)
+                RawMessageStartEvent.of(MessagesAnswer.messageBuilder(messageId, model)
                         .content(List.of())
                         .stopReason(Optional.empty())
                         .usage(usage)
@@ -255,7 +255,7 @@ final class StreamTranslator {
         openIndex = nextIndex++;
         out.add(sse(RawMessageStreamEvent.ofContentBlockStart(RawContentBlockStartEvent.builder()
                 .index(openIndex)
-                .contentBlock(Blocks.opening(block))
+                .contentBlock(MessagesBlocks.opening(block))
                 .build())));
     }
 
@@ -284,7 +284,7 @@ final class StreamTranslator {
 
     private void textDelta(String key, String text) {
         if (!isOpen(key)) {
-            openBlock(key, Blocks.text(""));
+            openBlock(key, MessagesBlocks.text(""));
         }
         delta(chunk -> chunk.textDelta(text));
     }
@@ -296,7 +296,7 @@ final class StreamTranslator {
         String key = "reasoning:" + outputIndex;
         String shown = text;
         if (!isOpen(key)) {
-            openBlock(key, Blocks.thinking("", ""));
+            openBlock(key, MessagesBlocks.thinking("", ""));
         } else if (!part.equals(reasoningPart)) {
             // Separates the summary parts the way a block response joins them
             shown = "\n\n" + text;
@@ -313,7 +313,7 @@ final class StreamTranslator {
                 hasToolCall = true;
                 openBlock(
                         "function:" + added.outputIndex(),
-                        Blocks.toolUse(call.callId(), names.toClient(call.name()), JsonValue.from(Map.of())));
+                        MessagesBlocks.toolUse(call.callId(), names.restore(call.name()), JsonValue.from(Map.of())));
                 return null;
             }
 
@@ -357,17 +357,17 @@ final class StreamTranslator {
 
             @Override
             public Void visitMessage(ResponseOutputMessage message) {
-                for (ContentBlock citation : ResponseTranslator.citationBlocks(message, seenUrls)) {
+                for (ContentBlock citation : MessagesAnswer.citationBlocks(message, seenUrls)) {
                     openBlock("citation", citation);
                     closeBlock();
                 }
-                isRefusal |= ResponseTranslator.hasRefusal(message);
+                isRefusal |= MessagesAnswer.hasRefusal(message);
                 return null;
             }
 
             @Override
             public Void unknown(com.openai.core.JsonValue json) {
-                log.warn("Dropping an unsupported Responses API output item: {}", ResponsesJson.unknownType(json));
+                log.warn("Dropping an unsupported Responses API output item: {}", ResponsesJson.getType(json));
                 return null;
             }
         });
@@ -381,11 +381,11 @@ final class StreamTranslator {
         if (isOpen(key)) {
             item.encryptedContent()
                     .filter(encrypted -> !encrypted.isEmpty())
-                    .ifPresent(encrypted ->
-                            delta(chunk -> chunk.signatureDelta(new ReasoningWrapper(item.id(), encrypted).encode())));
+                    .ifPresent(encrypted -> delta(chunk ->
+                            chunk.signatureDelta(new ResponsesReasoningWrapper(item.id(), encrypted).encode())));
             closeBlock();
         } else {
-            ResponseTranslator.thinkingBlock(item).ifPresent(block -> {
+            MessagesAnswer.thinkingBlock(item).ifPresent(block -> {
                 openBlock(key, block);
                 closeBlock();
             });
@@ -395,12 +395,12 @@ final class StreamTranslator {
     private void finish(Response response) {
         start();
         if (nextIndex == 0) {
-            openBlock("text", Blocks.text(""));
+            openBlock("text", MessagesBlocks.text(""));
         }
         closeBlock();
         terminated = true;
         StopReason stopReason =
-                ResponseTranslator.stopReason(ResponseTranslator.incompleteReason(response), hasToolCall, isRefusal);
+                MessagesAnswer.stopReason(MessagesAnswer.incompleteReason(response), hasToolCall, isRefusal);
         out.add(sse(RawMessageStreamEvent.ofMessageDelta(RawMessageDeltaEvent.builder()
                 .delta(RawMessageDeltaEvent.Delta.builder()
                         .container(Optional.empty())
@@ -408,7 +408,7 @@ final class StreamTranslator {
                         .stopReason(stopReason)
                         .stopSequence(Optional.empty())
                         .build())
-                .usage(deltaUsage(ResponseTranslator.usage(response)))
+                .usage(deltaUsage(MessagesAnswer.usage(response)))
                 .build())));
         out.add(sse(RawMessageStreamEvent.ofMessageStop(
                 RawMessageStopEvent.builder().build())));
@@ -450,6 +450,6 @@ final class StreamTranslator {
 
     /** {@code event: <type>} and the compact JSON as data, which is how the Anthropic API writes an event. */
     private static String sse(String type, Object event) {
-        return "event: " + type + "\ndata: " + AnthropicJson.write(event) + "\n\n";
+        return "event: " + type + "\ndata: " + MessagesJson.toString(event) + "\n\n";
     }
 }

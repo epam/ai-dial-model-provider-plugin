@@ -43,7 +43,7 @@ class EmbeddedSmokeTest {
     }
 
     private static String deploy(Vertx vertx, int port) throws Exception {
-        var shim = new HttpServerShim(new CompatRouter(Map.of()), Requests.NO_CORE);
+        var shim = new HttpServerShim(new MountRouter(Map.of()), Requests.NO_CORE);
         return await(vertx.deployVerticle(
                 () -> new ModelProviderVerticle(shim, ModelProviderVerticle.serverOptions("127.0.0.1", port)),
                 new DeploymentOptions().setInstances(2)));

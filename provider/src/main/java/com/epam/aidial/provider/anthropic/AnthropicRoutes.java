@@ -120,7 +120,12 @@ public final class AnthropicRoutes implements Routes.Group {
         BodyFields fields = body.fields();
         CacheBreakpoint breakpoint = body.breakpoint();
         boolean changed = Stripping.dropServerTools(fields, target.cloud().unsupportedTools);
-        changed |= CloudBody.adapt(fields, target, endpoint, headers.get("Anthropic-Beta"));
+        changed |= CloudBody.adapt(
+                fields,
+                target,
+                endpoint,
+                headers.get("Anthropic-Beta"),
+                request.headers().get("Anthropic-Version"));
         var unsent = new Unsent(changed ? fields.encode() : body.bytes());
         return authorizer
                 .compose(authorize -> authorize

@@ -3,6 +3,7 @@ plugins {
 }
 
 repositories {
+    maven { url = maven_central_mirror_url }
     mavenCentral() // Spotless downloads the formatter from here
 }
 
@@ -45,6 +46,7 @@ subprojects {
     }
 
     repositories {
+        maven { url = maven_central_mirror_url }
         mavenCentral()
     }
 

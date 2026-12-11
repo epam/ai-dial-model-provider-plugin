@@ -181,14 +181,25 @@ class BedrockRoutesTest {
     }
 
     @Test
-    void invokeForwardsTheClientsAnthropicVersionAsReceived() throws Exception {
+    void invokeDropsTheClientsAnthropicVersionAndMapsItToTheBody() throws Exception {
         fx.mock().on("/model/", r -> r.response().end("{}"));
         var body = "{\"model\":\"m\",\"messages\":[]}";
+        var bodyVersions = new LinkedHashMap<String, String>();
+        bodyVersions.put("2026-10-21", "2026-10-21");
+        bodyVersions.put("2027-01-01", "2026-10-21");
+        bodyVersions.put("2026-10-20", "bedrock-2023-05-31");
+        bodyVersions.put("2023-06-01", "bedrock-2023-05-31");
+        bodyVersions.put("", "bedrock-2023-05-31");
+        bodyVersions.put("latest", "bedrock-2023-05-31");
 
-        fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", "");
-        assertEquals("", fx.mock().last().headers().get("Anthropic-Version"), "an empty value too");
-        fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", "2023-01-01");
-        assertEquals("2023-01-01", fx.mock().last().headers().get("Anthropic-Version"));
+        for (var entry : bodyVersions.entrySet()) {
+            fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", entry.getKey());
+            assertNull(fx.mock().last().headers().get("Anthropic-Version"), "version '" + entry.getKey() + "'");
+            assertEquals(
+                    "{\"messages\":[],\"anthropic_version\":\"" + entry.getValue() + "\"}",
+                    fx.mock().last().body(),
+                    "the body version for the client version '" + entry.getKey() + "'");
+        }
     }
 
     @Test
@@ -256,7 +267,7 @@ class BedrockRoutesTest {
                 seen.body(),
                 "Mantle takes the Messages API's body as it is");
         assertEquals("2023-06-01", seen.headers().get("Anthropic-Version"));
-        assertEquals("gzip", seen.headers().get("Accept-Encoding"));
+        assertNull(seen.headers().get("Accept-Encoding"));
         assertSigned(seen, "AKID", "eu-west-1", "bedrock-mantle");
     }
 

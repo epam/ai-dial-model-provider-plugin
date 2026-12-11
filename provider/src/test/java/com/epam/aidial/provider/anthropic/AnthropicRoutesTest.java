@@ -202,6 +202,29 @@ class AnthropicRoutesTest {
                 "count_tokens keeps the model");
         assertTrue(fx.mock().last().path().endsWith("/count-tokens:rawPredict"));
 
+        var bodyVersions = new LinkedHashMap<String, String>();
+        bodyVersions.put("2026-10-21", "2026-10-21");
+        bodyVersions.put("2026-10-22", "2026-10-21");
+        bodyVersions.put("2027-01-01", "2026-10-21");
+        bodyVersions.put("2026-10-20", "vertex-2023-10-16");
+        bodyVersions.put("2023-06-01", "vertex-2023-10-16");
+        bodyVersions.put("", "vertex-2023-10-16");
+        bodyVersions.put("latest", "vertex-2023-10-16");
+        for (var entry : bodyVersions.entrySet()) {
+            var header = entry.getKey();
+            var version = entry.getValue();
+            var headers = new HashMap<>(gcp);
+            headers.put("anthropic-version", header);
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"messages\":[]}", headers);
+            assertNull(
+                    fx.mock().last().headers().get("Anthropic-Version"),
+                    "vertex refuses a header that names another version than the body: '" + header + "'");
+            assertEquals(
+                    "{\"messages\":[],\"anthropic_version\":\"" + version + "\"}",
+                    fx.mock().last().body(),
+                    "the body version for the client version '" + header + "'");
+        }
+
         fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", Map.of("X-Upstream-Key", "k"));
         assertEquals("2023-06-01", fx.mock().last().headers().get("Anthropic-Version"));
         fx.post(
@@ -216,6 +239,22 @@ class AnthropicRoutesTest {
                 "{\"model\":\"m\"}",
                 Map.of("X-Upstream-Key", "k", "anthropic-version", "2023-01-01"));
         assertEquals("2023-01-01", fx.mock().last().headers().get("Anthropic-Version"));
+    }
+
+    @Test
+    void requestAsksNoUpstreamForCompression() throws Exception {
+        var vertexHeaders =
+                Map.of("X-Upstream-Extra-Data", "{\"region\":\"global\",\"project\":\"p\"}", "Accept-Encoding", "gzip");
+        var keyHeaders = Map.of("X-Upstream-Key", "k", "Accept-Encoding", "gzip");
+
+        for (var headers : List.of(vertexHeaders, keyHeaders)) {
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":true}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a stream");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":false}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a whole answer");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "no stream member");
+        }
     }
 
     @Test
@@ -273,7 +312,7 @@ class AnthropicRoutesTest {
         assertEquals("/anthropic/v1/messages", seen.path());
         assertEquals("fk", seen.headers().get("Api-Key"));
         assertEquals("fk", seen.headers().get("X-Api-Key"));
-        assertEquals("gzip", seen.headers().get("Accept-Encoding"));
+        assertNull(seen.headers().get("Accept-Encoding"));
         assertEquals("application/json", seen.headers().get("Content-Type"));
         assertEquals("application/json", seen.headers().get("Accept"));
         assertEquals(UpstreamClient.USER_AGENT, seen.headers().get("User-Agent"));

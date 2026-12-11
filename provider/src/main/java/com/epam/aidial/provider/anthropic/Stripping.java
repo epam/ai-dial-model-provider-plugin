@@ -27,7 +27,7 @@ final class Stripping {
         if (kept == null) {
             return false;
         }
-        fields.set("tools", kept);
+        fields.setJson("tools", kept);
         return true;
     }
 

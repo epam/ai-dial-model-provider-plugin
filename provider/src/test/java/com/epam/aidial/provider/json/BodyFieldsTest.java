@@ -27,7 +27,16 @@ class BodyFieldsTest {
         assertEquals("{ }", text(fs.get("c")));
         assertEquals(
                 "{\"a\":[ 1, 2 ],\"c\":{ },\"d\":1}",
-                text(fs.delete("b").set("d", "1").encode()));
+                text(fs.delete("b").setJson("d", "1").encode()));
+    }
+
+    @Test
+    void setStringQuotesAndEscapesTheValue() {
+        var fs = BodyFields.parse(utf8("{\"a\":1}"), null);
+        assertNotNull(fs);
+        assertEquals(
+                "{\"a\":\"x\\\"y\\\\z\\né\",\"b\":\"\"}",
+                text(fs.setString("a", "x\"y\\z\né").setString("b", "").encode()));
     }
 
     static Stream<Arguments> refusedBodies() {
@@ -142,7 +151,7 @@ class BodyFieldsTest {
         var fs = BodyFields.parse(body, null);
         assertNotNull(fs);
         byte[] rewritten = fs.delete("model")
-                .set("anthropic_version", "\"vertex-2023-10-16\"")
+                .setString("anthropic_version", "vertex-2023-10-16")
                 .encode();
         assertArrayEquals(
                 utf8(

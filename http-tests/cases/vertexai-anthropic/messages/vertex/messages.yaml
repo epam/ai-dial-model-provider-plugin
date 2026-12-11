@@ -45,15 +45,49 @@ request:
     X-Other: dropped
     Anthropic-Foo: '1'
     Accept-Encoding: gzip
-    Anthropic-Version: '2023-01-01'
 mocks:
 - request:
     headers:
       anthropic-foo: '1'
-      anthropic-version: '2023-01-01'
       accept-encoding: {$absent: true}
       x-other: {$absent: true}
       x-upstream-*: {$absent: true}
+---
+name: vertex maps a client anthropic-version from 2026-10-21 on to the same body version, and sends no header
+request:
+  headers: {Anthropic-Version: '2026-10-21'}
+  body: '{"model":"claude-x","messages":[]}'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
+    body: '{"messages":[],"anthropic_version":"2026-10-21"}'
+---
+name: vertex maps a later client anthropic-version to 2026-10-21
+request:
+  headers: {Anthropic-Version: '2027-03-04'}
+  body: '{"model":"claude-x","messages":[]}'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
+    body: '{"messages":[],"anthropic_version":"2026-10-21"}'
+---
+name: vertex maps an earlier client anthropic-version to vertex-2023-10-16
+request:
+  headers: {Anthropic-Version: '2023-06-01'}
+  body: '{"model":"claude-x","messages":[]}'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
+    body: '{"messages":[],"anthropic_version":"vertex-2023-10-16"}'
+---
+name: vertex maps an unreadable client anthropic-version to vertex-2023-10-16
+request:
+  headers: {Anthropic-Version: latest}
+  body: '{"model":"claude-x","messages":[]}'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
+    body: '{"messages":[],"anthropic_version":"vertex-2023-10-16"}'
 ---
 name: vertex sends no anthropic-version by default
 mocks:

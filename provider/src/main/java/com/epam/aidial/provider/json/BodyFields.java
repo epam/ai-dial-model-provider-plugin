@@ -150,7 +150,7 @@ public final class BodyFields {
         return null;
     }
 
-    public BodyFields set(String name, byte[] raw) {
+    public BodyFields setJson(String name, byte[] raw) {
         var field = new Field(name, raw, 0, raw.length);
         for (var i = 0; i < fields.size(); i++) {
             if (fields.get(i).name.equals(name)) {
@@ -162,8 +162,18 @@ public final class BodyFields {
         return this;
     }
 
-    public BodyFields set(String name, String json) {
-        return set(name, json.getBytes(StandardCharsets.UTF_8));
+    public BodyFields setJson(String name, String json) {
+        return setJson(name, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The value is quoted and escaped here. */
+    public BodyFields setString(String name, String value) {
+        byte[] quoted = JsonStringEncoder.getInstance().quoteAsUTF8(value);
+        var raw = new byte[quoted.length + 2];
+        raw[0] = '"';
+        System.arraycopy(quoted, 0, raw, 1, quoted.length);
+        raw[raw.length - 1] = '"';
+        return setJson(name, raw);
     }
 
     public BodyFields delete(String name) {

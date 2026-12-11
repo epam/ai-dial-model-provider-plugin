@@ -267,7 +267,7 @@ class BedrockRoutesTest {
                 seen.body(),
                 "Mantle takes the Messages API's body as it is");
         assertEquals("2023-06-01", seen.headers().get("Anthropic-Version"));
-        assertEquals("gzip", seen.headers().get("Accept-Encoding"));
+        assertNull(seen.headers().get("Accept-Encoding"));
         assertSigned(seen, "AKID", "eu-west-1", "bedrock-mantle");
     }
 

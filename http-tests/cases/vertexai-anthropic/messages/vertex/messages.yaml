@@ -51,7 +51,7 @@ mocks:
     headers:
       anthropic-foo: '1'
       anthropic-version: '2023-01-01'
-      accept-encoding: gzip
+      accept-encoding: {$absent: true}
       x-other: {$absent: true}
       x-upstream-*: {$absent: true}
 ---
@@ -65,11 +65,11 @@ request:
 mocks:
 - request: {headers: {content-type: application/json, accept: application/json}}
 ---
-name: vertex gzip relayed undecoded
+name: vertex asks the upstream for no compression, a compressed answer is relayed undecoded
 request:
   headers: {Accept-Encoding: gzip}
 mocks:
-- request: {headers: {accept-encoding: gzip}}
+- request: {headers: {accept-encoding: {$absent: true}}}
   response:
     headers: {Content-Type: application/json, Content-Encoding: gzip}
     # {"id":"m"} gzipped

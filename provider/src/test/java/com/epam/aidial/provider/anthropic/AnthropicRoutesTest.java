@@ -219,6 +219,22 @@ class AnthropicRoutesTest {
     }
 
     @Test
+    void requestAsksNoUpstreamForCompression() throws Exception {
+        var vertexHeaders =
+                Map.of("X-Upstream-Extra-Data", "{\"region\":\"global\",\"project\":\"p\"}", "Accept-Encoding", "gzip");
+        var keyHeaders = Map.of("X-Upstream-Key", "k", "Accept-Encoding", "gzip");
+
+        for (var headers : List.of(vertexHeaders, keyHeaders)) {
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":true}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a stream");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":false}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a whole answer");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "no stream member");
+        }
+    }
+
+    @Test
     void betaHeaderLines() throws Exception {
         var h = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Extra-Data", GCP)
@@ -273,7 +289,7 @@ class AnthropicRoutesTest {
         assertEquals("/anthropic/v1/messages", seen.path());
         assertEquals("fk", seen.headers().get("Api-Key"));
         assertEquals("fk", seen.headers().get("X-Api-Key"));
-        assertEquals("gzip", seen.headers().get("Accept-Encoding"));
+        assertNull(seen.headers().get("Accept-Encoding"));
         assertEquals("application/json", seen.headers().get("Content-Type"));
         assertEquals("application/json", seen.headers().get("Accept"));
         assertEquals(UpstreamClient.USER_AGENT, seen.headers().get("User-Agent"));

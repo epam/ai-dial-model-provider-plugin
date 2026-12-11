@@ -13,50 +13,713 @@
   </a>
 </h4>
 
-- [Overview](#overview)
-- [Connect to DIAL Core](#connect-to-dial-core)
-  - [1. Add the plugin to DIAL Core's image](#1-add-the-plugin-to-dial-cores-image)
-  - [2. Declare a plugin entry](#2-declare-a-plugin-entry)
-  - [3. Point models at the entry](#3-point-models-at-the-entry)
-- [Upstreams](#upstreams)
-- [Messages API for a Responses model](#messages-api-for-a-responses-model)
-- [Settings](#settings)
-- [Standalone service](#standalone-service)
-- [Limitations](#limitations)
-- [Development](#development)
-- [License](#license)
+A [DIAL Core plugin](https://github.com/epam/ai-dial-core/blob/development/docs/dynamic-settings/plugins.md) that
+forwards model requests to the LLM APIs of the clouds. It runs inside DIAL Core, with no extra HTTP hop.
 
----
-
-## Overview
-
-A DIAL Core plugin that forwards model requests to the LLM APIs of the clouds. It runs inside DIAL Core, with no extra
-HTTP hop.
-
-| API                                                                 | DIAL Core interface | Upstreams                                                       |
-| ------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------- |
-| Anthropic Messages (`/v1/messages`, `/count_tokens`)                | `anthropicMessages` | Anthropic API, Azure AI Foundry, Vertex AI, Bedrock             |
-| OpenAI Responses (create, retrieve, delete, cancel, `input_tokens`) | `openaiResponses`   | OpenAI, Azure OpenAI, Bedrock Mantle and Runtime, Alibaba Cloud |
+| API | DIAL Core interface | Upstreams |
+|---|---|---|
+| Anthropic Messages (`/v1/messages`, `/count_tokens`) | `anthropicMessages` | Anthropic API, Azure AI Foundry, Vertex AI, Bedrock |
+| OpenAI Responses (create, retrieve, delete, cancel, `input_tokens`) | `openaiResponses` | OpenAI, Azure OpenAI, Bedrock Mantle and Runtime, Alibaba Cloud |
 
 Requests go upstream as they are. Only the model name in the URL, the provider's version field, the credentials and
 unsupported beta flags change. The one exception: a model that only speaks the OpenAI Responses API can also be called
 with the Anthropic Messages API, which the plugin
-[translates](#messages-api-for-a-responses-model).
+[translates](#anthropic-messages-api-to-openai-responses-api).
 
 > [!WARNING]
 > Preview. Not yet proven in production. Settings, packaging and DIAL Core's plugin API may change between releases.
 > A plugin jar is built for one DIAL Core version.
 
-## Connect to DIAL Core
+- [Plugins](#plugins)
+  - [Model providers](#model-providers)
+    - [Bedrock](#bedrock)
+    - [Vertex AI](#vertex-ai)
+    - [OpenAI](#openai)
+    - [Shared settings](#shared-settings)
+  - [Translators](#translators)
+    - [Anthropic Messages API to OpenAI Responses API](#anthropic-messages-api-to-openai-responses-api)
+- [Deployment](#deployment)
+  - [Image](#image)
+  - [Plugin entries](#plugin-entries)
+  - [Models](#models)
+- [Limitations](#limitations)
+- [Development](#development)
+  - [Standalone service](#standalone-service)
+
+## Plugins
+
+The jar carries two DIAL Core plugins, which an entry of `plugins` in the DIAL Core config names by `pluginId`:
+
+| `pluginId` | An entry serves |
+|---|---|
+| `model-provider` | The requests of a model's interface, sent to a cloud. Its `adapter` setting says which cloud |
+| `translator` | The requests of a [DIAL Core translator](https://github.com/epam/ai-dial-core/blob/development/docs/dynamic-settings/translators.md), converted to another API |
+
+### Model providers
+
+An entry of the `model-provider` plugin has an `adapter`: `bedrock`, `vertexai` or `openai`. A model points its
+interfaces at the entry with `"baseUrl": "dial-plugin://<entry name>"` (an interface can have its own `base_url`
+instead), and its `upstreams` say where the request goes and how it
+is authorized:
+
+- `id` is required on every upstream. A call to an upstream without one answers `503` "Upstream is missing required id".
+- `interfaces` lists the APIs the upstream serves, each with the whole URL as its `endpoint`. A call on an API the
+  upstream does not list answers `502` "No route". DIAL Core still reads the older flat `endpoint` and
+  `responsesEndpoint`, which the examples here do not use.
+- `key` is the API key or token, the value itself: DIAL Core does not expand `${...}` in its config. Without a key the
+  adapter uses the credentials of the cloud (see each adapter below).
+- `extraData` is a JSON object the adapter reads (region, project, ...). `secretExtraData` takes the same members for
+  credentials, and DIAL Core merges the two.
+- An upstream with no URL (Bedrock, Vertex AI) is still needed: it holds the `extraData`. A model with no upstream
+  answers `500`.
+- A model with several upstreams is balanced by DIAL Core over them.
+- `overrideName` of the model is the model name in the cloud.
+
+Every config below is a piece to merge into the DIAL Core config. Open the ones you need.
+
+#### Bedrock
+
+Claude on Amazon Bedrock, or on the Anthropic API, through the Messages API (`anthropicMessages`).
+
+**Plugin entry**, with the region of the upstreams that name none:
+
+<details>
+<summary>DIAL Core config: Bedrock plugin entry (us-east-1)</summary>
+
+```json
+{
+  "plugins": {
+    "model-provider-bedrock": {
+      "pluginId": "model-provider",
+      "settings": { "adapter": "bedrock", "AWS_DEFAULT_REGION": "us-east-1" }
+    }
+  }
+}
+```
+
+</details>
+
+**Upstreams.** The adapter decides by the upstream:
+
+| Upstream | Upstream declaration | Credentials |
+|---|---|---|
+| Bedrock, invoke-model | no `key`; `extraData.region` | The AWS default chain of DIAL Core's environment: `AWS_*` variables, `AWS_PROFILE`, web identity, instance role |
+| Bedrock, static keys | no `key`; `secretExtraData.aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Those keys |
+| Bedrock, assumed role | no `key`; `extraData.aws_assume_role_arn` | The role, assumed with the credentials of the default chain. Static keys, if any are set, win and the role is ignored |
+| Bedrock, Mantle | no `key`; `extraData.claude_client`: `mantle` | As for invoke-model. The default client is `legacy` (invoke-model) |
+| Anthropic API | `key` | The key. The URL is `ANTHROPIC_BASE_URL` |
+
+`count_tokens` answers `404` on invoke-model. Static keys of the settings are cleared for an upstream by `null` for the
+three `aws_*` key members of its `extraData`, which a role needs when DIAL Core's environment has keys.
+
+<details>
+<summary>DIAL Core config: Claude on Bedrock, two upstreams (us-east-1, us-west-2), AWS credentials of the environment</summary>
+
+```json
+{
+  "models": {
+    "claude-sonnet-bedrock": {
+      "type": "chat",
+      "displayName": "Claude Sonnet (Bedrock)",
+      "overrideName": "global.anthropic.claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-bedrock",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        { "id": "bedrock-us-east", "extraData": { "region": "us-east-1" } },
+        { "id": "bedrock-us-west", "extraData": { "region": "us-west-2" } }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: Claude on Bedrock with static keys, an assumed role and Mantle; Claude on the Anthropic API</summary>
+
+```json
+{
+  "models": {
+    "claude-sonnet-bedrock-keys": {
+      "type": "chat",
+      "overrideName": "global.anthropic.claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-bedrock",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        {
+          "id": "bedrock-keys",
+          "extraData": { "region": "us-east-1" },
+          "secretExtraData": {
+            "aws_access_key_id": "<AWS access key id>",
+            "aws_secret_access_key": "<AWS secret access key>",
+            "aws_session_token": "<AWS session token, if the keys are temporary>"
+          }
+        }
+      ]
+    },
+    "claude-sonnet-bedrock-role": {
+      "type": "chat",
+      "overrideName": "global.anthropic.claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-bedrock",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        {
+          "id": "bedrock-role",
+          "extraData": {
+            "region": "us-east-1",
+            "aws_assume_role_arn": "arn:aws:iam::123456789012:role/bedrock-invoke"
+          }
+        }
+      ]
+    },
+    "claude-sonnet-bedrock-mantle": {
+      "type": "chat",
+      "overrideName": "anthropic.claude-sonnet-5",
+      "baseUrl": "dial-plugin://model-provider-bedrock",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        { "id": "bedrock-mantle", "extraData": { "region": "us-east-1", "claude_client": "mantle" } }
+      ]
+    },
+    "claude-sonnet-anthropic-api": {
+      "type": "chat",
+      "overrideName": "claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-bedrock",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [{ "id": "anthropic", "key": "<Anthropic API key>" }]
+    }
+  }
+}
+```
+
+</details>
+
+**Settings** of the entry (the shared ones are [below](#shared-settings)):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `AWS_DEFAULT_REGION` | unset | Region of an upstream with no `extraData.region`. With neither, the call answers `502` |
+| `AWS_CLAUDE_DEFAULT_CLIENT` | `legacy` | `legacy` (invoke-model) or `mantle`; `extraData.claude_client` wins |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ASSUME_ROLE_ARN` | unset | Credentials of an upstream whose `extraData` has none. Keep them in DIAL Core's environment |
+| `AWS_PROFILE` | unset | Profile of the AWS shared config, when `extraData` has no credentials |
+| `AWS_ENDPOINT_URL_STS`, `AWS_ENDPOINT_URL` | unset | STS endpoint for assuming roles |
+| `AWS_SESSION_TAGS` | unset | Object: tag key to `Bedrock.modelId` or `UserInfo.<path>`. Tags the session of an assumed role |
+| `ANTHROPIC_BEDROCK_BASE_URL`, `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` | per region | Base URLs of invoke-model and Mantle |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic API, for an upstream with a `key` |
+| `ANTHROPIC_MAX_CONNECTIONS`, `ANTHROPIC_POOL_TIMEOUT` | `1000`, `10` | Upstream calls in flight, and the seconds a call waits for a free slot before `503` (`0`: no wait) |
+| `REQUEST_TIMEOUT_SECONDS` | `600` | Wait for response headers and for each body read |
+
+#### Vertex AI
+
+Claude on Google Vertex AI, or on the Anthropic API, through the Messages API (`anthropicMessages`).
+
+**Plugin entry**, with the region and project of the upstreams that name none:
+
+<details>
+<summary>DIAL Core config: Vertex AI plugin entry (region global, project my-gcp-project)</summary>
+
+```json
+{
+  "plugins": {
+    "model-provider-vertexai": {
+      "pluginId": "model-provider",
+      "settings": {
+        "adapter": "vertexai",
+        "GCP_DEFAULT_REGION": "global",
+        "GCP_PROJECT_ID": "my-gcp-project"
+      }
+    }
+  }
+}
+```
+
+</details>
+
+**Upstreams.** The adapter decides by the upstream:
+
+| Upstream | Upstream declaration | Credentials |
+|---|---|---|
+| Vertex AI | no `key`; `extraData.region` and `extraData.project` | Google Application Default Credentials of DIAL Core's environment: one identity for all upstreams |
+| Anthropic API | `key` | The key. The URL is `ANTHROPIC_BASE_URL` |
+| Azure AI Foundry | an `anthropicMessages` `endpoint` ending in `/anthropic/v1/messages` | The `key`, else an Azure AD token |
+
+<details>
+<summary>DIAL Core config: Claude on Vertex AI, two upstreams (two projects), Google Application Default Credentials</summary>
+
+```json
+{
+  "models": {
+    "claude-sonnet-vertexai": {
+      "type": "chat",
+      "displayName": "Claude Sonnet (Vertex AI)",
+      "overrideName": "claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-vertexai",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        { "id": "vertexai-project-a", "extraData": { "region": "global", "project": "my-gcp-project-a" } },
+        { "id": "vertexai-project-b", "extraData": { "region": "global", "project": "my-gcp-project-b" } }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: Claude on the Anthropic API through the Vertex AI adapter</summary>
+
+```json
+{
+  "models": {
+    "claude-sonnet-anthropic-api-vertexai": {
+      "type": "chat",
+      "overrideName": "claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-vertexai",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [{ "id": "anthropic", "key": "<Anthropic API key>" }]
+    }
+  }
+}
+```
+
+</details>
+
+**Settings** of the entry (the shared ones are [below](#shared-settings)):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `GCP_DEFAULT_REGION` | unset | Region of an upstream with no `extraData.region` |
+| `GCP_PROJECT_ID` | unset | Project of an upstream with no `extraData.project` |
+| `GOOGLE_APPLICATION_CREDENTIALS` | unset | File of the credentials: a service account key, or an AWS workload identity file. Else Google's default lookup (`gcloud`, the metadata server) |
+| `GOOGLE_CLOUD_QUOTA_PROJECT` | unset | Quota project of the credentials |
+| `ANTHROPIC_VERTEX_BASE_URL` | per region | Vertex AI base URL |
+| `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic API, for an upstream with a `key` |
+| `HTTP_MAX_CONNECTIONS` | `250` | Upstream calls in flight |
+| `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |
+
+#### OpenAI
+
+The OpenAI Responses API (`openaiResponses`), and the Messages API (`anthropicMessages`) of Claude on Azure AI Foundry
+and on the Anthropic API.
+
+**Plugin entry:**
+
+<details>
+<summary>DIAL Core config: OpenAI plugin entry</summary>
+
+```json
+{
+  "plugins": {
+    "model-provider-openai": {
+      "pluginId": "model-provider",
+      "settings": { "adapter": "openai" }
+    }
+  }
+}
+```
+
+</details>
+
+**Upstreams.** The adapter decides by the `endpoint` of the upstream's interface. The Responses one ends in
+`/responses`, the Messages one has `/v1/messages` in it:
+
+| API | Upstream | `endpoint` | Credentials |
+|---|---|---|---|
+| Responses | OpenAI, vLLM, any v1 API | `https://<host>/v1/responses` | The `key` as a bearer token. `api.openai.com`, Alibaba Cloud and the `VLLM_DEPLOYMENTS` need one |
+| Responses | Azure OpenAI | `https://<resource>/openai/v1/responses` | The `key`, else an Azure AD token (`DefaultAzureCredential`: environment, managed identity, workload identity, ...) |
+| Responses | Azure OpenAI, versioned | `https://<resource>/openai/responses`, or `https://<resource>/openai/deployments/<name>/responses` | As above. The client's call carries the `api-version` query parameter, else `400` |
+| Responses | Bedrock Mantle | `https://bedrock-mantle.<region>.api.aws/v1/responses`: only its region counts | The `key` as a Bedrock API key, else `AWS_BEARER_TOKEN_BEDROCK`, else the AWS credentials (`secretExtraData`, settings, default chain) |
+| Responses | Bedrock Runtime | `https://bedrock-runtime.<region>.amazonaws.com/openai/v1/responses` | As Mantle |
+| Responses | Alibaba Cloud | `https://<host>/compatible-mode/v1/responses`, with `extraData.vendor`: `alibaba-cloud` | The `key`, required |
+| Messages | Azure AI Foundry | `https://<resource>/anthropic/v1/messages` | The `key`, else an Azure AD token |
+| Messages | Anthropic API | `https://api.anthropic.com/v1/messages` | The `key`, required |
+
+`extraData.headers_to_proxy` lists the client's headers to pass on. On Bedrock an empty `key` means the AWS default
+chain, whatever the `extraData` says.
+
+<details>
+<summary>DIAL Core config: GPT on Azure OpenAI, Responses API, two upstreams, API key</summary>
+
+```json
+{
+  "models": {
+    "gpt-5-responses": {
+      "type": "chat",
+      "displayName": "GPT-5 (Azure OpenAI)",
+      "overrideName": "gpt-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {}
+      },
+      "upstreams": [
+        {
+          "id": "azure-sweden",
+          "interfaces": {
+            "openaiResponses": { "endpoint": "https://contoso-sweden.openai.azure.com/openai/v1/responses" }
+          },
+          "key": "<Azure OpenAI API key>"
+        },
+        {
+          "id": "azure-east",
+          "interfaces": {
+            "openaiResponses": { "endpoint": "https://contoso-east.openai.azure.com/openai/v1/responses" }
+          },
+          "key": "<Azure OpenAI API key>"
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: GPT on Azure OpenAI, Responses API, no key (Azure AD token)</summary>
+
+```json
+{
+  "models": {
+    "gpt-5-responses-azure-ad": {
+      "type": "chat",
+      "overrideName": "gpt-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {}
+      },
+      "upstreams": [
+        {
+          "id": "azure",
+          "interfaces": {
+            "openaiResponses": { "endpoint": "https://contoso.openai.azure.com/openai/v1/responses" }
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: GPT on OpenAI and Qwen on Alibaba Cloud, Responses API, API key</summary>
+
+```json
+{
+  "models": {
+    "gpt-5-responses-openai": {
+      "type": "chat",
+      "overrideName": "gpt-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {}
+      },
+      "upstreams": [
+        {
+          "id": "openai",
+          "interfaces": { "openaiResponses": { "endpoint": "https://api.openai.com/v1/responses" } },
+          "key": "<OpenAI API key>"
+        }
+      ]
+    },
+    "qwen-responses-alibaba": {
+      "type": "chat",
+      "overrideName": "qwen3-max",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {}
+      },
+      "upstreams": [
+        {
+          "id": "alibaba",
+          "interfaces": {
+            "openaiResponses": { "endpoint": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/responses" }
+          },
+          "extraData": { "vendor": "alibaba-cloud" },
+          "key": "<Alibaba Cloud API key>"
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: GPT on Bedrock Mantle, Responses API, AWS credentials of the environment</summary>
+
+```json
+{
+  "models": {
+    "gpt-5-responses-bedrock": {
+      "type": "chat",
+      "overrideName": "openai.gpt-5.4",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {}
+      },
+      "upstreams": [
+        {
+          "id": "bedrock-mantle",
+          "interfaces": {
+            "openaiResponses": { "endpoint": "https://bedrock-mantle.us-east-1.api.aws/v1/responses" }
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: Claude on Azure AI Foundry and on the Anthropic API, Messages API, API key</summary>
+
+```json
+{
+  "models": {
+    "claude-sonnet-foundry": {
+      "type": "chat",
+      "displayName": "Claude Sonnet (Azure AI Foundry)",
+      "overrideName": "claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        {
+          "id": "azure",
+          "interfaces": {
+            "anthropicMessages": { "endpoint": "https://contoso.services.ai.azure.com/anthropic/v1/messages" }
+          },
+          "key": "<Azure AI Foundry API key>"
+        }
+      ]
+    },
+    "claude-sonnet-anthropic-api-openai": {
+      "type": "chat",
+      "overrideName": "claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        {
+          "id": "anthropic",
+          "interfaces": { "anthropicMessages": { "endpoint": "https://api.anthropic.com/v1/messages" } },
+          "key": "<Anthropic API key>"
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+A model whose upstream speaks only the Responses API can serve the Messages API too: see
+[translators](#anthropic-messages-api-to-openai-responses-api).
+
+**Settings** of the entry (the shared ones are [below](#shared-settings)):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `HTTP_MAX_CONNECTIONS` | `1000` | Upstream calls in flight |
+| `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |
+| `SSE_HEARTBEAT_INTERVAL` | `0` (off) | Seconds of silence in a Responses stream before a `: ping` |
+| `AZURE_OPEN_AI_SCOPE` | `https://cognitiveservices.azure.com/.default` | Scope of the Azure AD token |
+| `AWS_BEDROCK_BASE_URL` | unset | Bedrock Mantle base URL |
+| `AWS_BEARER_TOKEN_BEDROCK` | unset | Bedrock bearer token, for an upstream with no `key` |
+| `VLLM_DEPLOYMENTS`, `QWEN3_ASR_VLLM_DEPLOYMENTS` | unset | Comma-separated models that need a `key`, else `401` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ASSUME_ROLE_ARN` | unset | AWS credentials of a Bedrock upstream whose `extraData` has none, like the [Bedrock](#bedrock) ones |
+
+#### Shared settings
+
+Every entry takes these, with the `adapter`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `http_proxy`, `https_proxy`, `no_proxy` | unset | Proxy for upstream calls. In the process environment, the upper-case name is read when the lower-case one is not set |
+| `DIAL_URL` | unset | DIAL Core URL of the standalone service. The plugin calls DIAL Core through its host and does not read it |
+
+How settings are read:
+
+- Only the names of the tables are accepted. A value is an integer (the connection, timeout and heartbeat settings), an
+  object of strings (`AWS_SESSION_TAGS`) or a string (the rest). `null` is the same as leaving the setting out.
+- A setting left out of the entry comes from DIAL Core's environment. **Keep credentials there**: DIAL Core returns
+  settings as written through its API. The cloud SDKs also read their own variables from it: the AWS default chain
+  (`AWS_PROFILE`, web identity, instance credentials), Azure's `DefaultAzureCredential` and Google's application default
+  credentials.
+- DIAL Core checks the settings against the JSON Schema of the plugin, which it lists at
+  `GET /v1/admin/plugin-providers`.
+- Settings apply from the next request, with no restart.
+
+### Translators
+
+An entry of the `translator` plugin converts the requests of a DIAL Core translator to another API and calls DIAL Core
+back, in its own process, for the deployment's own API. It has one setting, the `direction` of the translation.
+
+#### Anthropic Messages API to OpenAI Responses API
+
+A model whose upstream speaks only the OpenAI Responses API (Azure OpenAI, Bedrock Mantle, ...) can be called with the
+Anthropic Messages API, so that a client such as Claude Code works with it. The request, the answer and the stream are
+translated. What is translated, what is dropped (thinking blocks of another model's signature, `cache_control`,
+`blocked_domains` and more), and every failure are in
+[docs/messages-to-responses-translation.md](docs/messages-to-responses-translation.md).
+
+##### Auto translation
+
+There is nothing to declare. The `openai` adapter looks at the `endpoint` of the upstream's `anthropicMessages`
+interface on each Messages request: one ending in `/responses` is translated, one with `/v1/messages` in it is passed
+through. So a Responses deployment serves the Messages API as well, once its `anthropicMessages` interface points at
+the `openai` entry and the upstream gives it the Responses URL:
+
+<details>
+<summary>DIAL Core config: GPT on Azure OpenAI, Responses API + Messages API (translated by the plugin), API key</summary>
+
+```json
+{
+  "models": {
+    "gpt-5": {
+      "type": "chat",
+      "displayName": "GPT-5 (Azure OpenAI)",
+      "overrideName": "gpt-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {},
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        {
+          "id": "azure",
+          "interfaces": {
+            "openaiResponses": { "endpoint": "https://contoso.openai.azure.com/openai/v1/responses" },
+            "anthropicMessages": { "endpoint": "https://contoso.openai.azure.com/openai/v1/responses" }
+          },
+          "key": "<Azure OpenAI API key>"
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+##### Manual translation
+
+DIAL Core's own _translator_ contract: the model's Messages interface is a translator, and the Responses call goes to
+DIAL Core itself (the model is the deployment `out`). Three pieces:
+
+1. The plugin entry, with the one `direction` there is:
+
+   <details>
+   <summary>DIAL Core config: translator plugin entry (Messages API to Responses API)</summary>
+
+   ```json
+   {
+     "plugins": {
+       "anthropic-to-responses": {
+         "pluginId": "translator",
+         "settings": { "direction": "anthropicMessagesToOpenaiResponses" }
+       }
+     }
+   }
+   ```
+
+   </details>
+
+2. The [DIAL Core translator](https://github.com/epam/ai-dial-core/blob/development/docs/dynamic-settings/translators.md),
+   whose `baseUrl` names the plugin entry:
+
+   <details>
+   <summary>DIAL Core config: translator (Messages API to Responses API) served by the plugin</summary>
+
+   ```json
+   {
+     "translators": {
+       "anthropicMessagesToOpenaiResponses": {
+         "in": "anthropicMessages",
+         "out": "openaiResponses",
+         "baseUrl": "dial-plugin://anthropic-to-responses"
+       }
+     }
+   }
+   ```
+
+   </details>
+
+3. The model: its `anthropicMessages` interface is in `translator` mode and names the translator. The model serves the
+   Responses API itself, pass-through (that is what the translator calls back), so the upstream lists only
+   `openaiResponses`. `translator` is the translator's name as a string: an object there is read as an inline
+   definition (`in`, `out`, `baseUrl`), not as a reference:
+
+   <details>
+   <summary>DIAL Core config: GPT on Azure OpenAI, Responses API + Messages API (DIAL Core translator), API key</summary>
+
+   ```json
+   {
+     "models": {
+       "gpt-5-translator": {
+         "type": "chat",
+         "displayName": "GPT-5 (Azure OpenAI)",
+         "overrideName": "gpt-5",
+         "baseUrl": "dial-plugin://model-provider-openai",
+         "interfaces": {
+           "openaiResponses": {},
+           "anthropicMessages": {
+             "mode": "translator",
+             "translator": "anthropicMessagesToOpenaiResponses"
+           }
+         },
+         "upstreams": [
+           {
+             "id": "azure",
+             "interfaces": {
+               "openaiResponses": { "endpoint": "https://contoso.openai.azure.com/openai/v1/responses" }
+             },
+             "key": "<Azure OpenAI API key>"
+           }
+         ]
+       }
+     }
+   }
+   ```
+
+   </details>
+
+The standalone service serves the same at `POST /openaiResponses/anthropic/v1/messages`, as a translator whose `baseUrl`
+is `<this service>/openaiResponses`; it calls `<DIAL_URL>openai/v1/responses` with the caller's key.
+
+## Deployment
 
 Needs a DIAL Core version with the
 [plugin API](https://github.com/epam/ai-dial-core/blob/development/docs/dynamic-settings/plugins.md).
 
-### 1. Add the plugin to DIAL Core's image
+### Image
 
 The plugin is published as an image with the jar only:
-[`epam/ai-dial-model-provider-plugin`](https://hub.docker.com/r/epam/ai-dial-model-provider-plugin).
-Copy it into a plugin directory of DIAL Core's image, `/app/plugins/<group>/<plugin>/`:
+[`epam/ai-dial-model-provider-plugin`](https://hub.docker.com/r/epam/ai-dial-model-provider-plugin). Its jar lives in a
+plugin directory of DIAL Core's image, `/app/plugins/<group>/<plugin>/`:
 
 ```dockerfile
 FROM epam/ai-dial-model-provider-plugin:<version> AS model-provider-plugin
@@ -65,7 +728,7 @@ FROM epam/ai-dial-core:<DIAL Core version>
 COPY --from=model-provider-plugin / /app/plugins/custom/model-provider/
 ```
 
-On Kubernetes 1.35+ you can mount the image as a volume instead
+On Kubernetes 1.35+ the image can be mounted as a volume instead
 ([dial-core Helm chart](https://github.com/epam/ai-dial-helm/blob/main/charts/dial-core/README.md)):
 
 ```yaml
@@ -81,262 +744,25 @@ core:
       readOnly: true
 ```
 
-- Replace the jar on upgrade. Two copies of it stop DIAL Core.
-- Never put a jar directly in `/app/plugins` or `/app/plugins/custom`, and never mount over `/app/plugins`.
+- One copy of the jar stays in the directory: a new version replaces it, and two copies stop DIAL Core.
+- A jar is never directly in `/app/plugins` or `/app/plugins/custom`, and nothing is mounted over `/app/plugins`.
+- A plugin jar is built for one DIAL Core version. A new jar takes a restart.
 
-### 2. Declare a plugin entry
+### Plugin entries
 
-One entry per adapter you use:
+- There is one `model-provider` entry per adapter in use (more, when the settings differ), and one `translator` entry
+  per direction.
+- A plugin URL, `dial-plugin://<entry name>`, names an entry.
+- The settings are those of the [model provider](#model-providers) tables, and are checked when the config is read. How
+  they are read is under [Shared settings](#shared-settings).
 
-```json
-{
-  "plugins": {
-    "model-provider-bedrock": {
-      "pluginId": "model-provider",
-      "settings": { "adapter": "bedrock", "HTTP_MAX_CONNECTIONS": 2000 }
-    },
-    "model-provider-openai": {
-      "pluginId": "model-provider",
-      "settings": { "adapter": "openai" }
-    }
-  }
-}
-```
+### Models
 
-- `adapter` is `openai`, `vertexai` or `bedrock`. It decides how the upstream is chosen
-  (see [Upstreams](#upstreams)).
-- A translator is an entry of its own plugin, `translator`, with its own settings: see
-  [Messages API for a Responses model](#messages-api-for-a-responses-model).
-- Other settings are the [variables](#settings) the plugin reads, by name, and no other name is accepted. A variable
-  is an integer (the connection, timeout and heartbeat settings), an object of strings (`AWS_SESSION_TAGS`) or a string
-  (the rest). `null` is the same as leaving the variable out.
-- DIAL Core checks an entry's settings against the plugin's JSON Schema, which it lists at
-  `GET /v1/admin/plugin-providers`.
-- Variables not set here come from DIAL Core's environment. **Keep credentials there**: DIAL Core returns settings
-  as written through its API.
-- Settings apply from the next request, no restart. A new jar needs a restart.
-
-### 3. Point models at the entry
-
-Set the interface's `base_url` to `dial-plugin://<entry name>`. The model's `upstreams` stay as they are:
-
-```json
-{
-  "models": {
-    "claude-sonnet-bedrock": {
-      "type": "chat",
-      "displayName": "Claude Sonnet (Bedrock)",
-      "overrideName": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
-      "interfaces": {
-        "anthropicMessages": {
-          "base_url": "dial-plugin://model-provider-bedrock"
-        }
-      }
-    },
-    "gpt-5": {
-      "type": "chat",
-      "interfaces": {
-        "openaiResponses": { "base_url": "dial-plugin://model-provider-openai" }
-      },
-      "upstreams": [
-        {
-          "endpoint": "https://contoso.openai.azure.com/openai/v1/responses",
-          "key": "AZURE_OPENAI_KEY"
-        }
-      ]
-    }
-  }
-}
-```
-
-- A plugin URL works only in the platform config, as an interface's `base_url` or a model's `baseUrl`.
-- A missing entry answers `502`.
-- To roll back, put the HTTP base URL back.
-
-## Upstreams
-
-The upstream stays in the model's `upstreams`: `endpoint`, `key` and `extraData`.
-DIAL Core passes them to the plugin. The adapter decides which upstreams it accepts.
-
-Anthropic Messages:
-
-| Upstream         | `openai`                                      | `vertexai`                                                                  | `bedrock`                                                                               |
-| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Anthropic API    | any endpoint up to `/v1/messages`             | key set                                                                     | key set                                                                                 |
-| Azure AI Foundry | Azure host with a base ending in `/anthropic` | endpoint ending in `/anthropic/v1/messages`                                 | no                                                                                      |
-| Vertex AI        | no                                            | no key: Google credentials, region and project from `extraData` or settings | no                                                                                      |
-| Bedrock          | no                                            | no                                                                          | no key: invoke-model or Mantle, region and AWS credentials from `extraData` or settings |
-
-OpenAI Responses, `openai` adapter only. The endpoint must end in `/responses`:
-
-- OpenAI and other v1 endpoints
-- Azure OpenAI, with its `api-version`
-- Bedrock Mantle and Runtime
-- Alibaba Cloud (`extraData` `vendor`)
-
-Without a key, the plugin uses an Azure AD token (Azure) or AWS credentials (Bedrock).
-
-Vertex AI example: use the `vertexai` adapter, put the model name in `overrideName`, and set the region and project
-in `GCP_DEFAULT_REGION` and `GCP_PROJECT_ID` (or in `extraData`: `{"region": …, "project": …}`).
-
-## Messages API for a Responses model
-
-A model whose upstream speaks only the OpenAI Responses API (Azure OpenAI, Bedrock Mantle, ...) can be called with the
-Anthropic Messages API, so that a client such as Claude Code works with it. The plugin translates the request, the
-answer and the stream. It is always on and there is nothing to set: the `openai` adapter looks at the endpoint of the
-upstream of each Messages request, and an endpoint ending in `/responses` is translated (one with `/v1/messages` in it
-is passed through, as always). Point the model's `anthropicMessages` interface at the `openai` entry, with the
-`upstreams` of the Responses model:
-
-```json
-{
-  "models": {
-    "gpt-5": {
-      "type": "chat",
-      "interfaces": {
-        "anthropicMessages": { "base_url": "dial-plugin://model-provider-openai" },
-        "openaiResponses": { "base_url": "dial-plugin://model-provider-openai" }
-      },
-      "upstreams": [
-        { "endpoint": "https://contoso.openai.azure.com/openai/v1/responses", "key": "AZURE_OPENAI_KEY" }
-      ]
-    }
-  }
-}
-```
-
-Another way is DIAL Core's *translator* contract, where the model's Messages interface is a translator and the Responses
-call goes to DIAL Core itself (the model is then the deployment `out`). The plugin entry, of the `translator` plugin, has
-one setting, the `direction` of the translation; the one there is is `anthropicMessagesToOpenaiResponses`.
-
-1. Declare the plugin entry:
-
-   ```json
-   {
-     "plugins": {
-       "anthropic-to-responses": {
-         "pluginId": "translator",
-         "settings": { "direction": "anthropicMessagesToOpenaiResponses" }
-       }
-     }
-   }
-   ```
-
-2. Declare the [DIAL Core translator](https://github.com/epam/ai-dial-core/blob/development/docs/dynamic-settings/translators.md)
-   whose `baseUrl` names the plugin entry:
-
-   ```json
-   {
-     "translators": {
-       "anthropicMessagesToOpenaiResponses": {
-         "in": "anthropicMessages",
-         "out": "openaiResponses",
-         "baseUrl": "dial-plugin://anthropic-to-responses"
-       }
-     }
-   }
-   ```
-
-3. Reference the translator from the model's `anthropicMessages` interface. The model serves the Responses API itself,
-   pass-through (that is what the translator calls back):
-
-   ```json
-   {
-     "models": {
-       "gpt-5-mini": {
-         "type": "chat",
-         "overrideName": "gpt-5-mini",
-         "interfaces": {
-           "openaiResponses": { "base_url": "dial-plugin://model-provider-openai" },
-           "anthropicMessages": {
-             "mode": "translator",
-             "translator": "anthropicMessagesToOpenaiResponses"
-           }
-         },
-         "upstreams": [
-           {
-             "endpoint": "https://contoso.openai.azure.com/openai/v1/responses",
-             "key": "AZURE_OPENAI_KEY"
-           }
-         ]
-       }
-     }
-   }
-   ```
-
-The standalone service serves the same at `POST /openaiResponses/anthropic/v1/messages`, as a translator whose `baseUrl`
-is `<this service>/openaiResponses`; it calls `<DIAL_URL>openai/v1/responses` with the caller's key.
-
-What is translated, what is dropped (thinking blocks of another model's signature, `cache_control`, `blocked_domains`
-and more), and every failure are in [docs/messages-to-responses-translation.md](docs/messages-to-responses-translation.md).
-
-## Settings
-
-Set them in the plugin entry or in DIAL Core's environment. The cloud SDKs also read their own variables from there:
-the AWS default chain (`AWS_PROFILE`, web identity, instance credentials), Azure's `DefaultAzureCredential` and
-Google's application default credentials.
-
-| Variable                                                                                 | Adapter           | Default                                        | Meaning                                                                                             |
-| ---------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `HTTP_MAX_CONNECTIONS`                                                                   | openai, vertexai  | `1000`, `250`                                  | Upstream calls in flight per adapter                                                                |
-| `HTTP_POOL_TIMEOUT`                                                                      | openai, vertexai  | `10`                                           | Seconds a call waits for a free slot, then `503`. `0`: no limit                                     |
-| `ANTHROPIC_MAX_CONNECTIONS`, `ANTHROPIC_POOL_TIMEOUT`                                    | bedrock           | `1000`, `10`                                   | The same                                                                                            |
-| `REQUEST_TIMEOUT_SECONDS`                                                                | bedrock           | `600`                                          | Wait for response headers and for each body read                                                    |
-| `SSE_HEARTBEAT_INTERVAL`                                                                 | openai            | `0` (off)                                      | Seconds of silence in a Responses stream before a `: ping`                                          |
-| `http_proxy`, `https_proxy`, `no_proxy`                                                  | all               | unset                                          | Proxy for upstream calls. In the process environment, the upper-case name is read when the lower-case one is not set |
-| `DIAL_URL`                                                                               | all               | unset                                          | DIAL Core URL of the standalone service: it fetches the user info for `UserInfo.*` session tags there, and calls back the translator, so it is required for them. The plugin calls DIAL Core through its host and does not read it |
-| `AZURE_OPEN_AI_SCOPE`                                                                    | openai            | `https://cognitiveservices.azure.com/.default` | Scope of the Azure AD token                                                                         |
-| `AWS_BEDROCK_BASE_URL`, `AWS_BEARER_TOKEN_BEDROCK`                                       | openai            | unset                                          | Bedrock Mantle base URL and bearer token, for Responses                                             |
-| `VLLM_DEPLOYMENTS`, `QWEN3_ASR_VLLM_DEPLOYMENTS`                                         | openai            | unset                                          | Comma-separated models that need an `X-Upstream-Key`, else `401`                                    |
-| `ANTHROPIC_BASE_URL`                                                                     | vertexai, bedrock | `https://api.anthropic.com`                    | Anthropic API used with a key                                                                       |
-| `GCP_DEFAULT_REGION`, `GCP_PROJECT_ID`                                                   | vertexai          | unset                                          | Region and project when `extraData` has none                                                        |
-| `ANTHROPIC_VERTEX_BASE_URL`                                                              | vertexai          | per region                                     | Vertex AI base URL                                                                                  |
-| `GOOGLE_APPLICATION_CREDENTIALS`                                                         | vertexai          | unset                                          | Application default credentials, or an AWS workload identity file                                   |
-| `GOOGLE_CLOUD_QUOTA_PROJECT`                                                             | vertexai          | unset                                          | Quota project of the credentials                                                                    |
-| `AWS_DEFAULT_REGION`                                                                     | bedrock           | unset                                          | Region when `extraData` has none                                                                    |
-| `AWS_CLAUDE_DEFAULT_CLIENT`                                                              | bedrock           | `legacy`                                       | `legacy` (invoke-model) or `mantle`                                                                 |
-| `ANTHROPIC_BEDROCK_BASE_URL`, `ANTHROPIC_BEDROCK_MANTLE_BASE_URL`                        | bedrock           | per region                                     | invoke-model and Mantle base URLs                                                                   |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ASSUME_ROLE_ARN` | bedrock           | unset                                          | AWS credentials when `extraData` has none. Otherwise the SDK's default chain                        |
-| `AWS_ENDPOINT_URL_STS`, `AWS_ENDPOINT_URL`                                               | bedrock           | unset                                          | STS endpoint for assuming roles                                                                     |
-| `AWS_SESSION_TAGS`                                                                       | bedrock           | unset                                          | JSON object: tag key to `Bedrock.modelId` or `UserInfo.<path>`. Tags the session of an assumed role |
-
-## Standalone service
-
-The same code can also run as a separate service next to DIAL Core. It is optional.
-
-```sh
-docker build -t ai-dial-model-provider .
-docker run --rm -p 5000:5000 --env-file .env ai-dial-model-provider
-```
-
-Set the interface's `base_url` to `http://<host>:5000/compat/<adapter>`. Plugin and service answer the same requests
-the same way, so a model moves between them by changing the `base_url` only:
-
-| Plugin                                 | Service                                     |
-| -------------------------------------- | ------------------------------------------- |
-| `dial-plugin://model-provider-bedrock` | `http://model-provider:5000/compat/bedrock` |
-
-Paths served. Everything else answers `404 {"detail":"Not Found"}`:
-
-| Path                                                                        | Served                                       |
-| --------------------------------------------------------------------------- | -------------------------------------------- |
-| `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages`              | Messages API, streamed or whole              |
-| `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages/count_tokens` | Token counts (`404` on Bedrock invoke-model) |
-| `POST /compat/openai/openai/v1/responses`                                   | Responses API: create, streamed or whole     |
-| `POST /openaiResponses/anthropic/v1/messages`                               | Messages API over DIAL Core's Responses API  |
-| `POST …/responses/input_tokens`                                             | Input token count                            |
-| `GET`, `DELETE …/responses/{id}`, `POST …/responses/{id}/cancel`            | Retrieve, delete, cancel                     |
-| `GET /health`                                                               | Health check                                 |
-
-Service-only variables:
-
-| Variable               | Default | Meaning                                                                                                                                                                                             |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                 | `5000`  | Listening port                                                                                                                                                                                      |
-| `LOG_LEVEL`            | `INFO`  | Log level                                                                                                                                                                                           |
-| `OTEL_TRACES_EXPORTER` | unset   | Tracing is off unless set (`otlp`, `console`). Other `OTEL_*` variables go to the OpenTelemetry SDK. Traces only. The plugin has no such setting: its upstream calls are spans of DIAL Core's trace |
-| `USE_SYSTEM_CA_CERTS`  | unset   | Import `/certificates/*.crt` at start                                                                                                                                                               |
-| `JAVA_OPTS`            | unset   | JVM flags, for example `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError`                                                                                                                        |
+- An interface of a model is served by the plugin when its `base_url` (or the model's `baseUrl`, for an interface with none) is a plugin
+  URL, and by a translator when its `mode` is `translator`.
+- A plugin URL works only in the platform config. A URL of a missing entry answers `502`.
+- The model's `upstreams` stay as they are. The adapter decides which it accepts.
+- To roll back, the HTTP base URL goes back in place of the plugin URL.
 
 ## Limitations
 
@@ -376,18 +802,41 @@ Tests against live clouds: [`integration-tests`](integration-tests/README.md).
 
 CI runs `make lint test`, then builds the plugin image and publishes it to Docker Hub.
 
-## License
+### Standalone service
 
-Copyright (C) 2026 EPAM Systems
+The same code can also run as a separate service next to DIAL Core. It is optional.
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
+```sh
+docker build -t ai-dial-model-provider .
+docker run --rm -p 5000:5000 --env-file .env ai-dial-model-provider
+```
 
-http://www.apache.org/licenses/LICENSE-2.0
+Set the model's `baseUrl` (or the interface's `base_url`) to `http://<host>:5000/compat/<adapter>`. Plugin and service answer the same requests
+the same way, so a model moves between them by changing the base URL only:
 
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
+| Plugin | Service |
+|---|---|
+| `dial-plugin://model-provider-bedrock` | `http://model-provider:5000/compat/bedrock` |
+
+Paths served. Everything else answers `404 {"detail":"Not Found"}`:
+
+| Path | Served |
+|---|---|
+| `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages` | Messages API, streamed or whole |
+| `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages/count_tokens` | Token counts (`404` on Bedrock invoke-model) |
+| `POST /compat/openai/openai/v1/responses` | Responses API: create, streamed or whole |
+| `POST /openaiResponses/anthropic/v1/messages` | Messages API over DIAL Core's Responses API |
+| `POST …/responses/input_tokens` | Input token count |
+| `GET`, `DELETE …/responses/{id}`, `POST …/responses/{id}/cancel` | Retrieve, delete, cancel |
+| `GET /health` | Health check |
+
+The service reads the same variables as the plugin's settings, from its environment, and `DIAL_URL`: it fetches the user
+info for `UserInfo.*` session tags there, and calls back the translator, so it is required for them. More variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | `5000` | Listening port |
+| `LOG_LEVEL` | `INFO` | Log level |
+| `OTEL_TRACES_EXPORTER` | unset | Tracing is off unless set (`otlp`, `console`). Other `OTEL_*` variables go to the OpenTelemetry SDK. Traces only. The plugin has no such setting: its upstream calls are spans of DIAL Core's trace |
+| `USE_SYSTEM_CA_CERTS` | unset | Import `/certificates/*.crt` at start |
+| `JAVA_OPTS` | unset | JVM flags, for example `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` |

@@ -19,16 +19,16 @@ http-tests/
 
 The service serves the Anthropic Messages API passthrough (`/anthropic/v1/messages`, `/count_tokens` below each
 mount) and the OpenAI Responses API passthrough (below the openai mount). The suite's prefix (`openai-*`, `vertexai-*`,
-`bedrock-*`) names the mount the case runs against. `OpenAiResponsesCasesTest` runs the cases of the Responses routes
-(`ResponsesRoutes.BASES` and below), `MessagesToResponsesCasesTest` those of the suite `translate`, and `AnthropicCasesTest` runs every other case, as written. A new case for a
+`bedrock-*`) names the mount the case runs against. `OpenAiResponsesCasesTest` runs the cases of the Responses routes of the openai mount
+(`ResponsesRoutes.BASES` and below; below the `vertexai` and `bedrock` mounts they are translated, and run with those mounts' cases), `MessagesToResponsesCasesTest` those of the suite `translate`, and `AnthropicCasesTest` runs every other case, as written. A new case for a
 served route goes in a suite named for its mount.
 
 | Suite | What it covers |
 | --- | --- |
 | `openai-responses` | the `/responses` routes (create, input_tokens, by id): endpoint selection and URLs, query and api-version, headers and extra data, body validation and forwarding, cache affinity, streams, relayed errors, sub-resources and route matching, the key and Azure AD token, the order of checks, Azure, Bedrock Mantle (not Runtime: its host cannot be a mock) |
 | `openai-anthropic` | the Messages API through a provider named by `X-Upstream-Endpoint`: forwarding, cache affinity headers, streams, upstream errors, request validation, refused configuration, Azure AD failures |
-| `vertexai-anthropic` | Vertex AI, Azure Foundry and the platform behind the vertexai mount: URLs, body shaping, auth, streams, upstream errors, the beta flags and server tools dropped per cloud, validation |
-| `bedrock-anthropic` | Bedrock invoke-model (its event stream decoded to SSE, and cut half way), Mantle and the platform behind the bedrock mount: the same topics, SigV4, `_files/*.bin` event streams |
+| `vertexai-anthropic` | Vertex AI, Azure Foundry and the platform behind the vertexai mount: URLs, body shaping, auth, streams, upstream errors, the beta flags and server tools dropped per cloud, validation; `responses/`: the Responses API translated to the Messages API, called on Vertex AI |
+| `bedrock-anthropic` | Bedrock invoke-model (its event stream decoded to SSE, and cut half way), Mantle and the platform behind the bedrock mount: the same topics, SigV4, `_files/*.bin` event streams; `responses/`: the Responses API translated to the Messages API, called on invoke-model |
 | `translate` | the Messages API served for a Responses API upstream (`MessagesToResponsesCasesTest`): the request and the answer translated, one member at a time, streams, cache affinity, failures. `translate/_scenarios` are written once and run in every mode: `translate/adapter` (the openai mount calls the Responses route) and `translate/service` (`/openaiResponses` calls DIAL Core back over HTTP) and `translate/plugin` (a plugin entry calls DIAL Core through its host; `PluginCasesTest` in the plugin module, whose host calls the mock DIAL Core); each mode's directory has its `base.yaml` and thin files that include the scenarios with `mode` set (it prefixes the case names). Only what is of one mode is in its directory |
 | `openai-removed`, `vertexai-removed`, `bedrock-removed` | a handful of unserved routes (chat completions, embeddings, tokenize, configuration, the model list): each answers `404 {"detail":"Not Found"}` and calls nothing |
 
@@ -202,7 +202,13 @@ dispatches an event, and transport chunks do not matter. `sse` holds:
     `function.name`, the `function.arguments` fragments concatenated), as an array ordered by index;
   - `last_value`: the last non-null value at `path` (`usage`);
   - `last_event`: `equals` is an event expectation for the last event (`{data: '[DONE]'}`);
-  - `count`: the number of events.
+  - `count`: the number of events;
+  - `increasing`: whether the numbers at `path` (`sequence_number`), one in every event whose data is JSON, are
+    strictly increasing from 0 (`equals: true`; an event without a number makes it false);
+  - `collect`: the values at `path` in the events whose data is JSON and holds one, in order, as an array (every
+    `item_id` of the stream);
+  - `types`: the `type` members of the events whose data is JSON, in order (`null` for an event with none): the shape
+    of a stream without spelling out its events.
 
   A runner may register more (the Java runner's `HttpTestRunner.aggregate`).
 

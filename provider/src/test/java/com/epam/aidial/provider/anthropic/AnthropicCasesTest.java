@@ -1,5 +1,6 @@
 package com.epam.aidial.provider.anthropic;
 
+import com.epam.aidial.provider.ModelProviders;
 import com.epam.aidial.provider.api.Handler;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
@@ -7,7 +8,7 @@ import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.AzureTokens;
-import com.epam.aidial.provider.credentials.SessionTags;
+import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.testing.http.CasesServer;
 import com.epam.aidial.provider.testing.http.HttpTestRunner;
 import com.epam.aidial.provider.testing.http.SupportedRoutes;
@@ -37,8 +38,9 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
  * its failure, wins; neither, a failure too); {@code aws_access_key_id}, the access key of the default credential
  * chain ({@code AKID} by default).
  *
- * <p>Every case runs as written but those of the Responses API ({@code OpenAiResponsesCasesTest}); the cases of the
- * routes the service does not serve (suites <code>*-removed</code>) expect the {@code 404}, no call sent.
+ * <p>Every case runs as written but those of the Responses API of the openai mount ({@code
+ * OpenAiResponsesCasesTest}); the cases of the routes the service does not serve (suites <code>*-removed</code>)
+ * expect the {@code 404}, no call sent.
  */
 class AnthropicCasesTest {
 
@@ -83,34 +85,28 @@ class AnthropicCasesTest {
                 config,
                 () -> StaticCredentialsProvider.create(AwsBasicCredentials.create(
                         stubs.path("aws_access_key_id").asText("AKID"), "s")));
-        AnthropicTargets.Resolver resolver;
-        Limits connections;
-        switch (adapter) {
-            case "openai" -> {
-                resolver = AnthropicTargets.openai();
-                connections = config.openai();
-            }
-            case "vertexai" -> {
-                resolver = AnthropicTargets.vertexai(config);
-                connections = config.vertexai();
-            }
-            default -> {
-                resolver = AnthropicTargets.bedrock(config, aws, SessionTags.of(config, new DialApi(vertx)));
-                connections = config.bedrock();
-            }
-        }
+        var dial = new DialApi(vertx);
+        Limits connections =
+                switch (adapter) {
+                    case "openai" -> config.openai();
+                    case "vertexai" -> config.vertexai();
+                    default -> config.bedrock();
+                };
         UpstreamClient client =
                 server.own(new UpstreamClient(vertx, config.proxies(), connections), UpstreamClient::close);
-        return Routes.of(new AnthropicRoutes(
-                "/compat/" + adapter,
-                resolver,
-                client,
-                new AzureAd(
-                        (scope, aborted) -> azureAdToken(stubs),
-                        stubs.path("azure_scope").asText()),
-                aborted ->
-                        Future.succeededFuture(stubs.path("google_access_token").asText()),
-                Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC)));
+        var azure = new AzureAd(
+                (scope, aborted) -> azureAdToken(stubs),
+                stubs.path("azure_scope").asText());
+        GoogleTokenSource google = aborted ->
+                Future.succeededFuture(stubs.path("google_access_token").asText());
+        var clock = Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC);
+        var prefix = "/compat/" + adapter;
+        return switch (adapter) {
+            case "openai" ->
+                Routes.of(new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, clock));
+            case "vertexai" -> ModelProviders.vertexaiMount(config, prefix, client, azure, google, clock);
+            default -> ModelProviders.bedrockMount(config, prefix, client, azure, google, aws, dial, clock);
+        };
     }
 
     private static Future<String> azureAdToken(JsonNode stubs) {

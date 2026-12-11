@@ -1,0 +1,4 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case_body(mode, "a ping after message_start is a comment line and one before it says nothing",
+    s.ping() ~ ", " ~ s.start() ~ ", " ~ s.ping() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    "(?s)^event: response\\.created\\n" ~ s.line ~ "event: response\\.in_progress\\n" ~ s.line ~ ": ping\\n\\nevent: response\\.output_item\\.added\\n(?!.*: ping)") }}

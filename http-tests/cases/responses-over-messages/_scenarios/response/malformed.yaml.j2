@@ -1,0 +1,76 @@
+# An answer of the upstream that is not a Message: a generic 500, never the detail. And what is not read does not fail.
+{% macro fails() %}expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}{% endmacro %}
+{% for what, body in [
+  ("an empty body", ""),
+  ("an HTML page", "<html><body>Bad gateway</body></html>"),
+  ("a JSON that is cut", "{\"id\": \"msg_1\", \"content\": ["),
+] %}
+---
+name: {{ (mode ~ ": " ~ "answer, " ~ what ~ " is a generic 500") | tojson }}
+mocks: [{response: {body: {{ body | tojson }}}}]
+{{ fails() }}
+{% endfor %}
+{% for what, json in [
+  ("a JSON array", "[]"),
+  ("a JSON string", "\"Hello\""),
+  ("JSON null", "null"),
+  ("an empty JSON object", "{}"),
+  ("an Anthropic error body with a 200", "{type: error, error: {type: api_error, message: Overloaded}}"),
+] %}
+---
+name: {{ (mode ~ ": " ~ "answer, " ~ what ~ " is not a Message: 500") | tojson }}
+mocks: [{response: {json: !replace {{ json }}}}]
+{{ fails() }}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "answer, a generic 500 does not tell what was wrong with the upstream's answer") | tojson }}
+mocks: [{response: {body: 'secret detail of the upstream'}}]
+expect: {status: 500, headers: {content-type: application/json}, body: {$regex: '^((?!secret).)*$'}}
+{% for what, content in [
+  ("a string", "text"),
+  ("null", "null"),
+  ("an object", "{type: text, text: Hello}"),
+] %}
+---
+name: {{ (mode ~ ": " ~ "answer, content that is " ~ what ~ " is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace {{ content }}}}}]
+{{ fails() }}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "answer, a message without an id is not a Message: 500") | tojson }}
+mocks: [{response: {json: {id: !delete }}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a message with an id that is not a string is not a Message: 500") | tojson }}
+mocks: [{response: {json: {id: 5}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a text block without a text is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: text}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a text block with a text that is not a string is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: text, text: 5}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, the members the translator never reads may have any type") | tojson }}
+mocks: [{response: {json: {type: 5, role: [1], model: null, stop_sequence: {a: 1}, container: 7, context_management: oops}}}]
+---
+name: {{ (mode ~ ": " ~ "answer, the members of a block the translator never reads may have any type") | tojson }}
+mocks:
+- response:
+    json:
+      content: !replace
+      - {type: text, text: Hello, citations: null, cache_control: oops, index: x}
+      - {type: tool_use, id: toolu_1, name: a, input: {}, caller: 5, cache_control: [1]}
+expect:
+  json:
+    output: !replace
+    - {type: message, id: msg_1_0, role: assistant, status: completed, content: [{type: output_text, text: Hello, annotations: []}]}
+    - {type: function_call, id: fc_1_1, call_id: toolu_1, name: a, arguments: '{}', status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, the members of the usage the translator never reads may have any type") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 10, output_tokens: 2, service_tier: 5, inference_geo: [1], cache_creation: oops, server_tool_use: 3, speed: {a: 1}}}}}]
+---
+name: {{ (mode ~ ": " ~ "answer, the content type of the upstream's answer does not matter") | tojson }}
+mocks: [{response: {headers: {Content-Type: text/plain}}}]

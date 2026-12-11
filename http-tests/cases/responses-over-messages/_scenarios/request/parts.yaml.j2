@@ -1,0 +1,153 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro user(parts) %}input: !replace [{role: user, content: {{ parts }}}]{% endmacro %}
+{% macro sent(blocks) %}messages: !replace [{role: user, content: {{ blocks }}}]{% endmacro %}
+{% macro files_unsupported() %}{{ invalid("Files uploaded via OpenAI Files API aren't supported.") }}{% endmacro %}
+{% macro tool_turn(output) %}input: !replace [{role: user, content: hi}, {type: function_call, call_id: c1, name: f, arguments: '{}'}, {type: function_call_output, call_id: c1, output: {{ output }}}]{% endmacro %}
+{% macro tool_sent(content) %}messages: !replace [{role: user, content: [{type: text, text: hi}]}, {role: assistant, content: [{type: tool_use, id: c1, name: f, input: {}}]}, {role: user, content: [{type: tool_result, tool_use_id: c1, content: {{ content }}}]}]{% endmacro %}
+{% for subtype in ["jpeg", "gif", "webp"] %}
+---
+name: {{ (mode ~ ": " ~ "an image data URL of image/" ~ subtype ~ " keeps its media type") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto, image_url: 'data:image/" ~ subtype ~ ";base64,AAAA'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: image, source: {type: base64, media_type: image/" ~ subtype ~ ", data: AAAA}}]") }} }}}]
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "an image data URL without a media type is a png") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto, image_url: 'data:;base64,AAAA'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: image, source: {type: base64, media_type: image/png, data: AAAA}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "the detail of an image is not sent") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: high, image_url: 'https://example.com/a.png'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: image, source: {type: url, url: 'https://example.com/a.png'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an image part without a detail is read") | tojson }}
+request: {json: { {{ user("[{type: input_image, image_url: 'https://example.com/a.png'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: image, source: {type: url, url: 'https://example.com/a.png'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an image of a media type Claude does not read is refused") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto, image_url: 'data:image/bmp;base64,AAAA'}]") }} }}
+mocks: []
+expect: {{ invalid("input_image: media type image/bmp is not supported") }}
+---
+name: {{ (mode ~ ": " ~ "an image with a file_id and an image_url is refused") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto, file_id: file-1, image_url: 'https://example.com/a.png'}]") }} }}
+mocks: []
+expect: {{ files_unsupported() }}
+---
+name: {{ (mode ~ ": " ~ "an image without an image_url or a file_id is refused") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto}]") }} }}
+mocks: []
+expect: {{ invalid("input_image: no image_url") }}
+---
+name: {{ (mode ~ ": " ~ "a PDF data URL without a filename is a document without a title") | tojson }}
+request: {json: { {{ user("[{type: input_file, file_data: 'data:application/pdf;base64,JVBERi0='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, source: {type: base64, media_type: application/pdf, data: JVBERi0=}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an empty filename is not a title") | tojson }}
+request: {json: { {{ user("[{type: input_file, filename: '', file_data: 'data:application/pdf;base64,JVBERi0='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, source: {type: base64, media_type: application/pdf, data: JVBERi0=}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "file data that is not a data URL is a PDF") | tojson }}
+request: {json: { {{ user("[{type: input_file, filename: a.pdf, file_data: JVBERi0=}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, title: a.pdf, source: {type: base64, media_type: application/pdf, data: JVBERi0=}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "file data of a data URL without a media type is a PDF") | tojson }}
+request: {json: { {{ user("[{type: input_file, file_data: 'data:;base64,JVBERi0='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, source: {type: base64, media_type: application/pdf, data: JVBERi0=}}]") }} }}}]
+{% for media_type in ["text/markdown", "text/csv", "application/json", "application/ld+json", "application/atom+xml"] %}
+---
+name: {{ (mode ~ ": " ~ "a file of " ~ media_type ~ " is a text document") | tojson }}
+request: {json: { {{ user("[{type: input_file, file_data: 'data:" ~ media_type ~ ";base64,aGVsbG8='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, source: {type: text, media_type: text/plain, data: hello}}]") }} }}}]
+{% endfor %}
+{% for media_type in ["application/zip", "application/octet-stream", "application/vnd.ms-excel", "video/mp4"] %}
+---
+name: {{ (mode ~ ": " ~ "a file of " ~ media_type ~ " is a base64 document of that type, for the API to judge") | tojson }}
+request: {json: { {{ user("[{type: input_file, file_data: 'data:" ~ media_type ~ ";base64,AAAA'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, source: {type: base64, media_type: " ~ media_type ~ ", data: AAAA}}]") }} }}}]
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "a file URL is a URL document") | tojson }}
+request: {json: { {{ user("[{type: input_file, filename: a.pdf, file_url: 'https://example.com/a.pdf'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, title: a.pdf, source: {type: url, url: 'https://example.com/a.pdf'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "a file of the Files API is refused") | tojson }}
+request: {json: { {{ user("[{type: input_file, file_id: file-1}]") }} }}
+mocks: []
+expect: {{ files_unsupported() }}
+---
+name: {{ (mode ~ ": " ~ "a file with nothing in it is dropped") | tojson }}
+request: {json: { {{ user("[{type: input_file, filename: a.pdf}, {type: input_text, text: hi}]") }} }}
+---
+name: {{ (mode ~ ": " ~ "a part of an unknown type is dropped") | tojson }}
+request: {json: { {{ user("[{type: brand_new, x: 1}, {type: input_text, text: hi}]") }} }}
+---
+name: {{ (mode ~ ": " ~ "a message of only an audio part is refused as empty") | tojson }}
+request: {json: { {{ user("[{type: input_audio, input_audio: {data: AAAA, format: wav}}]") }} }}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "the parts of a message keep their order") | tojson }}
+request:
+  json:
+    input: !replace
+    - role: user
+      content:
+      - {type: input_image, detail: auto, image_url: 'https://example.com/a.png'}
+      - {type: input_text, text: one}
+      - {type: input_file, file_url: 'https://example.com/a.pdf'}
+      - {type: input_text, text: two}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - role: user
+        content:
+        - {type: image, source: {type: url, url: 'https://example.com/a.png'}}
+        - {type: text, text: one}
+        - {type: document, source: {type: url, url: 'https://example.com/a.pdf'}}
+        - {type: text, text: two}
+---
+name: {{ (mode ~ ": " ~ "the parts of a typeless item are read the same") | tojson }}
+request: {json: {input: !replace [{role: user, content: [{type: input_text, text: look}, {type: input_image, detail: auto, image_url: 'https://example.com/a.png'}]}]}}
+mocks: [{request: {json: { {{ sent("[{type: text, text: look}, {type: image, source: {type: url, url: 'https://example.com/a.png'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an image in the history is refused like any other") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: [{type: input_image, detail: auto, file_id: file-1}]}
+    - {role: assistant, content: seen}
+    - {role: user, content: more}
+mocks: []
+expect: {{ files_unsupported() }}
+---
+name: {{ (mode ~ ": " ~ "an output of an image from a URL is a URL image block") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_image, detail: auto, image_url: 'https://example.com/a.png'}]") }} }}
+mocks: [{request: {json: { {{ tool_sent("[{type: image, source: {type: url, url: 'https://example.com/a.png'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output of a PDF is a document block") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_file, filename: a.pdf, file_data: 'data:application/pdf;base64,JVBERi0='}]") }} }}
+mocks: [{request: {json: { {{ tool_sent("[{type: document, title: a.pdf, source: {type: base64, media_type: application/pdf, data: JVBERi0=}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output part of a type that has no block is dropped") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_audio, input_audio: {data: AAAA, format: wav}}, {type: input_text, text: hi}]") }} }}
+mocks: [{request: {json: { {{ tool_sent("[{type: text, text: hi}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output of a file URL is a URL document block") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_file, file_url: 'https://example.com/a.pdf'}]") }} }}
+mocks: [{request: {json: { {{ tool_sent("[{type: document, source: {type: url, url: 'https://example.com/a.pdf'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output of a file of the Files API is refused") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_file, file_id: file-1}]") }} }}
+mocks: []
+expect: {{ files_unsupported() }}
+---
+name: {{ (mode ~ ": " ~ "an output of a file of another media type is a base64 document block of that type") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_file, file_data: 'data:application/zip;base64,AAAA'}]") }} }}
+mocks: [{request: {json: { {{ tool_sent("[{type: document, source: {type: base64, media_type: application/zip, data: AAAA}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output of an image of an unsupported media type is refused") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_image, detail: auto, image_url: 'data:image/bmp;base64,AAAA'}]") }} }}
+mocks: []
+expect: {{ invalid("input_image: media type image/bmp is not supported") }}
+

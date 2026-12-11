@@ -1,0 +1,56 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set a = s.text(0, ["a"]) %}
+{{ s.case(mode, "the usage of the final event is the usage of message_start with the output tokens of message_delta",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 42, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 52}}) }}
+{{ s.case(mode, "usage in message_start only is the usage of the final event",
+    s.start() ~ ", " ~ a ~ ", " ~ s.message_stop(),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 1, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 11}}) }}
+{{ s.case(mode, "the output tokens of a later message_delta are the total, not an addition",
+    s.start() ~ ", " ~ a ~ ", " ~ s.message_delta("end_turn", {"output_tokens": 5}) ~ ", " ~ s.message_delta("end_turn", {"output_tokens": 7}) ~ ", " ~ s.message_stop(),
+    {"type": "last_value", "path": "response.usage.output_tokens", "equals": 7}) }}
+{{ s.case(mode, "the input tokens of message_delta, if it says them, replace those of message_start",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"input_tokens": 12, "output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage.input_tokens", "equals": 12}) }}
+{{ s.case(mode, "the input tokens of message_start stay when message_delta has none",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage.input_tokens", "equals": 10}) }}
+{{ s.case(mode, "cache reads and writes of message_start are input tokens, cached and written",
+    s.start(usage={"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 5, "cache_creation_input_tokens": 2}) ~ ", " ~ a ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 17, "input_tokens_details": {"cached_tokens": 5, "cache_write_tokens": 2}, "output_tokens": 2, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 19}}) }}
+{{ s.case(mode, "cache counters of message_delta replace those of message_start",
+    s.start(usage={"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 5, "cache_creation_input_tokens": 2}) ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 9, "cache_read_input_tokens": 6, "cache_creation_input_tokens": 3}),
+    {"type": "last_value", "path": "response.usage.input_tokens_details", "equals": {"cached_tokens": 6, "cache_write_tokens": 3}}) }}
+{{ s.case(mode, "thinking tokens of message_delta are the reasoning tokens",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42, "output_tokens_details": {"thinking_tokens": 9}}),
+    {"type": "last_value", "path": "response.usage.output_tokens_details", "equals": {"reasoning_tokens": 9}}) }}
+{{ s.case(mode, "thinking tokens of message_start are the reasoning tokens when message_delta has none",
+    s.start(usage={"input_tokens": 10, "output_tokens": 1, "output_tokens_details": {"thinking_tokens": 4}}) ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage.output_tokens_details", "equals": {"reasoning_tokens": 4}}) }}
+{{ s.case(mode, "the total tokens are the input including the cache, plus the output",
+    s.start(usage={"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 5, "cache_creation_input_tokens": 2}) ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage.total_tokens", "equals": 59}) }}
+{{ s.case(mode, "a message_delta usage with no output tokens is ignored",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"input_tokens": 99}),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 1, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 11}}) }}
+{{ s.case(mode, "a message_delta with no usage at all keeps the usage of message_start",
+    s.start() ~ ", " ~ a ~ ", " ~ s.ev("message_delta", {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence": none}}) ~ ", " ~ s.message_stop(),
+    {"type": "last_value", "path": "response.usage.output_tokens", "equals": 1}) }}
+{{ s.case(mode, "web search request counts in the usage of message_delta are not part of the usage",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42, "server_tool_use": {"web_search_requests": 3}}),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 10, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 42, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 52}}) }}
+{{ s.case(mode, "a message_start usage that lacks the output tokens is not used at all",
+    s.start(usage={"input_tokens": 10}) ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 0, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 42, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 42}}) }}
+{{ s.case(mode, "a message_start with no usage has no usage to say",
+    s.ev("message_start", {"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-x", "content": [], "stop_reason": none, "stop_sequence": none}}) ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 0, "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0}, "output_tokens": 42, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 42}}) }}
+{{ s.case(mode, "the usage is in the final event only",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("end_turn", {"output_tokens": 42}),
+    {"type": "collect", "path": "response.usage.output_tokens", "equals": [42]}) }}
+{{ s.case(mode, "a failed response has no usage",
+    s.start() ~ ", " ~ a ~ ", " ~ s.error(),
+    {"type": "collect", "path": "response.usage", "equals": []}) }}
+{{ s.case(mode, "an incomplete response has the usage",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("max_tokens", {"output_tokens": 42}),
+    {"type": "last_value", "path": "response.usage.output_tokens", "equals": 42}) }}

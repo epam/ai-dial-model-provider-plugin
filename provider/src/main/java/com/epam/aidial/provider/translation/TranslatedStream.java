@@ -26,14 +26,14 @@ final class TranslatedStream {
     static final int HIGH_WATER_MARK = 16;
 
     private final SseDecoder decoder = new SseDecoder();
-    private final MessagesEventStream translator;
+    private final EventTranslator translator;
     private final ArrayDeque<Buffer> queue = new ArrayDeque<>();
     private final Sink sink = new Sink();
     private final Output output = new Output();
     private boolean ended;
     private boolean endEmitted;
 
-    TranslatedStream(MessagesEventStream translator) {
+    TranslatedStream(EventTranslator translator) {
         this.translator = translator;
     }
 

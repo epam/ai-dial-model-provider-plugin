@@ -55,7 +55,9 @@ passes the request to the plugin as it would to the service, at `/anthropic/v1/m
 **in its own process**, through the host of the request (the plugin API's `HostDelegate`): no HTTP call, no key to look
 up, and the call is checked, limited and charged as the request's. The body and the headers of the call are those of the
 service (the `model` is the deployment's, only the cache policy and the upstream pin go). The only setting is the
-`direction`, `anthropicMessagesToOpenaiResponses` (the one translation there is); any other setting is refused. A request the plugin cannot make a call for (the host refuses it) is
+`direction`, `anthropicMessagesToOpenaiResponses` (the other, `openaiResponsesToAnthropicMessages`, is the
+[Responses API over a Messages upstream](responses-to-messages-translation.md), with a setting of its own); any other
+setting is refused. A request the plugin cannot make a call for (the host refuses it) is
 answered `502`, "Failed to reach DIAL Core"; the status DIAL Core answers with is relayed as for the service.
 
 Everything below is the same translation, in the three ways of calling it; the answer to a failed call back is relayed as
@@ -152,11 +154,16 @@ the `thinking` block (or the `data` of the `redacted_thinking` block) as JSON:
 {
   "dial_translator_reasoning_wrapper": {
     "version": 2,
+    "interface": "openaiResponses",
     "id": "rs_1",
     "encrypted_content": "gAAAA..."
   }
 }
 ```
+
+`interface` names the API that produced what is inside: a wrapper without it is read as `openaiResponses` (it was not
+written before), one with another value is not replayed. The translator of the other direction wraps the thinking
+blocks of the Messages API under the same top-level member, with `anthropicMessages`.
 
 A client that sends the block back unchanged in the next turn gets it turned into a `reasoning` item, with the thinking
 text as its summary, in front of the items that follow it.
@@ -184,7 +191,7 @@ An example. The request:
   {"role": "user", "content": "hi"},
   {"role": "assistant", "content": [
     {"type": "thinking", "thinking": "Claude thought this", "signature": "EqQBCkYIAxgCIkD"},
-    {"type": "thinking", "thinking": "Our own", "signature": "{\"dial_translator_reasoning_wrapper\":{\"version\":2,\"id\":\"rs_1\",\"encrypted_content\":\"ENC\"}}"},
+    {"type": "thinking", "thinking": "Our own", "signature": "{\"dial_translator_reasoning_wrapper\":{\"version\":2,\"interface\":\"openaiResponses\",\"id\":\"rs_1\",\"encrypted_content\":\"ENC\"}}"},
     {"type": "redacted_thinking", "data": "EqQBCkYIAxgCIkD"},
     {"type": "text", "text": "Hello"}
   ]}
@@ -233,7 +240,7 @@ exactly as they came, `signature` and `data` included. Reasoning cannot be carri
 another's.
 
 Always sent: `store: false` and `include: ["reasoning.encrypted_content"]`. Not sent, with one warning in the log:
-`top_k`, `stop_sequences`, `compaction`, `mcp_servers`, `container`, `inference_geo`, `context_management`.
+`stop_sequences`, `compaction`, `mcp_servers`, `container`, `inference_geo`, `context_management`.
 `cache_control` is ignored.
 
 A request that cannot be translated is a `400` in the Anthropic API's error body: a body that is not a JSON object, a
@@ -391,7 +398,7 @@ A conversation of a single turn cannot be compacted: Claude Code stops either wa
   nothing to count with.
 - `cache_control` is ignored, and no `prompt_cache_key` or `prompt_cache_retention` is sent: only the cache affinity
   headers of DIAL Core are carried (see above).
-- `top_k`, `stop_sequences`, `compaction`, `mcp_servers`, `container`, `inference_geo` and `context_management` have no
+- `stop_sequences`, `compaction`, `mcp_servers`, `container`, `inference_geo` and `context_management` have no
   Responses API equivalent and are dropped, with a warning in the log. So is the web search's `blocked_domains`: **the
   search is not restricted** by it.
 - **`thinking` and `redacted_thinking` blocks that this translator did not sign are dropped with their text**
@@ -402,4 +409,5 @@ A conversation of a single turn cannot be compacted: Claude Code stops either wa
 - A tool of a type the translator does not know is forwarded as sent, and the deployment decides.
 - Only creating a response is translated: the retrieval, deletion and cancellation of a Responses API response, and a
   `background` response, are not reachable through the Messages API.
-- One way only: the Messages API over the Responses API. Not the Responses API over a Messages API upstream.
+- One way only here: the Messages API over the Responses API. The other way is the
+  [Responses API over a Messages API upstream](responses-to-messages-translation.md).

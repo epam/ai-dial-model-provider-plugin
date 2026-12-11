@@ -1,0 +1,214 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro unsupported(type) %}{{ invalid("Tool of type " ~ type ~ " is not supported: the Messages API has no counterpart of it.") }}{% endmacro %}
+{% macro fn(name="f", extra="") %}{type: function, name: {{ name | tojson }}, parameters: {type: object, properties: {a: {type: string}}, required: [a]}, strict: false{{ extra }}}{% endmacro %}
+{% macro tool(name="f") %}{name: {{ name | tojson }}, input_schema: {type: object, properties: {a: {type: string}}, required: [a]}}{% endmacro %}
+{% macro search(extra="") %}{type: web_search_20250305, name: web_search{{ extra }}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "a function without a description has none") | tojson }}
+request: {json: {tools: [{{ fn() }}]}}
+mocks: [{request: {json: {tools: [{{ tool() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a function with an empty description has none") | tojson }}
+request: {json: {tools: [{{ fn("f", ", description: ''") }}]}}
+mocks: [{request: {json: {tools: [{{ tool() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+{% for strict in ["true", "false", "null"] %}
+---
+name: {{ (mode ~ ": " ~ "strict " ~ strict ~ " is not forwarded") | tojson }}
+request: {json: {tools: [{type: function, name: f, parameters: {type: object, properties: {a: {type: string}}, required: [a]}, strict: {{ strict }}}]}}
+mocks: [{request: {json: {tools: [{{ tool() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "a function without strict is read") | tojson }}
+request: {json: {tools: [{type: function, name: f, parameters: {type: object, properties: {a: {type: string}}, required: [a]}}]}}
+mocks: [{request: {json: {tools: [{{ tool() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a function without parameters has an empty object schema") | tojson }}
+request: {json: {tools: [{type: function, name: f, strict: false}]}}
+mocks: [{request: {json: {tools: [{name: f, input_schema: {type: object, properties: {}}}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "parameters of an empty object are an object schema") | tojson }}
+request: {json: {tools: [{type: function, name: f, parameters: {}, strict: false}]}}
+mocks: [{request: {json: {tools: [{name: f, input_schema: {type: object}}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "parameters without a root type get the type object") | tojson }}
+request: {json: {tools: [{type: function, name: f, parameters: {properties: {a: {type: string}}, required: [a]}, strict: false}]}}
+mocks: [{request: {json: {tools: [{{ tool() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the keywords of the schema are kept") | tojson }}
+request:
+  json:
+    tools:
+    - type: function
+      name: f
+      strict: false
+      parameters:
+        $schema: http://json-schema.org/draft-07/schema#
+        type: object
+        properties:
+          a: {type: array, items: {$ref: '#/$defs/item'}, minItems: 1}
+          b: {anyOf: [{type: string}, {type: 'null'}]}
+        required: [a]
+        additionalProperties: false
+        $defs:
+          item: {type: object, properties: {n: {type: integer}}}
+mocks:
+- request:
+    json:
+      tools:
+      - name: f
+        input_schema:
+          $schema: http://json-schema.org/draft-07/schema#
+          type: object
+          properties:
+            a: {type: array, items: {$literal: {$ref: '#/$defs/item'}}, minItems: 1}
+            b: {anyOf: [{type: string}, {type: 'null'}]}
+          required: [a]
+          additionalProperties: false
+          $defs:
+            item: {type: object, properties: {n: {type: integer}}}
+expect: {json: {tools: {$type: array}}}
+---
+name: {{ (mode ~ ": " ~ "a function name of illegal characters is an alias") | tojson }}
+request: {json: {tools: [{{ fn("get weather") }}]}}
+mocks: [{request: {json: {tools: [{{ tool("get_weather_dce3870e") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a function name with a leading digit is an alias") | tojson }}
+request: {json: {tools: [{{ fn("1tool") }}]}}
+mocks: [{request: {json: {tools: [{{ tool("t_1tool_70c072d4") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a function name of the allowed characters is kept") | tojson }}
+request: {json: {tools: [{{ fn("get_weather-2") }}]}}
+mocks: [{request: {json: {tools: [{{ tool("get_weather-2") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the tools keep their order") | tojson }}
+request: {json: {tools: [{{ fn("b") }}, {type: web_search}, {{ fn("a") }}]}}
+mocks: [{request: {json: {tools: [{{ tool("b") }}, {{ search() }}, {{ tool("a") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "no tools send no tools") | tojson }}
+request: {json: {tools: []}}
+---
+name: {{ (mode ~ ": " ~ "tools null send no tools") | tojson }}
+request: {json: {tools: null}}
+expect: {json: {tools: []}}
+---
+name: {{ (mode ~ ": " ~ "tools that is not a list is refused") | tojson }}
+request: {json: {tools: f}}
+mocks: []
+expect: {{ invalid("`tools` is invalid, received f") }}
+---
+name: {{ (mode ~ ": " ~ "a function without a name is refused") | tojson }}
+request: {json: {tools: [{type: function, parameters: {type: object}, strict: false}]}}
+mocks: []
+expect: {{ invalid("`name` is not set") }}
+---
+name: {{ (mode ~ ": " ~ "a namespace with a custom tool is refused") | tojson }}
+request:
+  json:
+    tools:
+    - type: namespace
+      name: crm
+      description: Customers
+      tools: [{type: custom, name: raw, format: {type: text}}]
+mocks: []
+expect: {{ invalid("Tool of type custom (in the namespace crm) is not supported.") }}
+---
+name: {{ (mode ~ ": " ~ "a namespace without tools sends none") | tojson }}
+request: {json: {tools: [{type: namespace, name: crm, description: Customers, tools: []}]}}
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a web search is the built-in web search tool") | tojson }}
+request: {json: {tools: [{type: web_search}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the preview web search is the built-in web search tool") | tojson }}
+request: {json: {tools: [{type: web_search_preview}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "empty allowed domains of a web search are not sent") | tojson }}
+request: {json: {tools: [{type: web_search, filters: {allowed_domains: []}}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "filters without domains of a web search send none") | tojson }}
+request: {json: {tools: [{type: web_search, filters: {}}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the user location of a web search is approximate") | tojson }}
+request: {json: {tools: [{type: web_search, user_location: {type: approximate, city: Paris, country: FR, region: IDF, timezone: Europe/Paris}}]}}
+mocks: [{request: {json: {tools: [{{ search(", user_location: {type: approximate, city: Paris, country: FR, region: IDF, timezone: Europe/Paris}") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the user location of a web search leaves out its null members") | tojson }}
+request: {json: {tools: [{type: web_search, user_location: {type: approximate, city: Paris, country: null, region: null, timezone: null}}]}}
+mocks: [{request: {json: {tools: [{{ search(", user_location: {type: approximate, city: Paris}") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the user location of the preview web search is approximate") | tojson }}
+request: {json: {tools: [{type: web_search_preview, user_location: {type: approximate, city: Paris}}]}}
+mocks: [{request: {json: {tools: [{{ search(", user_location: {type: approximate, city: Paris}") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the context size of a web search is not sent") | tojson }}
+request: {json: {tools: [{type: web_search, search_context_size: high}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a second web search tool is dropped") | tojson }}
+request: {json: {tools: [{type: web_search}, {type: web_search_preview}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "max_tool_calls is the max_uses of the web search among functions") | tojson }}
+request: {json: {max_tool_calls: 2, tools: [{{ fn("a") }}, {type: web_search}]}}
+mocks: [{request: {json: {tools: [{{ tool("a") }}, {{ search(", max_uses: 2") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "max_tool_calls with two web search tools is dropped, one is kept") | tojson }}
+request: {json: {max_tool_calls: 2, tools: [{type: web_search}, {type: web_search_preview}]}}
+mocks: [{request: {json: {tools: [{{ search(", max_uses: 2") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "max_tool_calls without a web search is not sent") | tojson }}
+request: {json: {max_tool_calls: 2, tools: [{{ fn("a") }}]}}
+mocks: [{request: {json: {tools: [{{ tool("a") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "max_tool_calls without tools is not sent") | tojson }}
+request: {json: {max_tool_calls: 2}}
+---
+name: {{ (mode ~ ": " ~ "max_tool_calls null is not sent") | tojson }}
+request: {json: {max_tool_calls: null, tools: [{type: web_search}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+{% for type in ["file_search", "code_interpreter", "computer_use_preview", "computer", "image_generation", "local_shell", "shell", "apply_patch", "custom", "mcp", "tool_search", "brand_new_tool"] %}
+---
+name: {{ (mode ~ ": " ~ "a tool of type " ~ type ~ " is refused") | tojson }}
+request: {json: {tools: [{type: {{ type }}, name: x}]}}
+mocks: []
+expect: {{ unsupported(type) }}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "a tool without a type is refused") | tojson }}
+request: {json: {tools: [{name: f}]}}
+mocks: []
+expect: {{ unsupported("(none)") }}
+---
+name: {{ (mode ~ ": " ~ "a dated web search tool is the built-in web search tool") | tojson }}
+request: {json: {tools: [{type: web_search_2025_08_26}]}}
+mocks: [{request: {json: {tools: [{{ search() }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+

@@ -1,0 +1,26 @@
+{% set errors = [[400, "invalid_request_error", none], [401, "authentication_error", "invalid_api_key"], [403, "permission_error", none], [404, "not_found_error", none], [413, "invalid_request_error", none], [429, "rate_limit_error", "rate_limit_exceeded"], [500, "server_error", none], [529, "server_error", none]] %}
+{% for status, type, code in errors %}
+{% set too_big = status == 413 %}
+{% for streamed in [false, true] %}
+---
+name: {{ ("roundtrip responses: an error " ~ status ~ (" of a stream" if streamed else "") ~ (" comes back as a prompt that is too long" if too_big else " comes back the same")) | tojson }}
+request: {json: {stream: {{ streamed | tojson }}}}
+mocks:
+- request: {json: {stream: {{ streamed | tojson }}}}
+  response:
+    status: {{ status }}
+    headers: {Content-Type: application/json, Retry-After: "7"}
+    json: !replace {error: {message: The message of the upstream, type: {{ type }}, param: null, code: {{ code | tojson }}}}
+expect:
+  status: {{ 400 if too_big else status }}
+  headers: {content-type: application/json, retry-after: "7"}
+  json: !replace {error: {message: {{ ("prompt is too long: The message of the upstream" if too_big else "The message of the upstream") | tojson }}, type: {{ type }}, param: null, code: {{ ("context_length_exceeded" if too_big else code) | tojson }}}}
+{% endfor %}
+{% endfor %}
+---
+name: "roundtrip responses: the headers of the upstream come back"
+mocks:
+- response:
+    headers: {Content-Type: application/json, x-request-id: req_1, x-ratelimit-remaining-requests: "9"}
+expect:
+  headers: {x-request-id: req_1, x-ratelimit-remaining-requests: "9"}

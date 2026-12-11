@@ -1,0 +1,40 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro fn(name) %}{type: function, name: {{ name | tojson }}, parameters: {type: object, properties: {}}, strict: false}{% endmacro %}
+{% macro tool(name) %}{name: {{ name | tojson }}, input_schema: {type: object, properties: {}}}{% endmacro %}
+{% set fg = "[" ~ fn("f") ~ ", " ~ fn("g") ~ "]" %}
+{% set mfg = "[" ~ tool("f") ~ ", " ~ tool("g") ~ "]" %}
+{% set fgh = "[" ~ fn("f") ~ ", " ~ fn("g") ~ ", " ~ fn("h") ~ "]" %}
+{% set search = "{type: web_search_20250305, name: web_search}" %}
+{% set think = "reasoning: {effort: high}" %}
+{% set kept = "thinking: {type: adaptive, display: omitted}, output_config: {effort: high}" %}
+{% set dropped = "output_config: {effort: high}" %}
+---
+name: {{ (mode ~ ": " ~ "tool_choice required is any") | tojson }}
+request: {json: {tools: {{ fg }}, tool_choice: required}}
+mocks: [{request: {json: {tools: {{ mfg }}, tool_choice: {type: any}}}}]
+expect: {json: {tools: !ref request.json.tools, tool_choice: required}}
+---
+name: {{ (mode ~ ": " ~ "a named function that is not sent is refused") | tojson }}
+request: {json: {tools: {{ fg }}, tool_choice: {type: function, name: nope}}}
+mocks: []
+expect: {{ invalid("tool_choice: names a tool that is not sent, or not supported") }}
+---
+name: {{ (mode ~ ": " ~ "allowed tools of mode required restrict the tools and force one") | tojson }}
+request: {json: {tools: {{ fgh }}, tool_choice: {type: allowed_tools, mode: required, tools: [{type: function, name: f}, {type: function, name: g}]}}}
+mocks: [{request: {json: {tools: {{ mfg }}, tool_choice: {type: any}}}}]
+expect: {json: {tools: !ref request.json.tools, tool_choice: !ref request.json.tool_choice}}
+---
+name: {{ (mode ~ ": " ~ "required without tools is refused") | tojson }}
+request: {json: {tool_choice: required}}
+mocks: []
+expect: {{ invalid("tool_choice: required, but no tool is sent") }}
+---
+name: {{ (mode ~ ": " ~ "parallel_tool_calls false disables the parallel tool use of the default choice") | tojson }}
+request: {json: {tools: {{ fg }}, parallel_tool_calls: false}}
+mocks: [{request: {json: {tools: {{ mfg }}, tool_choice: {type: auto, disable_parallel_tool_use: true}}}}]
+expect: {json: {tools: !ref request.json.tools, parallel_tool_calls: false}}
+---
+name: {{ (mode ~ ": " ~ "thinking is dropped when a tool is required") | tojson }}
+request: {json: {tools: {{ fg }}, tool_choice: required, {{ think }}}}
+mocks: [{request: {json: {tools: {{ mfg }}, tool_choice: {type: any}, {{ dropped }}}}}]
+expect: {json: {tools: !ref request.json.tools, tool_choice: required, {{ think }}}}

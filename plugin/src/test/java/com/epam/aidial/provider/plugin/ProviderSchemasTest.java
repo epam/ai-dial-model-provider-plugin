@@ -130,22 +130,44 @@ class ProviderSchemasTest {
     }
 
     @Test
-    void translatorEntryNamesItsDirectionAndNothingElse() throws Exception {
+    void translatorEntryNamesItsDirectionAndTheSettingsOfIt() throws Exception {
         assertEquals(List.of(), errors(translator, "{\"direction\": \"anthropicMessagesToOpenaiResponses\"}"));
-        assertEquals(List.of(": required property 'direction' not found"), errors(translator, "{}"));
         assertEquals(
-                List.of("/direction: must be the constant value 'anthropicMessagesToOpenaiResponses'"),
-                errors(translator, "{\"direction\": \"openaiResponsesToAnthropic\"}"));
-        assertEquals(
-                List.of(
-                        "/direction: null found, string expected",
-                        "/direction: must be the constant value 'anthropicMessagesToOpenaiResponses'"),
-                errors(translator, "{\"direction\": null}"));
-        assertEquals(
-                List.of(
-                        ": property 'HTTP_MAX_CONNECTIONS' is not defined in the schema and the schema does not allow additional properties"),
+                List.of(),
                 errors(
                         translator,
-                        "{\"direction\": \"anthropicMessagesToOpenaiResponses\", \"HTTP_MAX_CONNECTIONS\": \"10\"}"));
+                        "{\"direction\": \"openaiResponsesToAnthropicMessages\", \"MAX_OUTPUT_TOKENS\": 4096}"));
+        assertEquals(
+                List.of(
+                        ": required property 'direction' not found",
+                        ": required property 'MAX_OUTPUT_TOKENS' not found",
+                        ": required property 'direction' not found"),
+                errors(translator, "{}"));
+        assertEquals(
+                List.of(
+                        "/direction: must be the constant value 'anthropicMessagesToOpenaiResponses'",
+                        ": required property 'MAX_OUTPUT_TOKENS' not found"),
+                errors(translator, "{\"direction\": \"openaiResponsesToAnthropicMessages\"}"));
+        assertEquals(
+                List.of(
+                        ": property 'MAX_OUTPUT_TOKENS' is not defined in the schema and the schema does not allow additional properties",
+                        "/direction: must be the constant value 'openaiResponsesToAnthropicMessages'"),
+                errors(
+                        translator,
+                        "{\"direction\": \"anthropicMessagesToOpenaiResponses\", \"MAX_OUTPUT_TOKENS\": 4096}"));
+        assertEquals(
+                List.of(
+                        "/direction: must be the constant value 'anthropicMessagesToOpenaiResponses'",
+                        ": property 'MAX_OUTPUT_TOKENS' is not defined in the schema and the schema does not allow additional properties",
+                        "/MAX_OUTPUT_TOKENS: string found, integer expected"),
+                errors(
+                        translator,
+                        "{\"direction\": \"openaiResponsesToAnthropicMessages\", \"MAX_OUTPUT_TOKENS\": \"x\"}"));
+        assertEquals(
+                List.of(
+                        "/direction: must be the constant value 'anthropicMessagesToOpenaiResponses'",
+                        "/direction: must be the constant value 'openaiResponsesToAnthropicMessages'",
+                        ": required property 'MAX_OUTPUT_TOKENS' not found"),
+                errors(translator, "{\"direction\": \"nothing\"}"));
     }
 }

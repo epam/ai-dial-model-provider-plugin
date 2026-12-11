@@ -7,11 +7,12 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
- * The tool names of one request as the Responses API takes them. OpenAI allows {@code ^[a-zA-Z0-9_-]{1,64}$}, Gemini
- * also wants a leading letter or underscore, so a name that is not {@code ^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$} is replaced
- * by an alias: the name made of allowed characters (55 at most, a {@code t_} before one that does not start with a
- * letter or underscore), {@code _} and 8 hex digits of the name's SHA-256. The alias is remembered, so that the name
- * comes back in the answer. Not shared between requests.
+ * Maps the incoming tool names to the ones that all the known providers (GPT, Claude, Gemini) accept. It is not
+ * specific to any particular model: the same names work for every one of them. OpenAI and Claude allow
+ * {@code ^[a-zA-Z0-9_-]{1,64}$}, Gemini also wants a leading letter or underscore, so a name that is not
+ * {@code ^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$} is replaced by an alias: the name made of allowed characters (55 at most, a
+ * {@code t_} before one that does not start with a letter or underscore), {@code _} and 8 hex digits of the name's
+ * SHA-256. The alias is remembered, so that the name comes back in the answer. Not shared between requests.
  */
 final class ToolNamesNormalizer {
 

@@ -20,16 +20,11 @@ import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import io.vertx.core.http.HttpMethod;
 import java.time.Clock;
-import java.util.Arrays;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public final class AnthropicRoutes implements Routes.Group {
 
     private static final String BASE = "/anthropic";
-
-    public static final List<String> PATHS =
-            Arrays.stream(Endpoint.values()).map(AnthropicRoutes::route).toList();
 
     private final String prefix;
     private final AnthropicTargets.Resolver resolver;
@@ -82,6 +77,15 @@ public final class AnthropicRoutes implements Routes.Group {
         boolean streams() {
             return this != WHOLE;
         }
+    }
+
+    public Future<AdapterResponse> handle(AdapterRequest request) {
+        for (Endpoint endpoint : Endpoint.values()) {
+            if (request.path().equals(route(endpoint))) {
+                return handle(request, endpoint);
+            }
+        }
+        return Future.succeededFuture(failures.endpointNotSupported());
     }
 
     Future<AdapterResponse> handle(AdapterRequest request, Endpoint endpoint) {

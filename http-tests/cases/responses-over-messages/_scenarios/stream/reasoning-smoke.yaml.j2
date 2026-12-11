@@ -1,0 +1,5 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "a thinking block streams its summary and carries its wrapper only in the done item",
+    s.start() ~ ", " ~ s.thinking(0, ["hm", "m"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.encrypted_content", "equals": [
+      {"$json": {"dial_translator_reasoning_wrapper": {"version": 1, "interface": "anthropicMessages", "model": "claude-dep", "thinking": "hmm", "signature": "SIG"}}}]}) }}

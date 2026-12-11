@@ -1,0 +1,48 @@
+
+---
+name: {{ (mode ~ ": " ~ "instructions are the system prompt") | tojson }}
+request: {json: {instructions: Be brief}}
+mocks: [{request: {json: {system: Be brief}}}]
+expect: {json: {instructions: Be brief}}
+---
+name: {{ (mode ~ ": " ~ "instructions and a leading developer message are two system blocks") | tojson }}
+request:
+  json:
+    instructions: Be brief
+    input: !replace [{role: developer, content: Use SI units}, {role: user, content: hi}]
+mocks: [{request: {json: {system: [{type: text, text: Be brief}, {type: text, text: Use SI units}]}}}]
+expect: {json: {instructions: Be brief}}
+---
+name: {{ (mode ~ ": " ~ "a developer message after the conversation started is a user text, not the system prompt") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {role: assistant, content: Hello}
+    - {role: developer, content: Be brief}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: Hello}]}
+      - role: user
+        content:
+        - {type: text, text: "<system-reminder>\nBe brief\n</system-reminder>"}
+        - {type: text, text: more}
+---
+name: {{ (mode ~ ": " ~ "a later developer message is a system message on claude-opus-5-5") | tojson }}
+request:
+  headers: {X-DIAL-DEPLOYMENT-ID: claude-opus-5-5}
+  json:
+    model: claude-opus-5-5
+    input: !replace [{role: user, content: hi}, {role: developer, content: Be brief}]
+mocks:
+- request:
+    json:
+      model: claude-opus-5-5
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: system, content: [{type: text, text: Be brief}]}
+expect: {json: {model: claude-opus-5-5}}

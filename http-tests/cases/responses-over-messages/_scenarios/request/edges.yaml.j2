@@ -1,0 +1,54 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro refused(title, req, message) %}
+---
+name: {{ (mode ~ ": " ~ title) | tojson }}
+request: {json: {{ req }}}
+mocks: []
+expect: {{ invalid(message) }}
+{% endmacro %}
+{% set f = "{type: function, name: f, parameters: {type: object}, strict: false}" %}
+{% set call = "{role: user, content: hi}, {type: function_call, call_id: c1, name: f, arguments: '{}'" %}
+{{ refused("a user message without a content is refused", "{input: !replace [{role: user}]}", "`content` is not set") }}
+{{ refused("a user message with a null content is refused", "{input: !replace [{role: user, content: null}]}", "`content` is null") }}
+{{ refused("a message without a role is refused", "{input: !replace [{type: message, content: hi}]}", "`role` is not set") }}
+{{ refused("a text part without a text is refused", "{input: !replace [{role: user, content: [{type: input_text}]}]}", "`text` is not set") }}
+{{ refused("an image part with an image_url that is not a string is refused", "{input: !replace [{role: user, content: [{type: input_image, image_url: 5, detail: auto}]}]}", "`image_url` is invalid, received 5") }}
+{{ refused("a function call without arguments is refused", "{input: !replace [" ~ call.replace(", arguments: '{}'", "") ~ "}, {type: function_call_output, call_id: c1, output: ok}]}", "`arguments` is not set") }}
+{{ refused("a function call with null arguments is refused", "{input: !replace [" ~ call.replace("'{}'", "null") ~ "}, {type: function_call_output, call_id: c1, output: ok}]}", "`arguments` is null") }}
+{{ refused("a function call without a name is refused", "{input: !replace [" ~ call.replace("name: f, ", "") ~ "}, {type: function_call_output, call_id: c1, output: ok}]}", "`name` is not set") }}
+{{ refused("a function call without a call_id is refused", "{input: !replace [" ~ call.replace("call_id: c1, ", "") ~ "}]}", "`call_id` is not set") }}
+{{ refused("a function output that is null is refused", "{input: !replace [" ~ call ~ "}, {type: function_call_output, call_id: c1, output: null}]}", "`output` is null") }}
+{{ refused("a function output that is missing is refused", "{input: !replace [" ~ call ~ "}, {type: function_call_output, call_id: c1}]}", "`output` is not set") }}
+{{ refused("an input with a null item is refused", "{input: !replace [null, {role: user, content: hi}]}", "input: must be a string or a list of items") }}
+{{ refused("a tool that is a number is refused", "{tools: [5]}", "Tool of type (none) is not supported: the Messages API has no counterpart of it.") }}
+{{ refused("parameters that are a string are refused", "{tools: [{type: function, name: f, parameters: abc, strict: false}]}", "`parameters` is invalid, received abc") }}
+{{ refused("a web search with filters that are not an object is refused", "{tools: [{type: web_search, filters: 5}]}", "`filters` is invalid, received 5") }}
+{{ refused("a named tool choice without a name is refused", "{tools: [" ~ f ~ "], tool_choice: {type: function}}", "tool_choice: this kind of tool choice is not supported") }}
+{{ refused("allowed tools without a list of tools are refused", "{tools: [" ~ f ~ "], tool_choice: {type: allowed_tools, mode: auto}}", "tool_choice: this kind of tool choice is not supported") }}
+{{ refused("a max_output_tokens that is a fraction is refused", "{max_output_tokens: 1.5}", "`max_output_tokens` is invalid, received 1.5") }}
+{{ refused("an empty model is refused", "{model: ''}", "model: String should have at least 1 character") }}
+{{ refused("an effort in capitals is refused", "{reasoning: {effort: HIGH}}", "Cannot convert OpenAI Responses API reasoning effort HIGH to an Anthropic Messages API effort") }}
+---
+name: {{ (mode ~ ": " ~ "a tools list with a null is refused") | tojson }}
+request: {json: {tools: [null]}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: 'tools'}, type: invalid_request_error, param: null, code: null}}}
+---
+name: {{ (mode ~ ": " ~ "a system message of only an image is nothing") | tojson }}
+request: {json: {input: !replace [{role: system, content: [{type: input_image, image_url: 'https://example.com/a.png', detail: auto}]}, {role: user, content: hi}]}}
+---
+name: {{ (mode ~ ": " ~ "an assistant message with input_text parts is an assistant turn") | tojson }}
+request: {json: {input: !replace [{role: user, content: hi}, {role: assistant, content: [{type: input_text, text: Hello}]}, {role: user, content: more}]}}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: Hello}]}
+      - {role: user, content: [{type: text, text: more}]}
+---
+name: {{ (mode ~ ": " ~ "a reasoning item with nothing but an id is dropped") | tojson }}
+request: {json: {input: !replace [{role: user, content: hi}, {type: reasoning, id: rs_1}]}}
+---
+name: {{ (mode ~ ": " ~ "an unknown service_tier is not sent") | tojson }}
+request: {json: {service_tier: brand_new}}

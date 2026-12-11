@@ -1,0 +1,4 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "stop reason max_tokens ends the stream with response.incomplete and its reason",
+    s.start() ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish("max_tokens"),
+    {"type": "last_event", "equals": {"event": "response.incomplete", "json": {"$partial": {"type": "response.incomplete", "response": {"$partial": {"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}}}}}}) }}

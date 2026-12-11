@@ -3,6 +3,7 @@ package com.epam.aidial.provider.anthropic;
 import io.vertx.core.MultiMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
 /** The authentication headers are added later, by {@link UpstreamAuth}. */
 final class AnthropicHeaders {
@@ -19,7 +20,8 @@ final class AnthropicHeaders {
     static MultiMap toUpstream(MultiMap client, Target target) {
         var headers = MultiMap.caseInsensitiveMultiMap();
         for (var h : client) {
-            if (h.getKey().toLowerCase(Locale.ROOT).startsWith("anthropic-")) {
+            var name = h.getKey().toLowerCase(Locale.ROOT);
+            if (name.startsWith("anthropic-") && !name.equalsIgnoreCase(ANTHROPIC_VERSION)) {
                 headers.add(h.getKey(), h.getValue());
             }
         }
@@ -44,10 +46,13 @@ final class AnthropicHeaders {
         }
     }
 
-    /** A client's own version wins, an empty one too; there is no default when the version goes into the body. */
+    /** A client's own version wins, an empty one too. */
     private static void setVersion(MultiMap headers, MultiMap client, Target target) {
-        if (!client.contains(ANTHROPIC_VERSION) && !target.versionInBody()) {
-            headers.set(ANTHROPIC_VERSION, DEFAULT_VERSION);
+        // Vertex AI and Bedrock invoke-model take the version in the body: Vertex AI refuses a header that names
+        // another one, and neither documents the header.
+        if (!target.versionInBody()) {
+            var version = Objects.requireNonNullElse(client.get(ANTHROPIC_VERSION), DEFAULT_VERSION);
+            headers.set(ANTHROPIC_VERSION, version);
         }
     }
 

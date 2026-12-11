@@ -202,6 +202,29 @@ class AnthropicRoutesTest {
                 "count_tokens keeps the model");
         assertTrue(fx.mock().last().path().endsWith("/count-tokens:rawPredict"));
 
+        var bodyVersions = new LinkedHashMap<String, String>();
+        bodyVersions.put("2026-10-21", "2026-10-21");
+        bodyVersions.put("2026-10-22", "2026-10-21");
+        bodyVersions.put("2027-01-01", "2026-10-21");
+        bodyVersions.put("2026-10-20", "vertex-2023-10-16");
+        bodyVersions.put("2023-06-01", "vertex-2023-10-16");
+        bodyVersions.put("", "vertex-2023-10-16");
+        bodyVersions.put("latest", "vertex-2023-10-16");
+        for (var entry : bodyVersions.entrySet()) {
+            var header = entry.getKey();
+            var version = entry.getValue();
+            var headers = new HashMap<>(gcp);
+            headers.put("anthropic-version", header);
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"messages\":[]}", headers);
+            assertNull(
+                    fx.mock().last().headers().get("Anthropic-Version"),
+                    "vertex refuses a header that names another version than the body: '" + header + "'");
+            assertEquals(
+                    "{\"messages\":[],\"anthropic_version\":\"" + version + "\"}",
+                    fx.mock().last().body(),
+                    "the body version for the client version '" + header + "'");
+        }
+
         fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", Map.of("X-Upstream-Key", "k"));
         assertEquals("2023-06-01", fx.mock().last().headers().get("Anthropic-Version"));
         fx.post(

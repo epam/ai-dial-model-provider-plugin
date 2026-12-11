@@ -16,19 +16,16 @@ final class AnthropicHeaders {
 
     private AnthropicHeaders() {}
 
-    /** accept-encoding is forwarded: the response is relayed undecoded, so its content-encoding stays true. */
     static MultiMap toUpstream(MultiMap client, Target target) {
         var headers = MultiMap.caseInsensitiveMultiMap();
         for (var h : client) {
-            String name = h.getKey().toLowerCase(Locale.ROOT);
-            // The event stream is decoded here, so it must come uncompressed: no accept-encoding is forwarded.
-            boolean acceptEncoding = name.equals("accept-encoding") && !target.invokeApi();
-            if (name.startsWith("anthropic-") || acceptEncoding) {
+            if (h.getKey().toLowerCase(Locale.ROOT).startsWith("anthropic-")) {
                 headers.add(h.getKey(), h.getValue());
             }
         }
         dropUnsupportedBetas(headers, target.cloud());
         setVersion(headers, client, target);
+        // Once epam/ai-dial-core#2487 is closed, Accept-Encoding can be proxied too.
         headers.set("Content-Type", "application/json");
         headers.set("Accept", "application/json");
         return headers;

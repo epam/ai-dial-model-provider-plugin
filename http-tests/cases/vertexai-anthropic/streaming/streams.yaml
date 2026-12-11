@@ -11,6 +11,12 @@ mocks:
 expect:
   headers: {x-dial-cache-breakpoint-path: 'prefix.body.messages[0].content[0]', x-dial-cache-expire-at: '4600'}
 ---
+name: vertex stream asks the upstream for no compression
+request:
+  headers: {Accept-Encoding: gzip}
+mocks:
+- request: {headers: {accept-encoding: {$absent: true}}}
+---
 name: foundry stream
 request:
   headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/anthropic/v1/messages', X-Upstream-Key: k}
@@ -18,6 +24,15 @@ mocks:
 - request:
     path: /anthropic/v1/messages
     headers: {api-key: k, x-api-key: k}
+    body: '{"model":"claude-x","stream":true,"max_tokens":5,"messages":[{"role":"user","content":"hi"}]}'
+---
+name: foundry stream asks the upstream for no compression
+request:
+  headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/anthropic/v1/messages', X-Upstream-Key: k, Accept-Encoding: gzip}
+mocks:
+- request:
+    path: /anthropic/v1/messages
+    headers: {accept-encoding: {$absent: true}}
     body: '{"model":"claude-x","stream":true,"max_tokens":5,"messages":[{"role":"user","content":"hi"}]}'
 ---
 name: platform stream

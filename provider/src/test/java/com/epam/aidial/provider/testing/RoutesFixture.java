@@ -5,7 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.epam.aidial.provider.api.AdapterResponse;
 import com.epam.aidial.provider.api.Body;
+import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.Routes;
+import com.epam.aidial.provider.translation.DialCoreHttp;
+import com.epam.aidial.provider.upstream.Limits;
+import com.epam.aidial.provider.upstream.UpstreamClient;
 import io.vertx.core.AsyncResult;
 import io.vertx.core.Future;
 import io.vertx.core.Handler;
@@ -17,6 +21,7 @@ import io.vertx.core.http.HttpMethod;
 import io.vertx.core.streams.WriteStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
@@ -41,11 +46,13 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
 
     private Vertx vertx;
     private MockUpstream mock;
+    private com.epam.aidial.provider.api.Handler core = Requests.NO_CORE;
 
     @Override
     public void beforeEach(ExtensionContext context) throws Exception {
         vertx = Vertx.vertx();
         mock = new MockUpstream(vertx);
+        core = Requests.NO_CORE;
     }
 
     @Override
@@ -61,6 +68,12 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
         return mock;
     }
 
+    public void coreAtMock() {
+        var config = Config.from(Map.of("DIAL_URL", mock.url()));
+        core = new DialCoreHttp(
+                new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))), config.dialUrl());
+    }
+
     public AdapterResponse send(Routes routes, HttpMethod method, String pathAndQuery, byte[] body, MultiMap headers)
             throws Exception {
         int q = pathAndQuery.indexOf('?');
@@ -72,15 +85,16 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
                 query,
                 headers,
                 Buffer.buffer(body),
-                Promise.<Void>promise().future())));
+                Promise.<Void>promise().future(),
+                core)));
     }
 
     /** Any method; the body may be null, {@code headers} are name and value pairs. */
     public AdapterResponse send(
             Routes routes, HttpMethod method, String pathAndQuery, @Nullable String body, String... headers)
             throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
-        for (int i = 0; i < headers.length; i += 2) {
+        var h = MultiMap.caseInsensitiveMultiMap();
+        for (var i = 0; i < headers.length; i += 2) {
             h.add(headers[i], headers[i + 1]);
         }
         return send(
@@ -93,8 +107,8 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
     }
 
     public AdapterResponse post(Routes routes, String path, byte[] body, String... headers) throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
-        for (int i = 0; i < headers.length; i += 2) {
+        var h = MultiMap.caseInsensitiveMultiMap();
+        for (var i = 0; i < headers.length; i += 2) {
             h.add(headers[i], headers[i + 1]);
         }
         return send(routes, HttpMethod.POST, path, body, h);
@@ -105,7 +119,7 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
     }
 
     public AdapterResponse post(Routes routes, String path, byte[] body, Map<String, String> headers) throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
+        var h = MultiMap.caseInsensitiveMultiMap();
         headers.forEach(h::add);
         return send(routes, HttpMethod.POST, path, body, h);
     }
@@ -122,8 +136,8 @@ public final class RoutesFixture implements BeforeEachCallback, AfterEachCallbac
 
     /** Pipes a streamed answer to its end or its failure. */
     public static Collected collect(AdapterResponse response) throws Exception {
-        Buffer received = Buffer.buffer();
-        AtomicBoolean failed = new AtomicBoolean();
+        var received = Buffer.buffer();
+        var failed = new AtomicBoolean();
         Promise<Void> done = Promise.promise();
         ((Body.Stream) response.body()).pipe().to(new Sink(received)).onComplete(ar -> {
             failed.set(ar.failed());

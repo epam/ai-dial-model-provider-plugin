@@ -36,10 +36,17 @@ interface of a model (`anthropicMessages`) as a translator with the base URL `<t
 
 ### As a plugin of DIAL Core
 
-A plugin entry can be the translator, of the type **`translator`** (the adapters are of the type `model-provider`):
+A plugin entry can be the translator, with the `pluginId` **`translator`** (the adapters have `model-provider`):
 
 ```json
-{"plugins": {"anthropic-to-responses": {"type": "translator", "settings": {"direction": "anthropicMessagesToOpenaiResponses"}}}}
+{
+  "plugins": {
+    "anthropic-to-responses": {
+      "pluginId": "translator",
+      "settings": { "direction": "anthropicMessagesToOpenaiResponses" }
+    }
+  }
+}
 ```
 
 and a translator of DIAL Core's whose `baseUrl` is `dial-plugin://anthropic-to-responses` serves the
@@ -142,7 +149,13 @@ reasoning if the client gives it back, encrypted. The translator puts the encryp
 the `thinking` block (or the `data` of the `redacted_thinking` block) as JSON:
 
 ```json
-{"dial_translator_reasoning_wrapper":{"version":2,"id":"rs_1","encrypted_content":"gAAAA..."}}
+{
+  "dial_translator_reasoning_wrapper": {
+    "version": 2,
+    "id": "rs_1",
+    "encrypted_content": "gAAAA..."
+  }
+}
 ```
 
 A client that sends the block back unchanged in the next turn gets it turned into a `reasoning` item, with the thinking
@@ -181,21 +194,38 @@ An example. The request:
 is sent to the Responses API with the text and **only the block that this translator signed**:
 
 ```json
-{"input": [
-  {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-  {"type": "reasoning", "id": "rs_1", "encrypted_content": "ENC", "summary": [{"type": "summary_text", "text": "Our own"}]},
-  {"type": "message", "role": "assistant", "content": "Hello"}
-]}
+{
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [{ "type": "input_text", "text": "hi" }]
+    },
+    {
+      "type": "reasoning",
+      "id": "rs_1",
+      "encrypted_content": "ENC",
+      "summary": [{ "type": "summary_text", "text": "Our own" }]
+    },
+    { "type": "message", "role": "assistant", "content": "Hello" }
+  ]
+}
 ```
 
 "Claude thought this" and the redacted block are not in it. Without the block that was signed here, the same request
 sends the assistant text alone:
 
 ```json
-{"input": [
-  {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]},
-  {"type": "message", "role": "assistant", "content": "Hello"}
-]}
+{
+  "input": [
+    {
+      "type": "message",
+      "role": "user",
+      "content": [{ "type": "input_text", "text": "hi" }]
+    },
+    { "type": "message", "role": "assistant", "content": "Hello" }
+  ]
+}
 ```
 
 What to do about it: to keep a model's reasoning across turns, send its `thinking` and `redacted_thinking` blocks back
@@ -269,7 +299,7 @@ With `stream: true` the answer is a Messages API event stream (`Content-Type: te
 
 | What | `error.type`, message |
 | --- | --- |
-| a `response.failed` event, or an `error` event | by the error code, as for a response that failed: `rate_limit_error`, `timeout_error`, `invalid_request_error`, `api_error`, with the upstream's message |
+| a `response.failed` event, or an `error` event | by the error code, as for a response that failed: `rate_limit_error`, `timeout_error`, `invalid_request_error`, `api_error`, with the upstream's message; `context_length_exceeded` is `invalid_request_error`, "prompt is too long: " and the upstream's message |
 | the stream ends without `response.completed`, `response.incomplete` or a failure | `api_error`, "The Responses API stream ended before the response completed" |
 | an event that is not JSON, or has no `type`, or has a field the translator reads of the wrong type | `api_error`, "Internal server error"; the detail is logged |
 | the connection to the upstream breaks | `api_error`, "Internal server error"; the detail is logged |
@@ -316,18 +346,44 @@ what DIAL Core asks for by the header is carried.
 
 Everything the client sees is in the Anthropic API's error body, `{"type":"error","error":{"type","message"}}`.
 
-- The upstream answers with a status of 400 or more: the same status. The message is its `error.message`, else its
+- The upstream fails with a size limit of the request: a `400` whose message starts with `prompt is too long` (see
+  [Size-limit errors and Claude Code](#size-limit-errors-and-claude-code)).
+- Any other upstream answer with a status of 400 or more: the same status. The message is its `error.message`, else its
   text, else "The Responses API handler answered <status>". Its headers go on, `Retry-After` included. `error.type`
   follows the status: 400 `invalid_request_error`, 401 `authentication_error`, 402 `billing_error`, 403
-  `permission_error`, 404 `not_found_error`, 409 `conflict_error`, 413 `request_too_large`, 429 `rate_limit_error`, 504
+  `permission_error`, 404 `not_found_error`, 409 `conflict_error`, 429 `rate_limit_error`, 504
   `timeout_error`, 503 `overloaded_error`, any other 4xx `invalid_request_error`, anything else `api_error`.
 - The response says `status: failed`: its error message, with a status by the error code: `rate_limit_exceeded` 429,
-  `vector_store_timeout` 504, the codes that blame the request (`invalid_prompt`, `context_length_exceeded`, the
+  `vector_store_timeout` 504, the codes that blame the request (`invalid_prompt`, the
   `invalid_image...` ones and so on) 400, any other code or none 500.
 - The upstream's answer is not a Responses API response (not JSON, no `output`, a token count that is no number): a
   `500` with the message "Internal server error"; the detail is logged, never sent. An item or content part with no
   `type` is such an answer.
 - `count_tokens` is not served for a Responses API upstream: `404`, "Endpoint not supported".
+
+### Size-limit errors and Claude Code
+
+Claude Code compacts the conversation and resends the turn when it gets a 400 whose message contains `prompt is too
+long` (any case). The translator rewrites these upstream errors into 400 `invalid_request_error` with the message
+`prompt is too long: <upstream message>` (no second prefix if there is one already):
+
+- a 413;
+- a 4xx whose message has `maximum number of images`;
+- the `context_length_exceeded` code, in an HTTP error, in a failed response or in a stream's `error` or
+  `response.failed` event.
+
+The headers of the upstream still go on. The prefix is fixed by a test; check it again with each new Claude Code
+version.
+
+What Claude Code does without the rewrite:
+
+| Upstream error | Claude Code |
+| --- | --- |
+| The image-limit 400 | Does not recognize it: retries twice, stops with `API Error: 400`, and fails the same way on every next turn, because the images stay in the history |
+| 413 `request_too_large` | Stops with `Request too large (max 32MB)`, never compacts |
+| `context_length_exceeded` | Compacts if the message has a common wording (for example OpenAI's `maximum context length`); otherwise stops |
+
+A conversation of a single turn cannot be compacted: Claude Code stops either way.
 
 ## Limitations
 

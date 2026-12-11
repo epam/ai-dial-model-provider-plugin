@@ -115,8 +115,8 @@ class PluginJarIsolationTest {
                 .toList();
         assertEquals(
                 List.of("model-provider", "translator"),
-                found.stream().map(PluginProvider::type).toList());
-        for (PluginProvider each : found) {
+                found.stream().map(PluginProvider::id).toList());
+        for (var each : found) {
             assertEquals(isolated, each.getClass().getClassLoader(), "from the jar");
         }
         PluginProvider provider = found.getFirst();
@@ -125,10 +125,10 @@ class PluginJarIsolationTest {
         assertEquals(List.of(), provider.validate(settings));
         Plugin plugin = provider.create(settings, vertx);
         try {
-            MultiMap headers = MultiMap.caseInsensitiveMultiMap()
+            var headers = MultiMap.caseInsensitiveMultiMap()
                     .add("X-Upstream-Endpoint", mock.url() + "/v1/messages")
                     .add("X-Upstream-Key", "k");
-            Request request = new Request(
+            var request = new Request(
                     HttpMethod.POST,
                     "/anthropic/v1/messages",
                     headers,
@@ -150,16 +150,16 @@ class PluginJarIsolationTest {
      */
     @Test
     void theSdksParseAndWriteBothApis() throws Exception {
-        Class<?> anthropic = isolated.loadClass("com.epam.aidial.provider.translation.AnthropicJson");
+        Class<?> anthropic = isolated.loadClass("com.epam.aidial.provider.translation.MessagesJson");
         Object body = anthropic
                 .getMethod("parseRequest", byte[].class)
                 .invoke(null, "{\"model\":\"m\",\"max_tokens\":4,\"stream\":true,\"messages\":[]}".getBytes(UTF_8));
         Class<?> bodyType = isolated.loadClass("com.anthropic.models.beta.messages.MessageCreateParams$Body");
-        assertEquals(true, anthropic.getMethod("stream", bodyType).invoke(null, body));
+        assertEquals(true, anthropic.getMethod("getStream", bodyType).invoke(null, body));
         Object stop = isolated.loadClass("com.anthropic.models.messages.RawContentBlockStopEvent")
                 .getMethod("of", long.class)
                 .invoke(null, 3L);
-        String written = (String) anthropic.getMethod("write", Object.class).invoke(null, stop);
+        var written = (String) anthropic.getMethod("toString", Object.class).invoke(null, stop);
         assertTrue(written.contains("\"index\":3"), written);
 
         Class<?> responses = isolated.loadClass("com.epam.aidial.provider.translation.ResponsesJson");
@@ -172,7 +172,7 @@ class PluginJarIsolationTest {
                 .invoke(null);
         builder.getClass().getMethod("model", String.class).invoke(builder, "gpt-5.5");
         builder.getClass().getMethod("input", String.class).invoke(builder, "hi");
-        String request = (String) responses
+        var request = (String) responses
                 .getMethod("requestJson", builder.getClass(), boolean.class)
                 .invoke(null, builder, true);
         assertTrue(request.contains("\"stream\":true") && request.contains("\"model\":\"gpt-5.5\""), request);
@@ -180,8 +180,8 @@ class PluginJarIsolationTest {
 
     /** The whole body, read on a Vert.x context, as DIAL Core reads it. */
     private String read(Response response) throws Exception {
-        CompletableFuture<String> read = new CompletableFuture<>();
-        Buffer content = Buffer.buffer();
+        var read = new CompletableFuture<String>();
+        var content = Buffer.buffer();
         vertx.getOrCreateContext().runOnContext(v -> response.body()
                 .exceptionHandler(read::completeExceptionally)
                 .endHandler(end -> read.complete(content.toString()))

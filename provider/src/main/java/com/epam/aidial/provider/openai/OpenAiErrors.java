@@ -13,7 +13,7 @@ final class OpenAiErrors {
     private OpenAiErrors() {}
 
     private static AdapterResponse error(int status, String message, String type) {
-        Map<String, Object> e = new LinkedHashMap<>();
+        var e = new LinkedHashMap<String, Object>();
         e.put("message", truncateMiddle(message, 1024)); // in case anything sensitive leaked into it
         e.put("type", type);
         e.put("code", Integer.toString(status));

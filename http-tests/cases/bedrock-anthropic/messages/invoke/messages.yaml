@@ -68,11 +68,29 @@ mocks:
     headers: {anthropic-beta: 'context-1m-2025-08-07,interleaved-thinking-2025-05-14'}
     body: '{"max_tokens":5,"messages":[],"anthropic_version":"bedrock-2023-05-31","anthropic_beta":["context-1m-2025-08-07","interleaved-thinking-2025-05-14"]}'
 ---
-name: invoke sends the client's anthropic-version and never Accept-Encoding
+name: invoke drops the client's anthropic-version and Accept-Encoding
 request:
   headers: {Anthropic-Version: '2023-06-01', Accept-Encoding: gzip}
 mocks:
-- request: {headers: {anthropic-version: '2023-06-01', accept-encoding: {$absent: true}}}
+- request: {headers: {anthropic-version: {$absent: true}, accept-encoding: {$absent: true}}}
+---
+name: invoke maps a client anthropic-version from 2026-10-21 on to the same body version
+request:
+  headers: {Anthropic-Version: '2026-10-21'}
+  body: '{"model":"anthropic.claude-x","messages":[]}'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
+    body: '{"messages":[],"anthropic_version":"2026-10-21"}'
+---
+name: invoke maps an earlier or unreadable client anthropic-version to bedrock-2023-05-31
+request:
+  headers: {Anthropic-Version: latest}
+  body: '{"model":"anthropic.claude-x","messages":[]}'
+mocks:
+- request:
+    headers: {anthropic-version: {$absent: true}}
+    body: '{"messages":[],"anthropic_version":"bedrock-2023-05-31"}'
 ---
 name: invoke sends no anthropic-version by default
 mocks:

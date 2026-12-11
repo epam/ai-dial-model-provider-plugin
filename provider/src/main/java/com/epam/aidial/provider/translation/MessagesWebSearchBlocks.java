@@ -14,20 +14,20 @@ import java.util.UUID;
  * What a web search leaves of itself in a Responses API answer, URL citations, as the Messages API says a web search:
  * a {@code server_tool_use} and the {@code web_search_tool_result} that answers it. The query is not known.
  */
-final class WebSearchBlocks {
+final class MessagesWebSearchBlocks {
 
     record Citation(String url, String title) {}
 
-    private WebSearchBlocks() {}
+    private MessagesWebSearchBlocks() {}
 
     static List<ContentBlock> of(List<Citation> citations) {
         if (citations.isEmpty()) {
             return List.of();
         }
         String id = "srvtoolu_" + UUID.randomUUID().toString().replace("-", "");
-        ServerToolUseBlock use = ServerToolUseBlock.builder()
+        var use = ServerToolUseBlock.builder()
                 .id(id)
-                .caller(Blocks.direct())
+                .caller(MessagesBlocks.direct())
                 .name(ServerToolUseBlock.Name.WEB_SEARCH)
                 .input(JsonValue.from(Map.of("query", "")))
                 .build();
@@ -39,8 +39,8 @@ final class WebSearchBlocks {
                         .pageAge(Optional.empty())
                         .build())
                 .toList();
-        WebSearchToolResultBlock answer = WebSearchToolResultBlock.builder()
-                .caller(Blocks.direct())
+        var answer = WebSearchToolResultBlock.builder()
+                .caller(MessagesBlocks.direct())
                 .toolUseId(id)
                 .contentOfResultBlocks(results)
                 .build();

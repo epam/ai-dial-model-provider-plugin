@@ -26,7 +26,6 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.http.HttpClient;
 import io.vertx.core.http.HttpClientRequest;
 import io.vertx.core.http.HttpClientResponse;
-import io.vertx.core.http.HttpMethod;
 import io.vertx.core.http.RequestOptions;
 import io.vertx.core.streams.ReadStream;
 import java.io.IOException;
@@ -121,18 +120,19 @@ class PluginCasesTest {
 
         @Override
         public Future<Response> call(Call call) {
-            MultiMap headers = MultiMap.caseInsensitiveMultiMap().addAll(call.headers());
+            var headers = MultiMap.caseInsensitiveMultiMap().addAll(call.headers());
             String key = request.headers().get("api-key");
             if (key != null) {
                 headers.set("Api-Key", key);
             }
             RequestOptions options = new RequestOptions()
-                    .setMethod(HttpMethod.POST)
+                    .setMethod(call.method())
                     .setAbsoluteURI(coreUrl + call.uri())
                     .setHeaders(headers);
-            return client.request(options)
-                    .compose(outgoing -> outgoing.send(Buffer.buffer(call.body().toString()))
-                            .map(incoming -> answer(outgoing, incoming)));
+            return client.request(options).compose(outgoing -> (call.body() == null
+                            ? outgoing.send()
+                            : outgoing.send(Buffer.buffer(call.body().toString())))
+                    .map(incoming -> answer(outgoing, incoming)));
         }
 
         private static Response answer(HttpClientRequest outgoing, HttpClientResponse incoming) {

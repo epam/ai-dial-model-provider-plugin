@@ -20,7 +20,7 @@ import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.awscore.retry.AwsRetryStrategy;
-import software.amazon.awssdk.http.apache.ApacheHttpClient;
+import software.amazon.awssdk.http.apache5.Apache5HttpClient;
 import software.amazon.awssdk.profiles.ProfileFile;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.sts.StsClient;
@@ -126,7 +126,7 @@ public final class AwsCredentials {
 
     private Provider newProvider(CredentialSet c, String region, Session session, Duration window) {
         if (!c.keyId().isEmpty()) {
-            SigV4.Credentials keys = new SigV4.Credentials(
+            var keys = new SigV4.Credentials(
                     c.keyId(), c.secret(), c.token().value().isEmpty() ? null : c.token());
             return aborted -> Future.succeededFuture(keys);
         }
@@ -199,7 +199,7 @@ public final class AwsCredentials {
             StsClientBuilder b = StsClient.builder()
                     .region(Region.of(r))
                     .credentialsProvider(chain.get())
-                    .httpClientBuilder(ApacheHttpClient.builder()
+                    .httpClientBuilder(Apache5HttpClient.builder()
                             .connectionTimeout(Duration.ofSeconds(5))
                             .socketTimeout(Duration.ofSeconds(10)))
                     .overrideConfiguration(o -> o.retryStrategy(AwsRetryStrategy.standardRetryStrategy().toBuilder()

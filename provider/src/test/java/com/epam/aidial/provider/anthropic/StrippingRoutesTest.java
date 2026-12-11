@@ -121,11 +121,11 @@ class StrippingRoutesTest {
         List<String> betasSeen(MockUpstream.Seen seen) throws Exception {
             if (this == BEDROCK_INVOKE) {
                 JsonNode flags = JSON.readTree(seen.body()).path("anthropic_beta");
-                List<String> out = new ArrayList<>();
+                var out = new ArrayList<String>();
                 flags.forEach(f -> out.add(f.asText()));
                 return out;
             }
-            List<String> out = new ArrayList<>();
+            var out = new ArrayList<String>();
             for (String line : seen.headers().getAll("Anthropic-Beta")) {
                 Arrays.stream(line.split(",")).map(String::strip).forEach(out::add);
             }
@@ -142,23 +142,22 @@ class StrippingRoutesTest {
     @BeforeEach
     void start() {
         fx.mock().reply("/", 200, Map.of("Content-Type", "application/json"), "{}");
-        Config vertexConfig = Config.from(Map.of(
+        var vertexConfig = Config.from(Map.of(
                 "ANTHROPIC_VERTEX_BASE_URL",
                 fx.mock().url() + "/",
                 "ANTHROPIC_BASE_URL",
                 fx.mock().url()));
         vertexMount = mount("/compat/vertexai", AnthropicTargets.vertexai(vertexConfig), vertexConfig);
-        Config bedrockConfig = Config.from(Map.of(
+        var bedrockConfig = Config.from(Map.of(
                 "AWS_DEFAULT_REGION", "us-east-1",
                 "AWS_ACCESS_KEY_ID", "AKID",
                 "AWS_SECRET_ACCESS_KEY", "SECRET",
                 "ANTHROPIC_BEDROCK_BASE_URL", fx.mock().url(),
                 "ANTHROPIC_BEDROCK_MANTLE_BASE_URL", fx.mock().url() + "/anthropic"));
-        AwsCredentials aws = new AwsCredentials(fx.vertx(), bedrockConfig);
+        var aws = new AwsCredentials(fx.vertx(), bedrockConfig);
         bedrockMount = mount(
                 "/compat/bedrock",
-                AnthropicTargets.bedrock(
-                        bedrockConfig, aws, SessionTags.of(bedrockConfig, DialApi.from(fx.vertx(), bedrockConfig))),
+                AnthropicTargets.bedrock(bedrockConfig, aws, SessionTags.of(bedrockConfig, new DialApi(fx.vertx()))),
                 bedrockConfig);
     }
 
@@ -175,7 +174,7 @@ class StrippingRoutesTest {
     @ParameterizedTest
     @EnumSource(Upstream.class)
     void betaFlagsTheCloudLacksAreDropped(Upstream upstream) throws Exception {
-        List<String> sent = new ArrayList<>(allUnsupportedBetas());
+        var sent = new ArrayList<String>(allUnsupportedBetas());
         sent.addAll(KEPT_BETAS);
         for (String endpoint : List.of(MESSAGES, COUNT_TOKENS)) {
             if (!upstream.serves(endpoint)) {
@@ -215,7 +214,7 @@ class StrippingRoutesTest {
     }
 
     private static Set<String> allUnsupportedBetas() {
-        Set<String> all = new LinkedHashSet<>(BEDROCK_BETAS);
+        var all = new LinkedHashSet<String>(BEDROCK_BETAS);
         all.addAll(VERTEX_BETAS);
         all.addAll(FOUNDRY_BETAS);
         return all;
@@ -226,7 +225,7 @@ class StrippingRoutesTest {
     }
 
     private static String keptTools(Upstream upstream) {
-        List<String> kept = new ArrayList<>();
+        var kept = new ArrayList<String>();
         if (!upstream.tools.contains("advisor")) {
             kept.add(ADVISOR);
         }
@@ -238,7 +237,7 @@ class StrippingRoutesTest {
     }
 
     private AdapterResponse post(Upstream upstream, String endpoint, String body, String betas) throws Exception {
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        var headers = MultiMap.caseInsensitiveMultiMap();
         upstream.headers(fx.mock().url()).forEach(headers::add);
         if (betas != null) {
             headers.add("Anthropic-Beta", betas);

@@ -32,15 +32,15 @@ import org.slf4j.LoggerFactory;
  * the order the Responses API needs: a function call follows the reasoning that made it, and an output comes before the
  * user text that follows the call it answers.
  */
-final class InputItems {
+final class ResponsesInputItems {
 
-    private static final Logger log = LoggerFactory.getLogger(InputItems.class);
+    private static final Logger log = LoggerFactory.getLogger(ResponsesInputItems.class);
 
-    private final ContentParts parts;
-    private final ToolNames names;
+    private final ResponsesContentParts parts;
+    private final ToolNamesNormalizer names;
     private final Dropped dropped;
 
-    InputItems(ContentParts parts, ToolNames names, Dropped dropped) {
+    ResponsesInputItems(ResponsesContentParts parts, ToolNamesNormalizer names, Dropped dropped) {
         this.parts = parts;
         this.names = names;
         this.dropped = dropped;
@@ -53,14 +53,14 @@ final class InputItems {
      */
     Result of(List<BetaMessageParam> messages) {
         List<BetaMessageParam> visible = visible(messages);
-        List<ResponseInputItem> items = new ArrayList<>();
-        List<int[]> itemOfBlock = new ArrayList<>();
-        for (BetaMessageParam message : messages) {
+        var items = new ArrayList<ResponseInputItem>();
+        var itemOfBlock = new ArrayList<int[]>();
+        for (var message : messages) {
             Turn turn = isVisible(visible, message) ? turn(message) : Turn.hidden(blockCount(message));
             int base = items.size();
             items.addAll(turn.items);
-            int[] blocks = new int[turn.itemOfBlock.size()];
-            for (int k = 0; k < blocks.length; k++) {
+            var blocks = new int[turn.itemOfBlock.size()];
+            for (var k = 0; k < blocks.length; k++) {
                 ResponseInputItem item = turn.itemOfBlock.get(k);
                 blocks[k] = item == null ? -1 : base + indexOfIdentity(turn.items, item);
             }
@@ -103,7 +103,7 @@ final class InputItems {
     }
 
     private static int indexOfIdentity(List<ResponseInputItem> items, ResponseInputItem item) {
-        for (int i = 0; i < items.size(); i++) {
+        for (var i = 0; i < items.size(); i++) {
             if (items.get(i) == item) {
                 return i;
             }
@@ -118,8 +118,8 @@ final class InputItems {
         final List<ResponseInputItem> itemOfBlock = new ArrayList<>();
 
         static Turn hidden(int blocks) {
-            Turn turn = new Turn();
-            for (int k = 0; k < blocks; k++) {
+            var turn = new Turn();
+            for (var k = 0; k < blocks; k++) {
                 turn.itemOfBlock.add(null);
             }
             return turn;
@@ -130,7 +130,7 @@ final class InputItems {
             Turn turn = hidden(blocks);
             if (item != null) {
                 turn.items.add(item);
-                for (int k = 0; k < blocks; k++) {
+                for (var k = 0; k < blocks; k++) {
                     turn.itemOfBlock.set(k, item);
                 }
             }
@@ -143,8 +143,8 @@ final class InputItems {
      * message follows it, and stays while none does.
      */
     static List<BetaMessageParam> visible(List<BetaMessageParam> messages) {
-        List<BetaMessageParam> visible = new ArrayList<>();
-        boolean laterUser = false;
+        var visible = new ArrayList<BetaMessageParam>();
+        var laterUser = false;
         for (int i = messages.size() - 1; i >= 0; i--) {
             BetaMessageParam message = messages.get(i);
             if (message.role().value() == BetaMessageParam.Role.Value.USER) {
@@ -175,15 +175,15 @@ final class InputItems {
                     1,
                     string.get().isEmpty()
                             ? null
-                            : message(EasyInputMessage.Role.USER, List.of(ContentParts.text(string.get()))));
+                            : message(EasyInputMessage.Role.USER, List.of(ResponsesContentParts.text(string.get()))));
         }
         // The outputs answer the calls of the previous turn, so they come first
         List<BetaContentBlockParam> blocks = content.contentBlockParams().orElse(List.of());
-        Turn turn = Turn.hidden(blocks.size());
-        List<ResponseInputItem> outputs = new ArrayList<>();
-        List<ResponseInputContent> userParts = new ArrayList<>();
-        List<Integer> userBlocks = new ArrayList<>();
-        for (int k = 0; k < blocks.size(); k++) {
+        var turn = Turn.hidden(blocks.size());
+        var outputs = new ArrayList<ResponseInputItem>();
+        var userParts = new ArrayList<ResponseInputContent>();
+        var userBlocks = new ArrayList<Integer>();
+        for (var k = 0; k < blocks.size(); k++) {
             BetaContentBlockParam block = blocks.get(k);
             if (block.isToolResult()) {
                 ResponseInputItem output = functionCallOutput(block.asToolResult());
@@ -217,11 +217,11 @@ final class InputItems {
         // A function call must follow the reasoning that made it, so the blocks keep their order, the adjacent texts
         // joined into one message
         List<BetaContentBlockParam> blocks = content.contentBlockParams().orElse(List.of());
-        Turn turn = Turn.hidden(blocks.size());
-        List<ResponseInputItem> items = new ArrayList<>();
-        List<String> texts = new ArrayList<>();
-        List<Integer> textBlocks = new ArrayList<>();
-        for (int k = 0; k < blocks.size(); k++) {
+        var turn = Turn.hidden(blocks.size());
+        var items = new ArrayList<ResponseInputItem>();
+        var texts = new ArrayList<String>();
+        var textBlocks = new ArrayList<Integer>();
+        for (var k = 0; k < blocks.size(); k++) {
             BetaContentBlockParam block = blocks.get(k);
             ResponseInputItem item = null;
             switch (block.type().value()) {
@@ -246,7 +246,7 @@ final class InputItems {
                     item = reasoning(block.asRedactedThinking().data(), "");
                 default ->
                     dropped.add("assistant content block "
-                            + AnthropicJson.typeName(block.type()._value()));
+                            + MessagesJson.typeName(block.type()._value()));
             }
             if (item != null) {
                 flush(texts, textBlocks, items, turn);
@@ -264,7 +264,7 @@ final class InputItems {
      * block, a Claude one included: the signature is not a reasoning item the Responses API can use.
      */
     private static ResponseInputItem reasoning(String signature, String text) {
-        ReasoningWrapper wrapper = ReasoningWrapper.decode(signature).orElse(null);
+        var wrapper = ResponsesReasoningWrapper.decode(signature).orElse(null);
         if (wrapper == null) {
             log.debug("Dropping a thinking block: its signature isn't a reasoning item of the Responses API");
             return null;
@@ -292,8 +292,8 @@ final class InputItems {
     private ResponseInputItem functionCall(BetaToolUseBlockParam block) {
         return ResponseInputItem.ofFunctionCall(ResponseFunctionToolCall.builder()
                 .callId(block.id())
-                .name(names.toUpstream(block.name()))
-                .arguments(block._input().isMissing() ? "{}" : AnthropicJson.write(block.input()))
+                .name(names.normalize(block.name()))
+                .arguments(block._input().isMissing() ? "{}" : MessagesJson.toString(block.input()))
                 .build());
     }
 
@@ -309,13 +309,13 @@ final class InputItems {
             item.output(isError ? "Error: " + text : text);
         } else {
             // Images and documents stay in the output of the call they answer
-            List<ResponseInputContent> output = new ArrayList<>();
+            var output = new ArrayList<ResponseInputContent>();
             if (isError) {
-                output.add(ContentParts.text("Error:"));
+                output.add(ResponsesContentParts.text("Error:"));
             }
             output.addAll(results);
             item.outputOfResponseFunctionCallOutputItemList(
-                    output.stream().map(InputItems::outputItem).toList());
+                    output.stream().map(ResponsesInputItems::outputItem).toList());
         }
         return ResponseInputItem.ofFunctionCallOutput(item.build());
     }
@@ -360,8 +360,10 @@ final class InputItems {
     }
 
     private List<ResponseInputContent> systemParts(BetaSystemMessageParam.Content content) {
-        List<ResponseInputContent> systemParts = new ArrayList<>();
-        content.string().filter(text -> !text.isEmpty()).ifPresent(text -> systemParts.add(ContentParts.text(text)));
+        var systemParts = new ArrayList<ResponseInputContent>();
+        content.string()
+                .filter(text -> !text.isEmpty())
+                .ifPresent(text -> systemParts.add(ResponsesContentParts.text(text)));
         for (BetaSystemMessageParam.Content.SystemMessageContentBlock block :
                 content.blocks().orElse(List.of())) {
             systemParts.addAll(
@@ -369,7 +371,8 @@ final class InputItems {
                         case TEXT ->
                             block.asText().text().isEmpty()
                                     ? List.of()
-                                    : List.of(ContentParts.text(block.asText().text()));
+                                    : List.of(ResponsesContentParts.text(
+                                            block.asText().text()));
                         case TOOL_ADDITION, TOOL_REMOVAL, _UNKNOWN -> droppedSystemBlock(block);
                     });
         }
@@ -383,7 +386,7 @@ final class InputItems {
     }
 
     private static String typeName(BetaSystemMessageParam.Content.SystemMessageContentBlock block) {
-        return AnthropicJson.typeName(block.type()._value());
+        return MessagesJson.typeName(block.type()._value());
     }
 
     private static ResponseInputItem message(EasyInputMessage.Role role, List<ResponseInputContent> content) {

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.vertx.core.Vertx;
-import io.vertx.core.http.HttpServer;
 import io.vertx.core.http.HttpServerResponse;
 import java.io.IOException;
 import java.io.InputStream;
@@ -80,9 +79,9 @@ class HeapPerRequestTest {
     /** 20 bodies of 2 MB in flight: about 40 MB held once, about 120 MB held three times. */
     @Test
     void concurrentLargeBodiesInSmallHeap() throws Exception {
-        int requests = 20;
+        var requests = 20;
         byte[] body = messagesBody(false);
-        AtomicInteger unchanged = new AtomicInteger();
+        var unchanged = new AtomicInteger();
         // Answers nothing until every body has arrived, so that all of them are in flight in the service at once.
         int upstream = upstream((received, response) -> {
             if (Arrays.equals(received, body)) {
@@ -94,12 +93,12 @@ class HeapPerRequestTest {
                         r.putHeader("Content-Type", "application/json").end("{\"id\":\"msg\",\"type\":\"message\"}"));
             }
         });
-        List<CompletableFuture<HttpResponse<String>>> calls = new ArrayList<>();
-        for (int i = 0; i < requests; i++) {
+        var calls = new ArrayList<CompletableFuture<HttpResponse<String>>>();
+        for (var i = 0; i < requests; i++) {
             calls.add(client.sendAsync(messages(upstream, body), HttpResponse.BodyHandlers.ofString()));
         }
-        List<Integer> statuses = new ArrayList<>();
-        for (CompletableFuture<HttpResponse<String>> call : calls) {
+        var statuses = new ArrayList<Integer>();
+        for (var call : calls) {
             statuses.add(status(call));
         }
         assertEquals(Collections.nCopies(requests, 200), statuses, output());
@@ -109,7 +108,7 @@ class HeapPerRequestTest {
     /** 60 bodies of 2 MB: the heap holds only if a body is released once its upstream request is sent. */
     @Test
     void bodiesReleasedWhileAnswersStream() throws Exception {
-        int requests = 60;
+        var requests = 60;
         byte[] body = messagesBody(true);
         int upstream = upstream((received, response) -> {
             response.setChunked(true)
@@ -120,8 +119,8 @@ class HeapPerRequestTest {
                 held.forEach(r -> r.end("event: message_stop\ndata: {}\n\n"));
             }
         });
-        List<HttpResponse<InputStream>> streams = new ArrayList<>();
-        for (int i = 0; i < requests; i++) {
+        var streams = new ArrayList<HttpResponse<InputStream>>();
+        for (var i = 0; i < requests; i++) {
             CompletableFuture<HttpResponse<InputStream>> call =
                     client.sendAsync(messages(upstream, body), HttpResponse.BodyHandlers.ofInputStream());
             try {
@@ -131,10 +130,10 @@ class HeapPerRequestTest {
                 throw new AssertionError("request " + i + " failed: " + e + "\n" + output(), e);
             }
         }
-        for (HttpResponse<InputStream> stream : streams) {
+        for (var stream : streams) {
             assertEquals(200, stream.statusCode(), output());
             try (InputStream in = stream.body()) {
-                String events = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                var events = new String(in.readAllBytes(), StandardCharsets.UTF_8);
                 assertTrue(
                         events.startsWith("event: message_start")
                                 && events.endsWith("event: message_stop\ndata: {}\n\n"),
@@ -146,7 +145,7 @@ class HeapPerRequestTest {
     private static byte[] messagesBody(boolean stream) {
         String head = "{\"model\":\"m\",\"max_tokens\":1," + (stream ? "\"stream\":true," : "")
                 + "\"messages\":[{\"role\":\"user\",\"content\":\"";
-        String tail = "\"}]}";
+        var tail = "\"}]}";
         return (head + "x".repeat(SIZE - head.length() - tail.length()) + tail).getBytes(StandardCharsets.UTF_8);
     }
 
@@ -165,7 +164,7 @@ class HeapPerRequestTest {
     }
 
     private int upstream(Upstream handler) throws Exception {
-        HttpServer server = vertx.createHttpServer()
+        var server = vertx.createHttpServer()
                 .requestHandler(req -> req.body().onSuccess(b -> handler.handle(b.getBytes(), req.response())));
         return server.listen(0, "127.0.0.1")
                 .toCompletionStage()
@@ -212,7 +211,7 @@ class HeapPerRequestTest {
     }
 
     private static int freePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
+        try (var socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
     }

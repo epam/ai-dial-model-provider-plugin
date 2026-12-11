@@ -79,11 +79,11 @@ class AzureTokensTest {
     @Test
     void tokenReusedAndFetchShared() throws Exception {
         AzureTokens tokens = tokens();
-        List<Future<String>> concurrent = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        var concurrent = new ArrayList<Future<String>>();
+        for (var i = 0; i < 5; i++) {
             concurrent.add(tokens.token(SCOPE, NEVER));
         }
-        for (Future<String> f : concurrent) {
+        for (var f : concurrent) {
             assertEquals("aad-tok-1", await(f));
         }
         assertEquals("aad-tok-1", await(tokens.token(SCOPE, NEVER)));

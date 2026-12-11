@@ -7,26 +7,26 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** The format is the contract with the next turn, and with the Python translator: pinned to the character. */
-class ReasoningWrapperTest {
+class ResponsesReasoningWrapperTest {
 
     @Test
     void encodedAsCompactJsonInTheDeclaredOrder() {
         assertEquals(
                 "{\"dial_translator_reasoning_wrapper\":{\"version\":2,\"id\":\"rs_1\",\"encrypted_content\":\"ENC\"}}",
-                new ReasoningWrapper("rs_1", "ENC").encode());
+                new ResponsesReasoningWrapper("rs_1", "ENC").encode());
     }
 
     @Test
     void decodedBackWhatItEncodes() {
-        ReasoningWrapper wrapper = new ReasoningWrapper("rs_\"1\"", "a\nb");
-        assertEquals(Optional.of(wrapper), ReasoningWrapper.decode(wrapper.encode()));
+        var wrapper = new ResponsesReasoningWrapper("rs_\"1\"", "a\nb");
+        assertEquals(Optional.of(wrapper), ResponsesReasoningWrapper.decode(wrapper.encode()));
     }
 
     @Test
     void decodedWithExtraMembersAndAnyOrder() {
-        String signature = "{\"x\":1,\"dial_translator_reasoning_wrapper\":"
+        var signature = "{\"x\":1,\"dial_translator_reasoning_wrapper\":"
                 + "{\"encrypted_content\":\"E\",\"extra\":[],\"id\":\"i\",\"version\":2}}";
-        assertEquals(Optional.of(new ReasoningWrapper("i", "E")), ReasoningWrapper.decode(signature));
+        assertEquals(Optional.of(new ResponsesReasoningWrapper("i", "E")), ResponsesReasoningWrapper.decode(signature));
     }
 
     @Test
@@ -44,7 +44,7 @@ class ReasoningWrapperTest {
             "{\"dial_translator_reasoning_wrapper\":{\"version\":2,\"id\":\"i\"}}",
             "{\"dial_translator_reasoning_wrapper\":{\"version\":2,\"id\":\"i\",\"encrypted_content\":\"E\"}}x"
         }) {
-            assertTrue(ReasoningWrapper.decode(signature).isEmpty(), signature);
+            assertTrue(ResponsesReasoningWrapper.decode(signature).isEmpty(), signature);
         }
     }
 }

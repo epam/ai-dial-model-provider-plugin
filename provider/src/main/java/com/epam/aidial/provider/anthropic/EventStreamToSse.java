@@ -51,7 +51,7 @@ final class EventStreamToSse implements ReadStream<Buffer> {
         if (failed) {
             return;
         }
-        Buffer events = Buffer.buffer();
+        var events = Buffer.buffer();
         try {
             frames.feed(data, m -> appendChunk(m, events));
         } catch (Malformed e) {
@@ -112,8 +112,8 @@ final class EventStreamToSse implements ReadStream<Buffer> {
 
     private static void appendSse(Buffer out, byte[] data) {
         out.appendString("event: ").appendString(eventType(data)).appendString("\n");
-        int start = 0;
-        for (int i = 0; i <= data.length; i++) {
+        var start = 0;
+        for (var i = 0; i <= data.length; i++) {
             if (i == data.length || data[i] == '\n') {
                 out.appendString("data: ").appendBytes(data, start, i - start).appendString("\n");
                 start = i + 1;

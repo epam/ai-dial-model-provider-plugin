@@ -64,7 +64,7 @@ public final class HttpTestRunner implements AutoCloseable {
 
     private final Target target;
     private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
-        Thread t = new Thread(r, "http-test-runner");
+        var t = new Thread(r, "http-test-runner");
         t.setDaemon(true);
         return t;
     });
@@ -108,18 +108,18 @@ public final class HttpTestRunner implements AutoCloseable {
     /** Throws one AssertionError listing everything that did not match. */
     public void run(HttpTestCase testCase) throws Exception {
         JsonNode raw = testCase.content();
-        Set<String> names = new LinkedHashSet<>();
+        var names = new LinkedHashSet<String>();
         raw.path("mocks").forEach(mock -> names.add(mock.get("server").asText()));
         collectPlaceholders(raw, names);
-        Map<String, String> urls = new HashMap<>();
-        for (String name : names) {
+        var urls = new HashMap<String, String>();
+        for (var name : names) {
             urls.put(name, server(name).url);
         }
         JsonNode c = substitute(raw, urls);
         boolean strictMembers = c.at("/options/json_member_order").asText("any").equals("strict");
         boolean anyOrder = c.at("/options/mock_order").asText("strict").equals("any");
         for (MockServer server : servers.values()) {
-            List<JsonNode> mocks = new ArrayList<>();
+            var mocks = new ArrayList<JsonNode>();
             c.path("mocks").forEach(mock -> {
                 if (mock.get("server").asText().equals(server.name)) {
                     mocks.add(mock);
@@ -128,13 +128,13 @@ public final class HttpTestRunner implements AutoCloseable {
             server.reset(mocks, anyOrder, strictMembers);
         }
         URI base = target.prepare(c.has("server") ? c.get("server") : JsonMatch.JSON.createObjectNode());
-        JsonMatch m = new JsonMatch(strictMembers, Map.copyOf(operators));
+        var m = new JsonMatch(strictMembers, Map.copyOf(operators));
         try {
             expect(c.get("expect"), send(base, c.get("request")), m);
         } catch (IOException e) {
             m.fail("response", "no response: " + e);
         }
-        List<String> failures = new ArrayList<>(m.failures());
+        var failures = new ArrayList<String>(m.failures());
         long deadline = System.nanoTime() + LATE_CALLS.toNanos();
         for (MockServer server : servers.values()) {
             server.awaitCalls(deadline);
@@ -174,12 +174,12 @@ public final class HttpTestRunner implements AutoCloseable {
             }
         });
         HttpResponse<InputStream> answer = client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        Sse.Parser parser = new Sse.Parser();
+        var body = new ByteArrayOutputStream();
+        var parser = new Sse.Parser();
         boolean[] truncated = {false};
         Future<?> reading = executor.submit(() -> {
             try (InputStream in = answer.body()) {
-                byte[] buffer = new byte[8192];
+                var buffer = new byte[8192];
                 for (int n; (n = in.read(buffer)) >= 0; ) {
                     body.write(buffer, 0, n);
                     parser.feed(buffer, 0, n); // as the transport delivers it, not as events
@@ -194,7 +194,7 @@ public final class HttpTestRunner implements AutoCloseable {
             reading.cancel(true);
             throw new AssertionError("the response body did not end within " + TIMEOUT.toSeconds() + " s", e);
         }
-        Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        var headers = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
         headers.putAll(answer.headers().map());
         List<Sse.Event> events = parser.finish();
         return new Response(
@@ -219,7 +219,7 @@ public final class HttpTestRunner implements AutoCloseable {
         }
         if (message.has("sse")) {
             String end = message.get("sse").path("line_ending").asText("\n");
-            StringBuilder out = new StringBuilder();
+            var out = new StringBuilder();
             for (JsonNode e : message.get("sse").get("events")) {
                 if (e.has("comment")) {
                     out.append(':').append(e.get("comment").asText()).append(end);
@@ -251,7 +251,7 @@ public final class HttpTestRunner implements AutoCloseable {
         if (query == null || query.isEmpty()) {
             return "";
         }
-        List<String> pairs = new ArrayList<>();
+        var pairs = new ArrayList<String>();
         query.properties().forEach(q -> {
             for (JsonNode v : q.getValue().isArray() ? q.getValue() : List.of(q.getValue())) {
                 pairs.add(URLEncoder.encode(q.getKey(), StandardCharsets.UTF_8) + "="
@@ -262,7 +262,7 @@ public final class HttpTestRunner implements AutoCloseable {
     }
 
     private void expect(JsonNode expect, Response r, JsonMatch m) {
-        String body = new String(r.body(), StandardCharsets.UTF_8);
+        var body = new String(r.body(), StandardCharsets.UTF_8);
         if (expect.has("status") && expect.get("status").asInt() != r.status()) {
             m.fail(
                     "response.status",
@@ -320,7 +320,7 @@ public final class HttpTestRunner implements AutoCloseable {
                             "response.sse.events",
                             "expected " + expected.size() + " events but got " + events.size() + ": " + shown(events));
                 }
-                for (int i = 0; i < Math.min(expected.size(), events.size()); i++) {
+                for (var i = 0; i < Math.min(expected.size(), events.size()); i++) {
                     event(expected.get(i), events.get(i), m, "response.sse.events[" + i + "]");
                 }
             } else {
@@ -328,7 +328,7 @@ public final class HttpTestRunner implements AutoCloseable {
             }
         }
         JsonNode checks = expect.path("aggregate");
-        for (int i = 0; i < checks.size(); i++) {
+        for (var i = 0; i < checks.size(); i++) {
             String type = checks.get(i).path("type").asText();
             Aggregate aggregate = aggregates.get(type);
             String path = "response.sse.aggregate[" + i + "] (" + type + ")";
@@ -347,10 +347,10 @@ public final class HttpTestRunner implements AutoCloseable {
                     "expected " + expected.size() + " events in any order but got " + events.size() + ": "
                             + shown(events));
         }
-        boolean[] used = new boolean[events.size()];
-        for (int i = 0; i < expected.size(); i++) {
-            boolean found = false;
-            for (int j = 0; j < events.size() && !found; j++) {
+        var used = new boolean[events.size()];
+        for (var i = 0; i < expected.size(); i++) {
+            var found = false;
+            for (var j = 0; j < events.size() && !found; j++) {
                 if (!used[j]) {
                     JsonMatch trial = m.child();
                     event(expected.get(i), events.get(j), trial, "");
@@ -388,14 +388,14 @@ public final class HttpTestRunner implements AutoCloseable {
     }
 
     private static String shown(List<Sse.Event> events) {
-        List<String> data = new ArrayList<>();
+        var data = new ArrayList<String>();
         events.forEach(e -> data.add(e.data().length() > 80 ? e.data().substring(0, 80) + "..." : e.data()));
         return data.toString();
     }
 
     private static List<JsonNode> payloads(List<Sse.Event> events) {
-        List<JsonNode> out = new ArrayList<>();
-        for (Sse.Event e : events) {
+        var out = new ArrayList<JsonNode>();
+        for (var e : events) {
             try {
                 out.add(JsonMatch.JSON.readTree(e.data()));
             } catch (JsonProcessingException ignored) {
@@ -419,7 +419,7 @@ public final class HttpTestRunner implements AutoCloseable {
     }
 
     private static void concat(List<Sse.Event> events, JsonNode spec, JsonMatch m, String path) {
-        StringBuilder out = new StringBuilder();
+        var out = new StringBuilder();
         for (JsonNode p : payloads(events)) {
             JsonNode v = at(p, spec.path("path").asText());
             if (v != null && v.isTextual()) {
@@ -445,13 +445,13 @@ public final class HttpTestRunner implements AutoCloseable {
      * type and function name kept, the argument fragments concatenated; compared as an array ordered by index.
      */
     private static void toolCalls(List<Sse.Event> events, JsonNode spec, JsonMatch m, String path) {
-        Map<Integer, ObjectNode> calls = new TreeMap<>();
+        var calls = new TreeMap<Integer, ObjectNode>();
         for (JsonNode p : payloads(events)) {
             JsonNode deltas = at(p, spec.path("path").asText());
             if (deltas == null || !deltas.isArray()) {
                 continue;
             }
-            for (JsonNode delta : deltas) {
+            for (var delta : deltas) {
                 ObjectNode call = calls.computeIfAbsent(delta.path("index").asInt(0), i -> {
                     ObjectNode o = JsonMatch.JSON.createObjectNode();
                     o.putObject("function").put("arguments", "");
@@ -463,7 +463,7 @@ public final class HttpTestRunner implements AutoCloseable {
                     }
                 }
                 JsonNode function = delta.path("function");
-                ObjectNode merged = (ObjectNode) call.get("function");
+                var merged = (ObjectNode) call.get("function");
                 if (!merged.has("name") && function.hasNonNull("name")) {
                     merged.set("name", function.get("name"));
                 }
@@ -488,8 +488,8 @@ public final class HttpTestRunner implements AutoCloseable {
         if (expected == null) {
             return;
         }
-        Map<String, JsonNode> named = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        List<Pattern> absent = new ArrayList<>();
+        var named = new TreeMap<String, JsonNode>(String.CASE_INSENSITIVE_ORDER);
+        var absent = new ArrayList<Pattern>();
         expected.properties().forEach(h -> {
             if (!h.getKey().contains("*")) {
                 named.put(h.getKey(), h.getValue());
@@ -598,7 +598,7 @@ public final class HttpTestRunner implements AutoCloseable {
         }
 
         private boolean allUsed() {
-            for (boolean u : used) {
+            for (var u : used) {
                 if (!u) {
                     return false;
                 }
@@ -607,8 +607,8 @@ public final class HttpTestRunner implements AutoCloseable {
         }
 
         synchronized List<String> verify() {
-            List<String> out = new ArrayList<>(failures);
-            for (int i = 0; i < mocks.size(); i++) {
+            var out = new ArrayList<String>(failures);
+            for (var i = 0; i < mocks.size(); i++) {
                 if (!used[i]) {
                     JsonNode request = mocks.get(i).get("request");
                     out.add(label(i) + ": never called ("
@@ -627,9 +627,9 @@ public final class HttpTestRunner implements AutoCloseable {
 
         private void handle(HttpExchange exchange) throws IOException {
             try (exchange) {
-                Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                var headers = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
                 headers.putAll(exchange.getRequestHeaders());
-                Call call = new Call(
+                var call = new Call(
                         exchange.getRequestMethod(),
                         exchange.getRequestURI().getRawPath(),
                         exchange.getRequestURI().getRawQuery(),
@@ -668,7 +668,7 @@ public final class HttpTestRunner implements AutoCloseable {
                 return mocks.get(n - 1).get("response");
             }
             List<String> closest = null;
-            for (int i = 0; i < mocks.size(); i++) {
+            for (var i = 0; i < mocks.size(); i++) {
                 if (!used[i]) {
                     List<String> differences = differences(mocks.get(i).get("request"), call, label(i));
                     if (differences.isEmpty()) {
@@ -683,7 +683,7 @@ public final class HttpTestRunner implements AutoCloseable {
         }
 
         private List<String> differences(JsonNode expected, Call call, String label) {
-            JsonMatch m = new JsonMatch(strictMembers, Map.copyOf(operators));
+            var m = new JsonMatch(strictMembers, Map.copyOf(operators));
             String path = label + ".request";
             m.match(expected.get("method"), TextNode.valueOf(call.method()), path + ".method", true);
             m.match(expected.get("path"), TextNode.valueOf(call.path()), path + ".path", true);
@@ -693,7 +693,7 @@ public final class HttpTestRunner implements AutoCloseable {
                     path + ".query",
                     true);
             headers(expected.get("headers"), call.headers(), path + ".headers", m);
-            String text = new String(call.body(), StandardCharsets.UTF_8);
+            var text = new String(call.body(), StandardCharsets.UTF_8);
             if (expected.has("body")) {
                 m.match(expected.get("body"), TextNode.valueOf(text), path + ".body", false);
             }
@@ -751,7 +751,7 @@ public final class HttpTestRunner implements AutoCloseable {
             return TextNode.valueOf("not multipart: Content-Type " + contentType);
         }
         String boundary = contentType.substring(at + "boundary=".length()).replace("\"", "");
-        String text = new String(body, StandardCharsets.ISO_8859_1);
+        var text = new String(body, StandardCharsets.ISO_8859_1);
         for (String part : text.split("--" + Pattern.quote(boundary))) {
             int split = part.indexOf("\r\n\r\n");
             if (split < 0) {

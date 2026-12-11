@@ -52,12 +52,12 @@ class TargetsTest {
     private record Upstream(OpenAiTargets.Resolver resolver, UpstreamAuth auth) {}
 
     private Upstream upstream(String... settings) {
-        Map<String, String> s = new HashMap<>();
-        for (int i = 0; i < settings.length; i += 2) {
+        var s = new HashMap<String, String>();
+        for (var i = 0; i < settings.length; i += 2) {
             s.put(settings[i], settings[i + 1]);
         }
-        Config config = Config.from(s);
-        AwsCredentials aws = new AwsCredentials(
+        var config = Config.from(s);
+        var aws = new AwsCredentials(
                 vertx, config, () -> StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIDCHAIN", "s")));
         return new Upstream(
                 OpenAiTargets.openai(config),
@@ -70,8 +70,8 @@ class TargetsTest {
     }
 
     private static AdapterRequest request(String query, String... headers) {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
-        for (int i = 0; i < headers.length; i += 2) {
+        var h = MultiMap.caseInsensitiveMultiMap();
+        for (var i = 0; i < headers.length; i += 2) {
             h.add(headers[i], headers[i + 1]);
         }
         return Requests.of(
@@ -91,7 +91,7 @@ class TargetsTest {
 
     private static Resolved resolve(Upstream upstream, AdapterRequest request) throws Exception {
         Target t = upstream.resolver().resolve(request);
-        Authorizer authorizer = await(upstream.auth().forRequest(t, request.headers(), null, request.aborted()));
+        Authorizer authorizer = await(upstream.auth().forRequest(request.context(), t, request.headers(), null));
         MultiMap headers = OpenAiHeaders.toUpstream(t, Endpoint.CREATE);
         await(authorizer.authorize(HttpMethod.POST, t.baseUrl(), headers, null));
         return new Resolved(t, headers);
@@ -237,8 +237,8 @@ class TargetsTest {
 
     @Test
     void extraDataTheAdapterRefusesIsA502() {
-        String notJson = "X-Upstream-Extra-Data header doesn't contain valid JSON";
-        String notObject = "X-Upstream-Extra-Data header doesn't contain the expected JSON object";
+        var notJson = "X-Upstream-Extra-Data header doesn't contain valid JSON";
+        var notObject = "X-Upstream-Extra-Data header doesn't contain the expected JSON object";
         Map.ofEntries(
                         Map.entry("{", notJson),
                         Map.entry("{} x", notJson),

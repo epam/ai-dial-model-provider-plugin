@@ -1,5 +1,6 @@
 package com.epam.aidial.provider.translation;
 
+import java.util.Locale;
 import java.util.Set;
 
 final class ErrorCodes {
@@ -27,8 +28,29 @@ final class ErrorCodes {
 
     private ErrorCodes() {}
 
+    record ClientError(int status, String message) {}
+
+    static ClientError clientError(int status, String code, String message) {
+        // A Claude Code-specific error modification:
+        // when the request is too big (in any of the multiple possible ways),
+        // return status code 400 with a message starting with the specific prefix -
+        // this triggers auto-compaction in Claude Code.
+        //
+        // When the error is returned as-is, Claude Code stops,
+        // so that a manual intervention from the user is required.
+        var prefix = "prompt is too long";
+        var lower = message.toLowerCase(Locale.ROOT);
+        var sizeLimit = status == 413
+                || (status >= 400 && status < 500 && lower.contains("maximum number of images"))
+                || code.equals("context_length_exceeded");
+        if (!sizeLimit) {
+            return new ClientError(status, message);
+        }
+        return new ClientError(400, lower.startsWith(prefix) ? message : prefix + ": " + message);
+    }
+
     /** The HTTP status of a failed response's error code: 429, 504, 400 for a fault of the request, else 500. */
-    static int status(String code) {
+    static int statusOfResponsesCode(String code) {
         if (code.equals("rate_limit_exceeded")) {
             return 429;
         }

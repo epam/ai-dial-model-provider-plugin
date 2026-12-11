@@ -16,13 +16,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
-public final class AnthropicJson {
+public final class MessagesJson {
 
     private static final JsonMapper MAPPER = ObjectMappers.jsonMapper();
     private static final ObjectReader REQUEST =
             MAPPER.readerFor(MessageCreateParams.Body.class).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
-    private AnthropicJson() {}
+    private MessagesJson() {}
 
     public static MessageCreateParams.Body parseRequest(byte[] json) {
         try {
@@ -33,7 +33,7 @@ public final class AnthropicJson {
     }
 
     /** {@code stream} is not a field of the model: it is one of its additional properties. */
-    public static boolean stream(MessageCreateParams.Body request) {
+    public static boolean getStream(MessageCreateParams.Body request) {
         return optional(additional(request, "stream"), JsonField::asBoolean, "stream: must be a boolean")
                 .orElse(false);
     }
@@ -44,7 +44,7 @@ public final class AnthropicJson {
      *
      * @throws InvalidRequestException if it is not a number
      */
-    public static Optional<Number> number(MessageCreateParams.Body request, String name) {
+    public static Optional<Number> getNumber(MessageCreateParams.Body request, String name) {
         return optional(additional(request, name), JsonField::asNumber, name + ": must be a number");
     }
 
@@ -70,7 +70,7 @@ public final class AnthropicJson {
      *
      * @throws InvalidRequestException if it is not a string
      */
-    public static Optional<String> model(MessageCreateParams.Body request) {
+    public static Optional<String> getModel(MessageCreateParams.Body request) {
         return optional(
                 request._model(),
                 model -> model.asKnown().flatMap(m -> m._value().asString()),
@@ -96,7 +96,7 @@ public final class AnthropicJson {
 
     public static Optional<JsonValue> object(String json) {
         try {
-            JsonValue value = MAPPER.readValue(json, JsonValue.class);
+            var value = MAPPER.readValue(json, JsonValue.class);
             return field(value).asObject().isPresent() ? Optional.of(value) : Optional.empty();
         } catch (JsonProcessingException e) {
             return Optional.empty();
@@ -122,7 +122,7 @@ public final class AnthropicJson {
         return request.outputConfig().flatMap(c -> c.effort()).map(e -> e.asString());
     }
 
-    public static String write(Object model) {
-        return SdkJson.write(MAPPER, model);
+    public static String toString(Object model) {
+        return SdkJson.toString(MAPPER, model);
     }
 }

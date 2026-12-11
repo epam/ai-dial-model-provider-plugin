@@ -9,13 +9,13 @@ import com.openai.models.ReasoningEffort;
 import java.util.List;
 import java.util.Optional;
 
-final class Reasoning {
+final class ResponsesReasoning {
 
-    private Reasoning() {}
+    private ResponsesReasoning() {}
 
-    static Optional<com.openai.models.Reasoning> of(MessageCreateParams.Body request) {
+    static Optional<com.openai.models.Reasoning> toResponses(MessageCreateParams.Body request) {
         Optional<BetaThinkingConfigParam> thinking = request.thinking();
-        Optional<ReasoningEffort> effort = effort(request, thinking);
+        Optional<ReasoningEffort> effort = responsesEffort(request, thinking);
         com.openai.models.Reasoning.Builder reasoning = com.openai.models.Reasoning.builder();
         effort.ifPresent(reasoning::effort);
         // Unlike Anthropic, the Responses API returns no reasoning text unless asked for a summary
@@ -35,20 +35,20 @@ final class Reasoning {
      *
      * @throws InvalidRequestException for an effort the Responses API has no word for
      */
-    private static Optional<ReasoningEffort> effort(
+    private static Optional<ReasoningEffort> responsesEffort(
             MessageCreateParams.Body request, Optional<BetaThinkingConfigParam> thinking) {
         if (thinking.filter(BetaThinkingConfigParam::isDisabled).isPresent()) {
             return Optional.of(ReasoningEffort.NONE);
         }
-        Optional<String> effort = systemTurnEffort(request).filter(e -> !e.isEmpty());
+        Optional<String> effort = messagesSystemTurnEffort(request).filter(e -> !e.isEmpty());
         if (effort.isEmpty()) {
-            effort = AnthropicJson.effort(request).filter(e -> !e.isEmpty());
+            effort = MessagesJson.effort(request).filter(e -> !e.isEmpty());
         }
-        return effort.map(Reasoning::openAiEffort);
+        return effort.map(ResponsesReasoning::knownResponsesEffort);
     }
 
-    private static Optional<String> systemTurnEffort(MessageCreateParams.Body request) {
-        List<BetaMessageParam> systemTurns = InputItems.visible(request.messages()).stream()
+    private static Optional<String> messagesSystemTurnEffort(MessageCreateParams.Body request) {
+        List<BetaMessageParam> systemTurns = ResponsesInputItems.visible(request.messages()).stream()
                 .filter(message -> message.role().value() == BetaMessageParam.Role.Value.SYSTEM)
                 .toList();
         if (systemTurns.isEmpty()) {
@@ -63,8 +63,8 @@ final class Reasoning {
     }
 
     /** The efforts the OpenAI SDK has constants for: the SDK follows the API. */
-    private static ReasoningEffort openAiEffort(String effort) {
-        ReasoningEffort openAi = ReasoningEffort.of(effort);
+    private static ReasoningEffort knownResponsesEffort(String effort) {
+        var openAi = ReasoningEffort.of(effort);
         try {
             openAi.known();
         } catch (OpenAIInvalidDataException e) {

@@ -19,13 +19,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-final class ContentParts {
+final class ResponsesContentParts {
 
     private static final String FILES_API_UNSUPPORTED = "Files uploaded via Anthropic Files API aren't supported.";
 
     private final Dropped dropped;
 
-    ContentParts(Dropped dropped) {
+    ResponsesContentParts(Dropped dropped) {
         this.dropped = dropped;
     }
 
@@ -50,12 +50,12 @@ final class ContentParts {
         if (block.isCompaction()) {
             return texts(block.asCompaction().content().orElse(""));
         }
-        dropped.add("content block " + AnthropicJson.typeName(block.type()._value()));
+        dropped.add("content block " + MessagesJson.typeName(block.type()._value()));
         return List.of();
     }
 
     List<ResponseInputContent> toolResult(BetaToolResultBlockParam.Content content) {
-        List<ResponseInputContent> parts = new ArrayList<>();
+        var parts = new ArrayList<ResponseInputContent>();
         content.string().ifPresent(text -> parts.addAll(texts(text)));
         for (BetaToolResultBlockParam.Content.Block block : content.blocks().orElse(List.of())) {
             if (block.isText()) {
@@ -69,7 +69,7 @@ final class ContentParts {
             } else if (!block.isToolReference()) {
                 // A reference names a tool for the Anthropic tool search to load: nothing to carry over
                 dropped.add("tool result content "
-                        + AnthropicJson.typeName(block.type()._value()));
+                        + MessagesJson.typeName(block.type()._value()));
             }
         }
         return parts;
@@ -92,7 +92,7 @@ final class ContentParts {
         } else if (source.isFile()) {
             throw new InvalidRequestException(FILES_API_UNSUPPORTED);
         } else {
-            dropped.add("image source " + AnthropicJson.typeName(source.type()._value()));
+            dropped.add("image source " + MessagesJson.typeName(source.type()._value()));
             return Optional.empty();
         }
         return Optional.of(ResponseInputContent.ofInputImage(ResponseInputImage.builder()
@@ -105,7 +105,7 @@ final class ContentParts {
         BetaRequestDocumentBlock.Source source = block.source();
         if (source.isBase64()) {
             String mediaType =
-                    AnthropicJson.string(source.asBase64()._mediaType()).orElse("application/pdf");
+                    MessagesJson.string(source.asBase64()._mediaType()).orElse("application/pdf");
             return List.of(ResponseInputContent.ofInputFile(ResponseInputFile.builder()
                     .filename(block.title().filter(t -> !t.isEmpty()).orElse("document.pdf"))
                     .fileData(
@@ -125,12 +125,12 @@ final class ContentParts {
         if (source.isFile()) {
             throw new InvalidRequestException(FILES_API_UNSUPPORTED);
         }
-        dropped.add("document source " + AnthropicJson.typeName(source.type()._value()));
+        dropped.add("document source " + MessagesJson.typeName(source.type()._value()));
         return List.of();
     }
 
     private List<ResponseInputContent> documentContent(BetaContentBlockSource.Content content) {
-        List<ResponseInputContent> parts = new ArrayList<>();
+        var parts = new ArrayList<ResponseInputContent>();
         content.string().ifPresent(text -> parts.addAll(texts(text)));
         for (BetaContentBlockSourceContent block :
                 content.betaContentBlockSource().orElse(List.of())) {
@@ -140,7 +140,7 @@ final class ContentParts {
                 image(block.asImage()).ifPresent(parts::add);
             } else {
                 dropped.add("document content block "
-                        + AnthropicJson.typeName(block.type()._value()));
+                        + MessagesJson.typeName(block.type()._value()));
             }
         }
         return parts;

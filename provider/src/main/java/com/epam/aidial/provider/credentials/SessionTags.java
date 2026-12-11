@@ -1,5 +1,6 @@
 package com.epam.aidial.provider.credentials;
 
+import com.epam.aidial.provider.api.RequestContext;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
 import com.epam.aidial.provider.json.Json;
@@ -40,12 +41,12 @@ public final class SessionTags {
     // A sign and digits; ASCII digits only: an index such as "1_0" is not an integer here (README "Checks").
     private static final Pattern ARRAY_INDEX = Pattern.compile("[+-]?[0-9]+");
 
-    private final @Nullable DialApi dial;
+    private final DialApi dial;
     private final List<String> modelKeys = new ArrayList<>();
     private final List<UserInfoTag> userInfoTags = new ArrayList<>();
 
     /** An entry of an unknown source is warned of here, once, not per request. */
-    SessionTags(Map<String, String> entries, @Nullable DialApi dial) {
+    SessionTags(Map<String, String> entries, DialApi dial) {
         this.dial = dial;
         entries.forEach((key, source) -> {
             if (source.equals(MODEL_SOURCE)) {
@@ -62,8 +63,13 @@ public final class SessionTags {
     }
 
     /** Null when AWS_SESSION_TAGS tags nothing. */
-    public static @Nullable SessionTags of(Config config, @Nullable DialApi dial) {
+    public static @Nullable SessionTags of(Config config, DialApi dial) {
         return config.sessionTags() == null ? null : new SessionTags(config.sessionTags(), dial);
+    }
+
+    public static boolean usesUserInfo(Config config) {
+        return config.sessionTags() != null
+                && config.sessionTags().values().stream().anyMatch(source -> source.startsWith(USER_INFO_PREFIX));
     }
 
     record Tagged(String key, String source, String value) {}
@@ -78,11 +84,12 @@ public final class SessionTags {
     /**
      * model is null when the request has none (a route without a body, or a body whose model is no string). Fails with
      * a {@link CredentialsUnavailableException}, or ClientGoneException when the client goes.
+     *
+     * @param headers the request's headers: the user info is that of their API key
      */
-    public Future<AwsCredentials.Session> resolve(MultiMap headers, @Nullable String model, Future<Void> aborted) {
+    public Future<AwsCredentials.Session> resolve(RequestContext ctx, MultiMap headers, @Nullable String model) {
         String modelValue = modelValue(model);
-        Future<Map<String, Object>> info =
-                userInfoTags.isEmpty() ? Future.succeededFuture() : userInfo(headers, aborted);
+        Future<Map<String, Object>> info = userInfoTags.isEmpty() ? Future.succeededFuture() : userInfo(ctx, headers);
         return info.map(user -> fit(tagged(modelValue, user)))
                 .recover(e -> Future.failedFuture(
                         e instanceof ClientGoneException
@@ -101,24 +108,21 @@ public final class SessionTags {
     }
 
     /**
-     * A transport failure is retried, a status is not. Null when not fetched: no api-key, no DIAL_URL, or a failure
-     * (logged); an empty api-key fails the request.
+     * A transport failure is retried, a status is not. Null when not fetched: no api-key, or a failure (logged); an
+     * empty api-key fails the request.
      */
-    private Future<Map<String, Object>> userInfo(MultiMap headers, Future<Void> aborted) {
+    private Future<Map<String, Object>> userInfo(RequestContext ctx, MultiMap headers) {
+        Future<Void> aborted = ctx.aborted();
         String key = headers.get("Api-Key");
         if (key == null) {
             log.warn("Skipping UserInfo AWS STS session tags; the request carries no DIAL API key");
-            return Future.succeededFuture();
-        }
-        if (dial == null) {
-            log.warn("Skipping UserInfo AWS STS session tags; DIAL_URL env variable is not set");
             return Future.succeededFuture();
         }
         if (key.isEmpty()) {
             // the DIAL client refuses an empty key
             return Future.failedFuture(new IllegalStateException("empty api-key header"));
         }
-        return dial.get(dial.userInfoUrl(), key, DialApi.Retry.TRANSPORT, aborted)
+        return dial.getUserInfo(ctx, key)
                 .map(body -> parseUserInfo(body.getBytes()))
                 .recover(ClientGoneException.unlessGone(aborted, e -> {
                     log.atWarn()
@@ -129,12 +133,12 @@ public final class SessionTags {
     }
 
     private List<Tagged> tagged(@Nullable String model, @Nullable Map<String, Object> user) {
-        List<Tagged> tags = new ArrayList<>();
+        var tags = new ArrayList<Tagged>();
         if (model != null) {
             modelKeys.forEach(k -> tags.add(new Tagged(k, MODEL_SOURCE, model)));
         }
         if (user != null) {
-            for (UserInfoTag tag : userInfoTags) {
+            for (var tag : userInfoTags) {
                 String v = resolvePath(user, tag.path());
                 if (v != null) {
                     tags.add(new Tagged(tag.key(), tag.source(), v));
@@ -156,7 +160,7 @@ public final class SessionTags {
             throw new IllegalArgumentException(
                     "the user info does not have roles as strings, project as a string and userClaims as an object");
         }
-        Map<String, Object> info = new LinkedHashMap<>();
+        var info = new LinkedHashMap<String, Object>();
         info.put("roles", roles);
         info.put("project", project);
         info.put("userClaims", claims);
@@ -219,14 +223,14 @@ public final class SessionTags {
      * Each change is logged by key or source, never by value. The session is named after the first project tag sent.
      */
     static AwsCredentials.Session fit(List<Tagged> tags) {
-        List<Tag> sent = new ArrayList<>();
-        List<String> changedKeys = new ArrayList<>();
-        List<String> changedValues = new ArrayList<>();
-        List<String> emptyKeys = new ArrayList<>();
-        List<String> collisions = new ArrayList<>();
-        Set<String> taken = new HashSet<>();
+        var sent = new ArrayList<Tag>();
+        var changedKeys = new ArrayList<String>();
+        var changedValues = new ArrayList<String>();
+        var emptyKeys = new ArrayList<String>();
+        var collisions = new ArrayList<String>();
+        var taken = new HashSet<String>();
         String project = null;
-        for (int i = 0; i < tags.size(); i++) {
+        for (var i = 0; i < tags.size(); i++) {
             Tagged t = tags.get(i);
             if (sent.size() == MAX_TAGS) {
                 List<String> omitted =
@@ -273,8 +277,8 @@ public final class SessionTags {
 
     /** AWS allows [\p{L}\p{Z}\p{N}_.:/=+\-@]; any other character becomes "_". Cut to max characters. */
     static String fitTag(String s, int max) {
-        StringBuilder out = new StringBuilder();
-        int count = 0;
+        var out = new StringBuilder();
+        var count = 0;
         for (int cp : s.codePoints().toArray()) {
             if (count == max) {
                 break;
@@ -288,7 +292,7 @@ public final class SessionTags {
 
     static String dedupeKey(String k, Set<String> taken) {
         int[] cps = k.codePoints().toArray();
-        for (int i = 1; i <= MAX_TAGS; i++) {
+        for (var i = 1; i <= MAX_TAGS; i++) {
             String suffix = "_" + i;
             String c = new String(cps, 0, Math.min(cps.length, MAX_TAG_KEY - suffix.length())) + suffix;
             if (!taken.contains(c)) {

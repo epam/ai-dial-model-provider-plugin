@@ -41,7 +41,7 @@ record Deployment(Cloud cloud, Api api, String via, String model, String path, M
     Reply tryAsk(String question, Tool tool) {
         String body = api.request(model, question, tool);
         Reply reply = null;
-        for (int attempt = 1; attempt <= ATTEMPTS && (reply == null || RETRIED.contains(reply.status())); attempt++) {
+        for (var attempt = 1; attempt <= ATTEMPTS && (reply == null || RETRIED.contains(reply.status())); attempt++) {
             sleep(attempt == 1 ? 0 : 3000L * attempt);
             reply = post(body);
         }

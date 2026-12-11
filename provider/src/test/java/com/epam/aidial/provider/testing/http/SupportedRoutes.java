@@ -71,8 +71,8 @@ public final class SupportedRoutes {
     }
 
     static Map<String, List<HttpTestCase>> suites(List<HttpTestCase> cases) {
-        Map<String, List<HttpTestCase>> suites = new TreeMap<>();
-        for (HttpTestCase c : cases) {
+        var suites = new TreeMap<String, List<HttpTestCase>>();
+        for (var c : cases) {
             suites.computeIfAbsent(suite(c), k -> new ArrayList<>()).add(c);
         }
         return suites;

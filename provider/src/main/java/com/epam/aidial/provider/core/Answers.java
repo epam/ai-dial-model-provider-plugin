@@ -6,7 +6,6 @@ import com.epam.aidial.provider.api.Handler;
 import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,7 +47,7 @@ public final class Answers {
     }
 
     public static void copyForwarded(MultiMap from, MultiMap to) {
-        for (Map.Entry<String, String> header : from) {
+        for (var header : from) {
             if (!NOT_FORWARDED.contains(header.getKey().toLowerCase(Locale.ROOT))) {
                 to.add(header.getKey(), header.getValue());
             }

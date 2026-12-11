@@ -68,11 +68,11 @@ public final class BodyFields {
                                 ? "The request body is empty"
                                 : "The request body must be a JSON object, not " + describe(first));
             }
-            List<Field> fields = new ArrayList<>();
+            var fields = new ArrayList<Field>();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 String name = parser.currentName();
                 parser.nextToken();
-                int start = (int) parser.currentTokenLocation().getByteOffset();
+                var start = (int) parser.currentTokenLocation().getByteOffset();
                 if (scanner == null || !scanner.scan(name, parser)) {
                     parser.skipChildren();
                 }
@@ -113,7 +113,7 @@ public final class BodyFields {
         }
         try (JsonParser p = JSON.createParser(f.body(), f.start(), f.end() - f.start())) {
             p.nextToken();
-            int n = 0;
+            var n = 0;
             while (p.nextToken() != JsonToken.END_ARRAY) {
                 p.skipChildren();
                 n++;
@@ -142,7 +142,7 @@ public final class BodyFields {
     }
 
     private @Nullable Field field(String name) {
-        for (Field f : fields) {
+        for (var f : fields) {
             if (f.name.equals(name)) {
                 return f;
             }
@@ -150,9 +150,9 @@ public final class BodyFields {
         return null;
     }
 
-    public BodyFields set(String name, byte[] raw) {
-        Field field = new Field(name, raw, 0, raw.length);
-        for (int i = 0; i < fields.size(); i++) {
+    public BodyFields setJson(String name, byte[] raw) {
+        var field = new Field(name, raw, 0, raw.length);
+        for (var i = 0; i < fields.size(); i++) {
             if (fields.get(i).name.equals(name)) {
                 fields.set(i, field);
                 return this;
@@ -162,8 +162,18 @@ public final class BodyFields {
         return this;
     }
 
-    public BodyFields set(String name, String json) {
-        return set(name, json.getBytes(StandardCharsets.UTF_8));
+    public BodyFields setJson(String name, String json) {
+        return setJson(name, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The value is quoted and escaped here. */
+    public BodyFields setString(String name, String value) {
+        byte[] quoted = JsonStringEncoder.getInstance().quoteAsUTF8(value);
+        var raw = new byte[quoted.length + 2];
+        raw[0] = '"';
+        System.arraycopy(quoted, 0, raw, 1, quoted.length);
+        raw[raw.length - 1] = '"';
+        return setJson(name, raw);
     }
 
     public BodyFields delete(String name) {
@@ -172,18 +182,18 @@ public final class BodyFields {
     }
 
     public byte[] encode() {
-        JsonStringEncoder quoting = JsonStringEncoder.getInstance();
-        int size = 2;
-        List<byte[]> names = new ArrayList<>(fields.size());
-        for (Field f : fields) {
+        var quoting = JsonStringEncoder.getInstance();
+        var size = 2;
+        var names = new ArrayList<byte[]>(fields.size());
+        for (var f : fields) {
             byte[] name = quoting.quoteAsUTF8(f.name);
             names.add(name);
             size += name.length + 4 + (f.end - f.start);
         }
-        byte[] out = new byte[size];
-        int at = 0;
+        var out = new byte[size];
+        var at = 0;
         out[at++] = '{';
-        for (int i = 0; i < fields.size(); i++) {
+        for (var i = 0; i < fields.size(); i++) {
             if (i > 0) {
                 out[at++] = ',';
             }
@@ -216,7 +226,7 @@ public final class BodyFields {
     }
 
     private static boolean hasContent(byte[] raw) {
-        for (int i = 1; i < raw.length - 1; i++) {
+        for (var i = 1; i < raw.length - 1; i++) {
             if (!isSpace(raw[i])) {
                 return true;
             }

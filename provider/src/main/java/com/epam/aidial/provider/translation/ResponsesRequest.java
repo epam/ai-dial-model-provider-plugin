@@ -20,48 +20,49 @@ import org.slf4j.LoggerFactory;
  * The Messages API request as a Responses API request. Pure: no I/O, and the same request always gives the same body.
  * What it reads of the request it reads through the SDK's typed getters, which throw on a field of the wrong type.
  */
-final class RequestTranslator {
+final class ResponsesRequest {
 
-    private static final Logger log = LoggerFactory.getLogger(RequestTranslator.class);
+    private static final Logger log = LoggerFactory.getLogger(ResponsesRequest.class);
 
     private static final int MAX_USER_LENGTH = 64;
 
-    private RequestTranslator() {}
+    private ResponsesRequest() {}
 
     /**
      * @throws InvalidRequestException when the request cannot be translated
      * @throws com.anthropic.errors.AnthropicInvalidDataException when a field it reads is missing or mistyped
      */
-    static Translation translate(MessageCreateParams.Body request, ToolNames names) {
+    static Translation translate(MessageCreateParams.Body request, ToolNamesNormalizer names) {
         ResponseCreateParams.Builder body = ResponseCreateParams.builder();
-        AnthropicJson.model(request).ifPresent(body::model);
-        Dropped dropped = new Dropped();
-        InputItems.Result input = new InputItems(new ContentParts(dropped), names, dropped).of(request.messages());
+        MessagesJson.getModel(request).ifPresent(body::model);
+        var dropped = new Dropped();
+        ResponsesInputItems.Result input =
+                new ResponsesInputItems(new ResponsesContentParts(dropped), names, dropped).of(request.messages());
         body.input(ResponseCreateParams.Input.ofResponse(input.items()));
         String instructions = instructions(request);
         if (!instructions.isEmpty()) {
             body.instructions(instructions);
         }
-        Tools tools = new Tools(names, dropped);
+        var tools = new ResponsesTools(names, dropped);
         List<BetaToolUnion> sentTools = request.tools().orElse(List.of());
         if (!sentTools.isEmpty()) {
-            body.tools(tools.translate(sentTools));
+            body.tools(tools.toResponses(sentTools));
         }
-        tools.maxToolCalls(sentTools).ifPresent(max -> body.maxToolCalls(max));
+        tools.responsesMaxToolCalls(sentTools).ifPresent(max -> body.maxToolCalls(max));
         request.toolChoice().ifPresent(choice -> {
-            tools.toolChoice(choice, sentTools).ifPresent(c -> body.toolChoice(c));
-            Tools.parallelToolCalls(choice).ifPresent(parallel -> body.parallelToolCalls(parallel));
+            tools.responsesToolChoice(choice, sentTools).ifPresent(c -> body.toolChoice(c));
+            ResponsesTools.responsesParallelToolCalls(choice).ifPresent(parallel -> body.parallelToolCalls(parallel));
         });
-        Reasoning.of(request).ifPresent(reasoning -> body.reasoning(reasoning));
+        ResponsesReasoning.toResponses(request).ifPresent(reasoning -> body.reasoning(reasoning));
         textConfig(request, dropped).ifPresent(text -> body.text(text));
         // The Messages API keeps no state between the requests
         body.store(false);
         // Replays the reasoning of the previous turns without stored state
         body.addInclude(ResponseIncludable.REASONING_ENCRYPTED_CONTENT);
         body.maxOutputTokens(request.maxTokens());
-        AnthropicJson.number(request, "temperature").ifPresent(n -> body.temperature(n.doubleValue()));
-        AnthropicJson.number(request, "top_p").ifPresent(n -> body.topP(n.doubleValue()));
-        request.serviceTier().flatMap(RequestTranslator::serviceTier).ifPresent(tier -> body.serviceTier(tier));
+        MessagesJson.getNumber(request, "temperature").ifPresent(n -> body.temperature(n.doubleValue()));
+        MessagesJson.getNumber(request, "top_p").ifPresent(n -> body.topP(n.doubleValue()));
+        request.serviceTier().flatMap(ResponsesRequest::serviceTier).ifPresent(tier -> body.serviceTier(tier));
         user(request).ifPresent(user -> user(body, user));
         droppedParameters(request, dropped);
         dropped.warn(log);
@@ -78,7 +79,7 @@ final class RequestTranslator {
         if (format == null) {
             return Optional.empty();
         }
-        String type = AnthropicJson.string(format._type()).orElse("(none)");
+        String type = MessagesJson.string(format._type()).orElse("(none)");
         if (!type.equals("json_schema")) {
             dropped.add("output_config.format type " + type);
             return Optional.empty();
@@ -160,7 +161,7 @@ final class RequestTranslator {
     }
 
     private static String instructions(MessageCreateParams.Body request) {
-        List<String> parts = new ArrayList<>();
+        var parts = new ArrayList<String>();
         request.system().ifPresent(system -> {
             system.string().filter(text -> !text.isEmpty()).ifPresent(parts::add);
             system.betaTextBlockParams().ifPresent(blocks -> blocks.stream()

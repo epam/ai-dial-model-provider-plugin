@@ -68,6 +68,7 @@ class BedrockRoutesTest {
 
     @BeforeEach
     void start() {
+        fx.coreAtMock();
         fx.mock()
                 .reply("/model/", 200, Map.of("Content-Type", "application/json"), "{\"id\":\"msg_1\"}")
                 .reply("/anthropic/", 200, Map.of("Content-Type", "application/json"), "{\"id\":\"msg_2\"}")
@@ -95,7 +96,7 @@ class BedrockRoutesTest {
 
     /** Null removes a setting. */
     private Routes bedrock(String... overrides) {
-        Map<String, String> s = new HashMap<>(Map.of(
+        var s = new HashMap<String, String>(Map.of(
                 "AWS_DEFAULT_REGION",
                 "us-east-1",
                 "AWS_ACCESS_KEY_ID",
@@ -109,22 +110,20 @@ class BedrockRoutesTest {
                 "ANTHROPIC_BASE_URL",
                 fx.mock().url(),
                 "AWS_ENDPOINT_URL_STS",
-                fx.mock().url(),
-                "DIAL_URL",
                 fx.mock().url()));
-        for (int i = 0; i < overrides.length; i += 2) {
+        for (var i = 0; i < overrides.length; i += 2) {
             if (overrides[i + 1] == null) {
                 s.remove(overrides[i]);
             } else {
                 s.put(overrides[i], overrides[i + 1]);
             }
         }
-        Config config = Config.from(s);
-        AwsCredentials aws = new AwsCredentials(
+        var config = Config.from(s);
+        var aws = new AwsCredentials(
                 fx.vertx(),
                 config,
                 () -> StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIDCHAIN", "chainsecret")));
-        SessionTags tags = SessionTags.of(config, DialApi.from(fx.vertx(), config));
+        var tags = SessionTags.of(config, new DialApi(fx.vertx()));
         return Routes.of(new AnthropicRoutes(
                 "/compat/bedrock",
                 AnthropicTargets.bedrock(config, aws, tags),
@@ -182,14 +181,25 @@ class BedrockRoutesTest {
     }
 
     @Test
-    void invokeForwardsTheClientsAnthropicVersionAsReceived() throws Exception {
+    void invokeDropsTheClientsAnthropicVersionAndMapsItToTheBody() throws Exception {
         fx.mock().on("/model/", r -> r.response().end("{}"));
-        String body = "{\"model\":\"m\",\"messages\":[]}";
+        var body = "{\"model\":\"m\",\"messages\":[]}";
+        var bodyVersions = new LinkedHashMap<String, String>();
+        bodyVersions.put("2026-10-21", "2026-10-21");
+        bodyVersions.put("2027-01-01", "2026-10-21");
+        bodyVersions.put("2026-10-20", "bedrock-2023-05-31");
+        bodyVersions.put("2023-06-01", "bedrock-2023-05-31");
+        bodyVersions.put("", "bedrock-2023-05-31");
+        bodyVersions.put("latest", "bedrock-2023-05-31");
 
-        fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", "");
-        assertEquals("", fx.mock().last().headers().get("Anthropic-Version"), "an empty value too");
-        fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", "2023-01-01");
-        assertEquals("2023-01-01", fx.mock().last().headers().get("Anthropic-Version"));
+        for (var entry : bodyVersions.entrySet()) {
+            fx.post(bedrock(), "/anthropic/v1/messages", body, "Anthropic-Version", entry.getKey());
+            assertNull(fx.mock().last().headers().get("Anthropic-Version"), "version '" + entry.getKey() + "'");
+            assertEquals(
+                    "{\"messages\":[],\"anthropic_version\":\"" + entry.getValue() + "\"}",
+                    fx.mock().last().body(),
+                    "the body version for the client version '" + entry.getKey() + "'");
+        }
     }
 
     @Test
@@ -257,7 +267,7 @@ class BedrockRoutesTest {
                 seen.body(),
                 "Mantle takes the Messages API's body as it is");
         assertEquals("2023-06-01", seen.headers().get("Anthropic-Version"));
-        assertEquals("gzip", seen.headers().get("Accept-Encoding"));
+        assertNull(seen.headers().get("Accept-Encoding"));
         assertSigned(seen, "AKID", "eu-west-1", "bedrock-mantle");
     }
 
@@ -347,7 +357,7 @@ class BedrockRoutesTest {
 
     @Test
     void missingProfileFailsBeforeAnyCall() throws Exception {
-        for (Map.Entry<String, String> expected : Map.of(
+        for (var expected : Map.of(
                         "{\"aws_access_key_id\":null}",
                         AWS_CHAIN,
                         """
@@ -371,9 +381,9 @@ class BedrockRoutesTest {
 
     @Test
     void unsupportedEndpointIsAnsweredWithoutAnyCall() throws Exception {
-        String role = """
+        var role = """
                 {"aws_access_key_id":null,"aws_assume_role_arn":"arn:aws:iam::1:role/r"}""";
-        String notFound =
+        var notFound =
                 """
                         {"error":{"message":"Endpoint not supported","type":"not_found_error"},"type":"error"}\n""";
         // a role to assume, a role that cannot be assumed, keys: the same 404, no STS call, and the body is not read
@@ -474,7 +484,7 @@ class BedrockRoutesTest {
         Matcher m = AUTH.matcher(auth == null ? "" : auth);
         assertTrue(m.matches(), auth);
         assertEquals(List.of(keyId, region, service), List.of(m.group(1), m.group(3), m.group(4)));
-        Map<String, String> signed = new TreeMap<>();
+        var signed = new TreeMap<String, String>();
         for (String name : m.group(5).split(";")) {
             if (!List.of("host", "x-amz-date", "x-amz-security-token").contains(name)) {
                 signed.put(name, seen.headers().get(name));
@@ -497,7 +507,7 @@ class BedrockRoutesTest {
     }
 
     private static Map<String, String> assertAssumeRole(MockUpstream.Seen seen, String sessionName) {
-        Map<String, String> form = new LinkedHashMap<>();
+        var form = new LinkedHashMap<String, String>();
         for (String pair : seen.body().split("&")) {
             int eq = pair.indexOf('=');
             form.put(
@@ -514,7 +524,7 @@ class BedrockRoutesTest {
 
     static Buffer chunk(String json) {
         String bytes = Base64.getEncoder().encodeToString(json.getBytes(StandardCharsets.UTF_8));
-        Map<String, String> headers = new LinkedHashMap<>();
+        var headers = new LinkedHashMap<String, String>();
         headers.put(":event-type", "chunk");
         headers.put(":content-type", "application/json");
         headers.put(":message-type", "event");
@@ -522,7 +532,7 @@ class BedrockRoutesTest {
     }
 
     static Buffer frame(Map<String, String> headers, String payload) {
-        Buffer h = Buffer.buffer();
+        var h = Buffer.buffer();
         headers.forEach((name, value) -> {
             byte[] v = value.getBytes(StandardCharsets.UTF_8);
             h.appendByte((byte) name.length())
@@ -532,14 +542,14 @@ class BedrockRoutesTest {
                     .appendBytes(v);
         });
         byte[] p = payload.getBytes(StandardCharsets.UTF_8);
-        Buffer m = Buffer.buffer().appendInt(12 + h.length() + p.length + 4).appendInt(h.length());
+        var m = Buffer.buffer().appendInt(12 + h.length() + p.length + 4).appendInt(h.length());
         m.appendUnsignedInt(crc(m));
         m.appendBuffer(h).appendBytes(p);
         return m.appendUnsignedInt(crc(m));
     }
 
     private static long crc(Buffer b) {
-        CRC32 crc = new CRC32();
+        var crc = new CRC32();
         crc.update(b.getBytes());
         return crc.getValue();
     }

@@ -81,7 +81,7 @@ class AnthropicRoutesTest {
     }
 
     private Routes vertex(int cap, long waitMillis) {
-        Config config = Config.from(Map.of(
+        var config = Config.from(Map.of(
                 "ANTHROPIC_VERTEX_BASE_URL",
                 fx.mock().url() + "/",
                 "ANTHROPIC_BASE_URL",
@@ -99,8 +99,7 @@ class AnthropicRoutesTest {
     }
 
     private Routes routes(AnthropicTargets.Resolver resolver, Limits limits) {
-        UpstreamClient client =
-                new UpstreamClient(fx.vertx(), Config.from(Map.of()).proxies(), limits);
+        var client = new UpstreamClient(fx.vertx(), Config.from(Map.of()).proxies(), limits);
         AzureTokenSource source = (scope, aborted) -> azureFails
                 ? Future.failedFuture(
                         new AzureTokens.AzureAdException(new IllegalStateException("identity endpoint answered 400")))
@@ -120,10 +119,10 @@ class AnthropicRoutesTest {
 
     @Test
     void vertexStreaming() throws Exception {
-        String sse = """
+        var sse = """
                 event: message_start\ndata: {"type":"message_start"}\n\n""";
         fx.mock().reply("/projects/", 200, Map.of("Content-Type", "text/event-stream"), sse);
-        MultiMap h = MultiMap.caseInsensitiveMultiMap()
+        var h = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Extra-Data", GCP)
                 .add("Anthropic-Beta", "prompt-caching-scope-2026-01-05, context-1m-2025-08-07")
                 .add("X-Other", "dropped");
@@ -163,8 +162,8 @@ class AnthropicRoutesTest {
         String[][] cases = {
             {"", "us-east5", "us-east5"}, {"europe-west1", "us-east5", "europe-west1"}, {null, "us-east5", "us-east5"}
         };
-        for (String[] c : cases) {
-            Map<String, String> settings = new HashMap<>(Map.of(
+        for (var c : cases) {
+            var settings = new HashMap<String, String>(Map.of(
                     "ANTHROPIC_VERTEX_BASE_URL", fx.mock().url() + "/", "DEFAULT_REGION", c[1], "GCP_PROJECT_ID", "p"));
             if (c[0] != null) {
                 settings.put("GCP_DEFAULT_REGION", c[0]);
@@ -203,6 +202,29 @@ class AnthropicRoutesTest {
                 "count_tokens keeps the model");
         assertTrue(fx.mock().last().path().endsWith("/count-tokens:rawPredict"));
 
+        var bodyVersions = new LinkedHashMap<String, String>();
+        bodyVersions.put("2026-10-21", "2026-10-21");
+        bodyVersions.put("2026-10-22", "2026-10-21");
+        bodyVersions.put("2027-01-01", "2026-10-21");
+        bodyVersions.put("2026-10-20", "vertex-2023-10-16");
+        bodyVersions.put("2023-06-01", "vertex-2023-10-16");
+        bodyVersions.put("", "vertex-2023-10-16");
+        bodyVersions.put("latest", "vertex-2023-10-16");
+        for (var entry : bodyVersions.entrySet()) {
+            var header = entry.getKey();
+            var version = entry.getValue();
+            var headers = new HashMap<>(gcp);
+            headers.put("anthropic-version", header);
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"messages\":[]}", headers);
+            assertNull(
+                    fx.mock().last().headers().get("Anthropic-Version"),
+                    "vertex refuses a header that names another version than the body: '" + header + "'");
+            assertEquals(
+                    "{\"messages\":[],\"anthropic_version\":\"" + version + "\"}",
+                    fx.mock().last().body(),
+                    "the body version for the client version '" + header + "'");
+        }
+
         fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", Map.of("X-Upstream-Key", "k"));
         assertEquals("2023-06-01", fx.mock().last().headers().get("Anthropic-Version"));
         fx.post(
@@ -220,8 +242,24 @@ class AnthropicRoutesTest {
     }
 
     @Test
+    void requestAsksNoUpstreamForCompression() throws Exception {
+        var vertexHeaders =
+                Map.of("X-Upstream-Extra-Data", "{\"region\":\"global\",\"project\":\"p\"}", "Accept-Encoding", "gzip");
+        var keyHeaders = Map.of("X-Upstream-Key", "k", "Accept-Encoding", "gzip");
+
+        for (var headers : List.of(vertexHeaders, keyHeaders)) {
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":true}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a stream");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\",\"stream\":false}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "a whole answer");
+            fx.post(vertex(10, 10_000), "/anthropic/v1/messages", "{\"model\":\"m\"}", headers);
+            assertNull(fx.mock().last().headers().get("Accept-Encoding"), "no stream member");
+        }
+    }
+
+    @Test
     void betaHeaderLines() throws Exception {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap()
+        var h = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Extra-Data", GCP)
                 .add("Anthropic-Beta", "a, b")
                 .add("Anthropic-Beta", "c");
@@ -255,7 +293,7 @@ class AnthropicRoutesTest {
 
     @Test
     void foundryForwardsBodyBytes() throws Exception {
-        String body =
+        var body =
                 """
                         { "model" : "claude-x", "messages":[ {"role":"user","content":[{"type":"text","text":"hi é"}]} ] }""";
         AdapterResponse response = fx.post(
@@ -274,7 +312,7 @@ class AnthropicRoutesTest {
         assertEquals("/anthropic/v1/messages", seen.path());
         assertEquals("fk", seen.headers().get("Api-Key"));
         assertEquals("fk", seen.headers().get("X-Api-Key"));
-        assertEquals("gzip", seen.headers().get("Accept-Encoding"));
+        assertNull(seen.headers().get("Accept-Encoding"));
         assertEquals("application/json", seen.headers().get("Content-Type"));
         assertEquals("application/json", seen.headers().get("Accept"));
         assertEquals(UpstreamClient.USER_AGENT, seen.headers().get("User-Agent"));
@@ -319,7 +357,7 @@ class AnthropicRoutesTest {
     void modelMustBeNonEmptyString() throws Exception {
         Map<String, String> platform = Map.of("X-Upstream-Key", "k");
         Map<String, String> gcp = Map.of("X-Upstream-Extra-Data", GCP);
-        Map<String, String> bodies = new LinkedHashMap<>();
+        var bodies = new LinkedHashMap<String, String>();
         bodies.put("{\"messages\":[]}", "model: Field required");
         bodies.put("{\"model\":null,\"messages\":[]}", "model: Field required");
         bodies.put("{\"model\":\"\",\"messages\":[]}", "model: String should have at least 1 character");
@@ -426,7 +464,7 @@ class AnthropicRoutesTest {
     /** operations "Request body held once": not while the upstream has yet to answer. */
     @Test
     void bodyReleasedBeforeTheAnswer() throws Exception {
-        List<HttpServerResponse> held = new CopyOnWriteArrayList<>();
+        var held = new CopyOnWriteArrayList<HttpServerResponse>();
         fx.mock().on("/hold/", r -> held.add(r.response().putHeader("Content-Type", "application/json")));
         Routes routes = openai();
         Sent sent = sendHeld(routes);
@@ -450,7 +488,7 @@ class AnthropicRoutesTest {
         byte[] body = ("{\"model\":\"m\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\""
                         + "x".repeat(100_000) + "\"}]}")
                 .getBytes(StandardCharsets.UTF_8);
-        MultiMap h = MultiMap.caseInsensitiveMultiMap()
+        var h = MultiMap.caseInsensitiveMultiMap()
                 .add("X-Upstream-Endpoint", fx.mock().url() + "/hold/v1/messages")
                 .add("X-Upstream-Key", "k");
         Future<AdapterResponse> answer = routes.handle(Requests.of(
@@ -546,7 +584,7 @@ class AnthropicRoutesTest {
         Map<String, String> platform = Map.of("X-Upstream-Key", "k");
         byte[] notUtf8 = {'{', '"', 'm', 'o', 'd', 'e', 'l', '"', ':', '"', 'm', (byte) 0xff, '"', '}'};
         byte[] bomArray = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, '[', '1', ']'};
-        Map<Object, String> bodies = new LinkedHashMap<>();
+        var bodies = new LinkedHashMap<Object, String>();
         bodies.put("", "The request body is empty");
         bodies.put(
                 "{\"model\":",
@@ -644,7 +682,7 @@ class AnthropicRoutesTest {
         Routes routes = vertex(1, 300);
         Map<String, String> foundry =
                 Map.of("X-Upstream-Endpoint", fx.mock().url() + "/anthropic/v1/messages", "X-Upstream-Key", "k");
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
+        var h = MultiMap.caseInsensitiveMultiMap();
         foundry.forEach(h::add);
         Future<AdapterResponse> holder = routes.handle(Requests.of(
                 HttpMethod.POST,
@@ -667,12 +705,12 @@ class AnthropicRoutesTest {
     @Test
     void openaiTargets() throws Exception {
         AnthropicTargets.Resolver openai = AnthropicTargets.openai();
-        Target.Foundry foundry = assertInstanceOf(
+        var foundry = assertInstanceOf(
                 Target.Foundry.class,
                 openai.resolve(request(
                         Map.of("X-Upstream-Endpoint", "https://r.services.ai.azure.com/anthropic/v1/messages"))));
         assertNull(foundry.key());
-        Target.Platform platform = assertInstanceOf(
+        var platform = assertInstanceOf(
                 Target.Platform.class,
                 openai.resolve(request(Map.of(
                         "X-Upstream-Endpoint",
@@ -692,7 +730,7 @@ class AnthropicRoutesTest {
     }
 
     private static AdapterRequest request(Map<String, String> headers) {
-        MultiMap h = MultiMap.caseInsensitiveMultiMap();
+        var h = MultiMap.caseInsensitiveMultiMap();
         headers.forEach(h::add);
         return Requests.of(
                 HttpMethod.POST,

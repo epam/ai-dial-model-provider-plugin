@@ -29,7 +29,7 @@ class ModelProviderVerticleTest {
     void start() throws Exception {
         vertx = Vertx.vertx();
         port = freePort();
-        HttpServerShim shim = new HttpServerShim(
+        var shim = new HttpServerShim(
                 request -> {
                     extraData.set(request.headers().get("X-Upstream-Extra-Data"));
                     return Future.succeededFuture(AdapterResponse.json(200, "{}"));
@@ -47,8 +47,7 @@ class ModelProviderVerticleTest {
     @Test
     void http11Only() throws Exception {
         // The JDK client offers h2c by Upgrade on a cleartext URI; the server keeps HTTP/1.1.
-        HttpClient client =
-                HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).build();
+        var client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_2).build();
         HttpResponse<String> response = client.send(
                 HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/"))
                         .build(),

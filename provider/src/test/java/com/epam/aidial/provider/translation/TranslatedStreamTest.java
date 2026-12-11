@@ -20,7 +20,8 @@ class TranslatedStreamTest {
             + "\"content_index\":0,\"delta\":\"x\"}\n\n";
     private static final String COMPLETED = "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\"}}\n\n";
 
-    private final TranslatedStream stream = new TranslatedStream(new StreamTranslator("m", new ToolNames()));
+    private final TranslatedStream stream =
+            new TranslatedStream(new MessagesEventStream("m", new ToolNamesNormalizer()));
     private final List<String> received = new ArrayList<>();
     private final AtomicBoolean ended = new AtomicBoolean();
 
@@ -83,10 +84,10 @@ class TranslatedStreamTest {
     void theSinkIsFullWhileTheReaderLagsAndDrainsWhenItCatchesUp() {
         ReadStream<Buffer> output = attach();
         output.pause();
-        AtomicInteger drained = new AtomicInteger();
+        var drained = new AtomicInteger();
         stream.sink().drainHandler(v -> drained.incrementAndGet());
-        StringBuilder events = new StringBuilder(CREATED);
-        for (int i = 0; i < TranslatedStream.HIGH_WATER_MARK; i++) {
+        var events = new StringBuilder(CREATED);
+        for (var i = 0; i < TranslatedStream.HIGH_WATER_MARK; i++) {
             events.append(DELTA.replace("\"content_index\":0", "\"content_index\":" + i));
         }
         stream.sink().write(Buffer.buffer(events.toString()));

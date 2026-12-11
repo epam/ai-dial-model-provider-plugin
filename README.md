@@ -92,15 +92,15 @@ One entry per adapter you use:
 {
   "plugins": {
     "model-provider-bedrock": {
-      "type": "model-provider",
-      "settings": { "adapter": "bedrock", "AWS_DEFAULT_REGION": "us-east-1" }
+      "pluginId": "model-provider",
+      "settings": { "adapter": "bedrock", "AWS_DEFAULT_REGION": "us-east-1", "HTTP_MAX_CONNECTIONS": 2000 }
     },
     "model-provider-openai": {
-      "type": "model-provider",
+      "pluginId": "model-provider",
       "settings": { "adapter": "openai" }
     },
     "model-provider-vertexai": {
-      "type": "model-provider",
+      "pluginId": "model-provider",
       "settings": {
         "adapter": "vertexai",
         "GCP_DEFAULT_REGION": "global",
@@ -113,12 +113,15 @@ One entry per adapter you use:
 
 - `adapter` is `openai`, `vertexai` or `bedrock`. It decides how the upstream is chosen
   (see [Upstreams](#upstreams)).
-- A translator is an entry of its own type, `translator`, with its own settings: see
+- A translator is an entry of its own plugin, `translator`, with its own settings: see
   [Messages API for a Responses model](#messages-api-for-a-responses-model).
-- Other settings are the [variables](#settings), by name. Values can be strings, numbers or booleans. `null` unsets a
-  variable.
+- Other settings are the [variables](#settings) the plugin reads, by name, and no other name is accepted. A variable
+  is an integer (the connection, timeout and heartbeat settings), an object of strings (`AWS_SESSION_TAGS`) or a string
+  (the rest). `null` is the same as leaving the variable out.
 - `AWS_DEFAULT_REGION` (Bedrock) and `GCP_DEFAULT_REGION` with `GCP_PROJECT_ID` (Vertex AI) are the defaults of the
   entry's models. The `extraData` of a model's upstream (`region`, `project`) overrides them.
+- DIAL Core checks an entry's settings against the plugin's JSON Schema, which it lists at
+  `GET /v1/admin/plugin-providers`.
 - Variables not set here come from DIAL Core's environment. **Keep credentials there**: DIAL Core returns settings
   as written through its API.
 - Settings apply from the next request, no restart. A new jar needs a restart.
@@ -279,7 +282,7 @@ completes (see [Upstreams](#upstreams)):
 ```
 
 Another way is DIAL Core's *translator* contract, where the model's Messages interface is a translator and the Responses
-call goes to DIAL Core itself (the model is then the deployment `out`). The plugin entry, of the type `translator`, has
+call goes to DIAL Core itself (the model is then the deployment `out`). The plugin entry, of the `translator` plugin, has
 one setting, the `direction` of the translation; the one there is is `anthropicMessagesToOpenaiResponses`.
 
 1. Declare the plugin entry:
@@ -288,7 +291,7 @@ one setting, the `direction` of the translation; the one there is is `anthropicM
    {
      "plugins": {
        "anthropic-to-responses": {
-         "type": "translator",
+         "pluginId": "translator",
          "settings": { "direction": "anthropicMessagesToOpenaiResponses" }
        }
      }
@@ -360,8 +363,8 @@ Google's application default credentials.
 | `ANTHROPIC_MAX_CONNECTIONS`, `ANTHROPIC_POOL_TIMEOUT`                                    | bedrock           | `1000`, `10`                                   | The same                                                                                            |
 | `REQUEST_TIMEOUT_SECONDS`                                                                | bedrock           | `600`                                          | Wait for response headers and for each body read                                                    |
 | `SSE_HEARTBEAT_INTERVAL`                                                                 | openai            | `0` (off)                                      | Seconds of silence in a Responses stream before a `: ping`                                          |
-| `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`                                                  | all               | unset                                          | Proxy for upstream calls                                                                            |
-| `DIAL_URL`                                                                               | all               | unset                                          | DIAL Core URL for the user info of AWS session tags                                                 |
+| `http_proxy`, `https_proxy`, `no_proxy`                                                  | all               | unset                                          | Proxy for upstream calls. In the process environment, the upper-case name is read when the lower-case one is not set |
+| `DIAL_URL`                                                                               | all               | unset                                          | DIAL Core URL of the standalone service: it fetches the user info for `UserInfo.*` session tags there, and calls back the translator, so it is required for them. The plugin calls DIAL Core through its host and does not read it |
 | `AZURE_OPEN_AI_SCOPE`                                                                    | openai            | `https://cognitiveservices.azure.com/.default` | Scope of the Azure AD token                                                                         |
 | `AWS_BEDROCK_BASE_URL`, `AWS_BEARER_TOKEN_BEDROCK`                                       | openai            | unset                                          | Bedrock Mantle base URL and bearer token, for Responses                                             |
 | `VLLM_DEPLOYMENTS`, `QWEN3_ASR_VLLM_DEPLOYMENTS`                                         | openai            | unset                                          | Comma-separated models that need an `X-Upstream-Key`, else `401`                                    |

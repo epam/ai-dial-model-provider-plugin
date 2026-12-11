@@ -66,7 +66,7 @@ public record AdapterRequest(
         if (query == null) {
             return Map.of();
         }
-        Map<String, String> params = new LinkedHashMap<>();
+        var params = new LinkedHashMap<String, String>();
         for (String segment : query.split("&")) {
             if (segment.isEmpty()) {
                 continue;
@@ -85,6 +85,10 @@ public record AdapterRequest(
         } catch (IllegalArgumentException e) {
             return s;
         }
+    }
+
+    public RequestContext context() {
+        return new RequestContext(aborted, core);
     }
 
     public AdapterRequest withHeaders(MultiMap newHeaders) {

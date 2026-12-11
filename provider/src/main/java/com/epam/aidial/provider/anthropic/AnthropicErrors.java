@@ -6,7 +6,6 @@ import com.epam.aidial.provider.upstream.AdapterErrors;
 import com.epam.aidial.provider.upstream.Failure;
 import io.vertx.core.Future;
 import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * The Anthropic error body ({@link #error}) and the failures of the Messages route as answers. The details of a failure
@@ -20,10 +19,10 @@ public final class AnthropicErrors {
 
     /** {@code {"error":{"message":m,"type":t},"type":"error"}} and a line feed, the shape every Anthropic client reads. */
     public static AdapterResponse error(int status, String type, String message) {
-        Map<String, Object> e = new LinkedHashMap<>();
+        var e = new LinkedHashMap<String, Object>();
         e.put("message", message);
         e.put("type", type);
-        Map<String, Object> body = new LinkedHashMap<>();
+        var body = new LinkedHashMap<String, Object>();
         body.put("error", e);
         body.put("type", "error");
         return AdapterResponse.json(status, Json.encode(body) + "\n");

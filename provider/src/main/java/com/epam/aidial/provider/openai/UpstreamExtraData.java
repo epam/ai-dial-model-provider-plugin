@@ -36,8 +36,8 @@ record UpstreamExtraData(List<String> headersToProxy, @Nullable Vendor vendor, A
 
     /** A proxied Accept-Encoding is not sent: the answer is relayed, not decoded. */
     MultiMap proxied(MultiMap headers) {
-        MultiMap out = MultiMap.caseInsensitiveMultiMap();
-        for (String name : headersToProxy) {
+        var out = MultiMap.caseInsensitiveMultiMap();
+        for (var name : headersToProxy) {
             String v = headers.get(name);
             if (v != null && !name.equalsIgnoreCase("Accept-Encoding")) {
                 out.set(name, v);

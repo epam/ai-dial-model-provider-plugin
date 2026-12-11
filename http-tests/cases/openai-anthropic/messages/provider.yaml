@@ -41,7 +41,7 @@ name: provider forwards only anthropic headers
 request:
   headers: {X-Other: dropped, Anthropic-Foo: '1', Accept-Encoding: gzip}
 mocks:
-- request: {headers: {anthropic-foo: '1', accept-encoding: gzip, x-other: {$absent: true}, x-upstream-*: {$absent: true}}}
+- request: {headers: {anthropic-foo: '1', accept-encoding: {$absent: true}, x-other: {$absent: true}, x-upstream-*: {$absent: true}}}
 ---
 name: provider client content type replaced
 request:
@@ -61,11 +61,11 @@ mocks:
 expect:
   headers: {x-dial-cache-breakpoint-path: 'prefix.body.messages[0].content[0]', x-dial-cache-expire-at: '2800'}
 ---
-name: provider gzip relayed undecoded
+name: provider asks the upstream for no compression, a compressed answer is relayed undecoded
 request:
   headers: {Accept-Encoding: gzip}
 mocks:
-- request: {headers: {accept-encoding: gzip}}
+- request: {headers: {accept-encoding: {$absent: true}}}
   response:
     headers: {Content-Type: application/json, Content-Encoding: gzip}
     body: !delete

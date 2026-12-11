@@ -41,7 +41,7 @@ public final class OpenAiTargets {
             if (endpoint == null) {
                 throw UpstreamRefusedException.missingEndpoint();
             }
-            UpstreamExtraData extra = UpstreamExtraData.of(h);
+            var extra = UpstreamExtraData.of(h);
             MultiMap headers = extra.proxied(h);
             if (extra.vendor() == UpstreamExtraData.Vendor.ALIBABA_CLOUD) {
                 // Alibaba Cloud's Responses API has no cache_control markers: caching is asked per session.
@@ -51,7 +51,7 @@ public final class OpenAiTargets {
                 throw UpstreamRefusedException.invalidEndpointFormat();
             }
             String base = endpoint.substring(0, endpoint.length() - RESPONSES.length());
-            Shared shared = new Shared(headers, headers.contains("Authorization"), extra, Secret.of(request.key()));
+            var shared = new Shared(headers, headers.contains("Authorization"), extra, Secret.of(request.key()));
             Matcher m = MANTLE_ENDPOINT.matcher(base);
             if (m.matches()) {
                 // Only the endpoint's region counts: its scheme and path are not used.

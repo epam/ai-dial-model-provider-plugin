@@ -77,8 +77,8 @@ class AnthropicCasesTest {
         Vertx vertx = server.vertx();
         JsonNode stubs = setup.path("stubs");
         long now = stubs.path("now_seconds").asLong();
-        Config config = Config.from(CasesServer.env(setup));
-        AwsCredentials aws = new AwsCredentials(
+        var config = Config.from(CasesServer.env(setup));
+        var aws = new AwsCredentials(
                 vertx,
                 config,
                 () -> StaticCredentialsProvider.create(AwsBasicCredentials.create(
@@ -95,7 +95,7 @@ class AnthropicCasesTest {
                 connections = config.vertexai();
             }
             default -> {
-                resolver = AnthropicTargets.bedrock(config, aws, SessionTags.of(config, DialApi.from(vertx, config)));
+                resolver = AnthropicTargets.bedrock(config, aws, SessionTags.of(config, new DialApi(vertx)));
                 connections = config.bedrock();
             }
         }

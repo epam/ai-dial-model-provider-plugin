@@ -1,3 +1,5 @@
+import groovy.xml.XmlSlurper
+
 // DIAL Core's plugin: the provider module served through DIAL Core's in-process plugin API. DIAL Core provides
 // the plugin API, Vert.x, Netty, Jackson and SLF4J at run time; pluginJar writes the one fat jar for its plugins directory.
 plugins {
@@ -23,29 +25,34 @@ repositories {
     }
 }
 
-def pluginApi = "com.epam.aidial:aidial-core-plugin-api:${plugin_api_version}"
+def coreBom = "com.epam.aidial:aidial-core-plugin-bom:${plugin_api_version}"
 
 dependencies {
-    compileOnly pluginApi
-    compileOnly "com.fasterxml.jackson.core:jackson-databind:${jackson_core_version}"
-    compileOnly "org.slf4j:slf4j-api:${slf4j_version}"
+    // The versions DIAL Core runs with, for everything the plugin compiles against, tests with and bundles
+    implementation platform(coreBom)
+    compileOnly 'com.epam.aidial:aidial-core-plugin-api'
     implementation project(':provider')
+    // Jackson itself is DIAL Core's, so it is not bundled.
+    implementation "com.github.victools:jsonschema-generator:${victools_jsonschema_version}"
+    implementation "com.github.victools:jsonschema-module-jackson:${victools_jsonschema_version}"
 
-    testImplementation pluginApi
-    testImplementation "com.fasterxml.jackson.core:jackson-databind:${jackson_core_version}"
+    constraints {
+        testImplementation("com.fasterxml.jackson:jackson-bom:${jackson_bom_test_version}")
+    }
+
+    testImplementation 'com.epam.aidial:aidial-core-plugin-api'
+    testImplementation "com.networknt:json-schema-validator:${networknt_json_schema_validator_version}"
     testImplementation rootProject.project(':provider').sourceSets.test.output
     // The HTTP cases' runner (provider's test output) reads them
     testImplementation "org.yaml:snakeyaml:${snakeyaml_version}"
 }
 
-// What crosses the plugin API, the logging API and the telemetry API: DIAL Core's own copies must be the ones loaded.
-// Of Jackson only what DIAL Core is known to ship (core, databind, annotations, the YAML format) is left out: the SDKs'
-// JSON mapper also needs the Kotlin, JDK 8 and JSR-310 modules, which the plugin carries itself.
-def bundledJackson = ['jackson-module-kotlin', 'jackson-datatype-jdk8', 'jackson-datatype-jsr310']
-def providedByCore = { dependency ->
-    String group = dependency.moduleGroup
-    group in ['io.vertx', 'io.netty', 'org.slf4j', 'io.opentelemetry']
-            || (group.startsWith('com.fasterxml.jackson') && !(dependency.moduleName in bundledJackson))
+// What DIAL Core provides at run time: the BOM's entries of scope provided. DIAL Core's own copies must be the ones loaded.
+def providedByCore = providers.provider {
+    def pom = configurations.detachedConfiguration(dependencies.create("${coreBom}@pom")).singleFile
+    new XmlSlurper().parse(pom).dependencyManagement.dependencies.dependency
+            .findAll { it.scope.text() == 'provided' }
+            .collect { "${it.groupId.text()}:${it.artifactId.text()}".toString() } as Set
 }
 
 // One jar with everything the plugin needs of its own (the provider module and its dependencies, the META-INF/services
@@ -57,7 +64,7 @@ tasks.register('pluginJar', com.github.jengelman.gradle.plugins.shadow.tasks.Sha
     from sourceSets.main.output
     configurations = [project.configurations.runtimeClasspath]
     dependencies {
-        exclude { providedByCore(it) }
+        exclude { "${it.moduleGroup}:${it.moduleName}".toString() in providedByCore.get() }
     }
     // The merge sees every copy of a service file only when duplicates of it are included (Shadow 9 drops them first).
     filesMatching('META-INF/services/**') {

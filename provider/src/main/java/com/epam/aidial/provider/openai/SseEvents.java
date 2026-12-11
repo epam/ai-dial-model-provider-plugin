@@ -58,7 +58,7 @@ final class SseEvents implements ReadStream<Buffer> {
 
     /** The end of the last complete event in pending, 0 for none: after "\r\n\r\n" or "\n\n", the leftmost first. */
     private int lastEventEnd() {
-        int last = 0;
+        var last = 0;
         int n = pending.length();
         int i = scanned;
         while (i < n) {

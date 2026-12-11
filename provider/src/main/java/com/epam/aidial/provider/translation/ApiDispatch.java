@@ -29,11 +29,11 @@ public final class ApiDispatch implements Routes.Group {
 
     @Override
     public void register(Routes routes) {
-        for (String path : paths) {
+        for (var path : paths) {
             routes.add(
                     HttpMethod.POST,
                     path,
-                    request -> UpstreamApi.of(request) == UpstreamApi.RESPONSES
+                    request -> Api.ofEndpoint(request) == Api.RESPONSES
                             ? responses.handle(request)
                             : messages.handle(request));
         }

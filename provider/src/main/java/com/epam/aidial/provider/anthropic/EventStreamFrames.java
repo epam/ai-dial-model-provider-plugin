@@ -51,7 +51,7 @@ final class EventStreamFrames {
     /** The messages before a malformed frame are handed over before {@link Malformed} is thrown. */
     void feed(Buffer data, Consumer<Message> each) {
         pending.appendBuffer(data);
-        int at = 0;
+        var at = 0;
         try {
             while (pending.length() - at >= PRELUDE_BYTES) {
                 long total = pending.getUnsignedInt(at);
@@ -77,8 +77,7 @@ final class EventStreamFrames {
                 checksum(pending.getUnsignedInt(crcAt), crc(pending, at, crcAt));
                 int headersStart = at + PRELUDE_BYTES;
                 int headersEnd = headersStart + (int) headersLength;
-                Message m =
-                        new Message(headers(pending, headersStart, headersEnd), pending.getBytes(headersEnd, crcAt));
+                var m = new Message(headers(pending, headersStart, headersEnd), pending.getBytes(headersEnd, crcAt));
                 at = end;
                 each.accept(m);
             }
@@ -92,7 +91,7 @@ final class EventStreamFrames {
     }
 
     static Map<String, String> headers(Buffer frame, int start, int end) {
-        Map<String, String> out = new LinkedHashMap<>();
+        var out = new LinkedHashMap<String, String>();
         int h = start;
         while (h < end) {
             int n = frame.getUnsignedByte(h);
@@ -137,7 +136,7 @@ final class EventStreamFrames {
     }
 
     private static long crc(Buffer b, int start, int end) {
-        CRC32 crc = new CRC32();
+        var crc = new CRC32();
         crc.update(b.getBytes(start, end));
         return crc.getValue();
     }

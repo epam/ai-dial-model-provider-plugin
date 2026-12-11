@@ -11,13 +11,13 @@ import java.util.Optional;
  * {@code {"dial_translator_reasoning_wrapper":{"version":2,"id":"rs_1","encrypted_content":"..."}}}. Only a signature of
  * this shape can be replayed; any other, a Claude one for instance, is not a reasoning item another provider can use.
  */
-record ReasoningWrapper(String id, String encryptedContent) {
+record ResponsesReasoningWrapper(String id, String encryptedContent) {
 
     private static final String KEY = "dial_translator_reasoning_wrapper";
     private static final int VERSION = 2;
 
     String encode() {
-        Map<String, Object> wrapper = new LinkedHashMap<>();
+        var wrapper = new LinkedHashMap<String, Object>();
         wrapper.put("version", VERSION);
         wrapper.put("id", id);
         wrapper.put("encrypted_content", encryptedContent);
@@ -25,7 +25,7 @@ record ReasoningWrapper(String id, String encryptedContent) {
     }
 
     /** Empty for anything that is not a wrapper of this version, whatever else it is. */
-    static Optional<ReasoningWrapper> decode(String signature) {
+    static Optional<ResponsesReasoningWrapper> decode(String signature) {
         Object parsed;
         try {
             parsed = Json.parse(signature);
@@ -37,7 +37,7 @@ record ReasoningWrapper(String id, String encryptedContent) {
                 && Integer.valueOf(VERSION).equals(wrapper.get("version"))
                 && wrapper.get("id") instanceof String id
                 && wrapper.get("encrypted_content") instanceof String encrypted) {
-            return Optional.of(new ReasoningWrapper(id, encrypted));
+            return Optional.of(new ResponsesReasoningWrapper(id, encrypted));
         }
         return Optional.empty();
     }

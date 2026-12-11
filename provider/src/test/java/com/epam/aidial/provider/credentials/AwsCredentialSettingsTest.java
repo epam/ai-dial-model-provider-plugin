@@ -47,7 +47,7 @@ class AwsCredentialSettingsTest {
 
     @Test
     void sessionTokenWithoutKeysIsLeftOut() throws Exception {
-        AwsCredentialSettings noKeys = new AwsCredentialSettings("", "", "T", "");
+        var noKeys = new AwsCredentialSettings("", "", "T", "");
         assertEquals(new AwsCredentials.CredentialSet("", new Secret(""), new Secret(""), ""), noKeys.credentialSet());
     }
 }

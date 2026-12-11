@@ -8,7 +8,6 @@ import com.epam.aidial.provider.api.CacheBreakpoint;
 import com.epam.aidial.provider.json.BodyFields;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -22,8 +21,8 @@ class CacheBreakpointsTest {
     record Case(String body, String path, int ttl) {}
 
     static Stream<Arguments> breakpointCases() {
-        String cc = "\"cache_control\":{\"type\":\"ephemeral\"}";
-        Map<String, Case> cases = new LinkedHashMap<>();
+        var cc = "\"cache_control\":{\"type\":\"ephemeral\"}";
+        var cases = new LinkedHashMap<String, Case>();
         cases.put("none", new Case("{\"messages\":[{\"content\":\"hi\"}]}", null, 0));
         cases.put("no messages", new Case("{\"system\":[{\"text\":\"s\"," + cc + "}]}", null, 0));
         cases.put(
@@ -124,8 +123,8 @@ class CacheBreakpointsTest {
     @ParameterizedTest
     @MethodSource("breakpointCases")
     void cacheBreakpoint(Case k) {
-        CacheBreakpoints cache = new CacheBreakpoints();
-        BodyFields fs = BodyFields.parse(utf8(k.body), cache);
+        var cache = new CacheBreakpoints();
+        var fs = BodyFields.parse(utf8(k.body), cache);
         assertNotNull(fs);
         CacheBreakpoint got = cache.breakpoint(fs);
         assertEquals(k.path, got == null ? null : got.path().value());

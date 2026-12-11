@@ -101,8 +101,8 @@ class GoogleTokensTest {
         Path path = dir.resolve("wif.json");
         Files.writeString(path, Json.encode(file));
         System.setProperty("aws.containerCredentialsFullUri", mock.url() + "/ecs/creds");
-        Map<String, String> settings =
-                new HashMap<>(Map.of("GOOGLE_APPLICATION_CREDENTIALS", path.toString(), "AWS_REGION", "eu-west-1"));
+        var settings = new HashMap<String, String>(
+                Map.of("GOOGLE_APPLICATION_CREDENTIALS", path.toString(), "AWS_REGION", "eu-west-1"));
         settings.putAll(extra);
         return new GoogleTokens(vertx, Config.from(settings), this::local);
     }
@@ -116,7 +116,7 @@ class GoogleTokensTest {
     }
 
     private Map<String, Object> file() {
-        Map<String, Object> file = new HashMap<>(Map.of(
+        var file = new HashMap<String, Object>(Map.of(
                 "type",
                 "external_account",
                 "audience",
@@ -151,12 +151,11 @@ class GoogleTokensTest {
         assertEquals("https://www.googleapis.com/auth/cloud-platform", form.get("scope"));
         assertEquals("urn:ietf:params:oauth:token-type:access_token", form.get("requested_token_type"));
         assertEquals("urn:ietf:params:aws:token-type:aws4_request", form.get("subject_token_type"));
-        Map<?, ?> subject =
-                (Map<?, ?>) Json.parse(URLDecoder.decode(form.get("subject_token"), StandardCharsets.UTF_8));
+        var subject = (Map<?, ?>) Json.parse(URLDecoder.decode(form.get("subject_token"), StandardCharsets.UTF_8));
         assertEquals(
                 "https://sts.eu-west-1.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15", subject.get("url"));
         assertEquals("POST", subject.get("method"));
-        Map<String, String> headers = new HashMap<>();
+        var headers = new HashMap<String, String>();
         for (Object h : (List<?>) subject.get("headers")) {
             headers.put(((String) ((Map<?, ?>) h).get("key")).toLowerCase(), (String) ((Map<?, ?>) h).get("value"));
         }
@@ -178,11 +177,11 @@ class GoogleTokensTest {
     @Test
     void tokenReusedAndFetchShared() throws Exception {
         GoogleTokens tokens = tokens(file(), Map.of());
-        List<Future<String>> concurrent = new ArrayList<>();
-        for (int i = 0; i < 5; i++) {
+        var concurrent = new ArrayList<Future<String>>();
+        for (var i = 0; i < 5; i++) {
             concurrent.add(tokens.token(NEVER));
         }
-        for (Future<String> f : concurrent) {
+        for (var f : concurrent) {
             assertEquals("google-tok", await(f));
         }
         assertEquals("google-tok", await(tokens.token(NEVER)));
@@ -225,7 +224,7 @@ class GoogleTokensTest {
         Path path = dir.resolve("wif.json");
         Files.writeString(path, "{not json");
         System.setProperty("aws.containerCredentialsFullUri", mock.url() + "/ecs/creds");
-        GoogleTokens tokens = new GoogleTokens(
+        var tokens = new GoogleTokens(
                 vertx, Config.from(Map.of("GOOGLE_APPLICATION_CREDENTIALS", path.toString())), this::local);
         assertTrue(failure(tokens.token(NEVER)).getMessage().contains("no Application Default Credentials"));
         assertTrue(mock.seen().isEmpty());
@@ -258,7 +257,7 @@ class GoogleTokensTest {
                 Map.of("Content-Type", "application/json"),
                 """
                         {"access_token":"adc-tok","expires_in":3600,"token_type":"Bearer"}""");
-        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         String key = "-----BEGIN PRIVATE KEY-----\n"
                 + Base64.getMimeEncoder()
@@ -300,7 +299,7 @@ class GoogleTokensTest {
     }
 
     private static Map<String, String> form(String body) {
-        Map<String, String> form = new HashMap<>();
+        var form = new HashMap<String, String>();
         for (String pair : body.split("&")) {
             int eq = pair.indexOf('=');
             form.put(

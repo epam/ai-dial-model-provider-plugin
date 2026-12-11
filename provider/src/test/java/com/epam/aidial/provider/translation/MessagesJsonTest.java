@@ -15,10 +15,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** What the SDK's typed access does and does not give, as the translator relies on it. */
-class AnthropicJsonTest {
+class MessagesJsonTest {
 
     private static MessageCreateParams.Body request(String json) {
-        return AnthropicJson.parseRequest(json.getBytes(StandardCharsets.UTF_8));
+        return MessagesJson.parseRequest(json.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test
@@ -48,11 +48,11 @@ class AnthropicJsonTest {
 
     @Test
     void streamIsAdditionalPropertyNotField() {
-        assertFalse(AnthropicJson.stream(request("{\"model\":\"m\"}")));
-        assertFalse(AnthropicJson.stream(request("{\"stream\":null}")));
-        assertFalse(AnthropicJson.stream(request("{\"stream\":false}")));
-        assertTrue(AnthropicJson.stream(request("{\"stream\":true}")));
-        assertThrows(InvalidRequestException.class, () -> AnthropicJson.stream(request("{\"stream\":\"yes\"}")));
+        assertFalse(MessagesJson.getStream(request("{\"model\":\"m\"}")));
+        assertFalse(MessagesJson.getStream(request("{\"stream\":null}")));
+        assertFalse(MessagesJson.getStream(request("{\"stream\":false}")));
+        assertTrue(MessagesJson.getStream(request("{\"stream\":true}")));
+        assertThrows(InvalidRequestException.class, () -> MessagesJson.getStream(request("{\"stream\":\"yes\"}")));
     }
 
     @Test
@@ -66,10 +66,15 @@ class AnthropicJsonTest {
                           {"type":"brand_new_tool_2030","name":"zzz"}]}""");
         List<BetaToolUnion> tools = body.tools().orElseThrow();
         assertEquals(
-                List.of(ToolKind.CUSTOM, ToolKind.CUSTOM, ToolKind.WEB_SEARCH, ToolKind.OTHER, ToolKind.OTHER),
-                tools.stream().map(ToolKind::of).toList());
+                List.of(
+                        MessagesToolKind.CUSTOM,
+                        MessagesToolKind.CUSTOM,
+                        MessagesToolKind.WEB_SEARCH,
+                        MessagesToolKind.OTHER,
+                        MessagesToolKind.OTHER),
+                tools.stream().map(MessagesToolKind::of).toList());
         assertTrue(tools.get(4).isBetaTool(), "the model itself takes the unknown tool for a custom one");
-        assertEquals(java.util.Map.of("type", "brand_new_tool_2030", "name", "zzz"), AnthropicJson.toMap(tools.get(4)));
+        assertEquals(java.util.Map.of("type", "brand_new_tool_2030", "name", "zzz"), MessagesJson.toMap(tools.get(4)));
     }
 
     @Test
@@ -90,20 +95,20 @@ class AnthropicJsonTest {
         assertEquals(
                 List.of("text", "brand_new_block", "(none)"),
                 blocks.stream()
-                        .map(b -> AnthropicJson.typeName(b.type()._value()))
+                        .map(b -> MessagesJson.typeName(b.type()._value()))
                         .toList());
     }
 
     @Test
     void effortKeepsStringOfValueEnumLacks() {
-        assertEquals(java.util.Optional.empty(), AnthropicJson.effort(request("{\"model\":\"m\"}")));
+        assertEquals(java.util.Optional.empty(), MessagesJson.effort(request("{\"model\":\"m\"}")));
         assertEquals(
                 "xhigh",
-                AnthropicJson.effort(request("{\"output_config\":{\"effort\":\"xhigh\"}}"))
+                MessagesJson.effort(request("{\"output_config\":{\"effort\":\"xhigh\"}}"))
                         .orElseThrow());
         assertEquals(
                 "ultra",
-                AnthropicJson.effort(request("{\"output_config\":{\"effort\":\"ultra\"}}"))
+                MessagesJson.effort(request("{\"output_config\":{\"effort\":\"ultra\"}}"))
                         .orElseThrow());
     }
 
@@ -117,7 +122,7 @@ class AnthropicJsonTest {
     @Test
     void bodyThatIsNotObjectIsInvalidRequest() {
         for (String json : new String[] {"", "{", "[]", "5", "{\"a\":1}x"}) {
-            InvalidRequestException e = assertThrows(InvalidRequestException.class, () -> request(json), json);
+            var e = assertThrows(InvalidRequestException.class, () -> request(json), json);
             assertTrue(e.getMessage().startsWith("The request body is not valid JSON: "), e.getMessage());
         }
     }
@@ -126,7 +131,7 @@ class AnthropicJsonTest {
     void streamEventIsWrittenInApiSpelling() {
         assertEquals(
                 "{\"index\":0,\"type\":\"content_block_stop\"}",
-                AnthropicJson.write(com.anthropic.models.messages.RawMessageStreamEvent.ofContentBlockStop(
+                MessagesJson.toString(com.anthropic.models.messages.RawMessageStreamEvent.ofContentBlockStop(
                         com.anthropic.models.messages.RawContentBlockStopEvent.builder()
                                 .index(0)
                                 .build())));

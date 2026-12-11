@@ -93,11 +93,19 @@ One entry per adapter you use:
   "plugins": {
     "model-provider-bedrock": {
       "type": "model-provider",
-      "settings": { "adapter": "bedrock", "HTTP_MAX_CONNECTIONS": "2000" }
+      "settings": { "adapter": "bedrock", "AWS_DEFAULT_REGION": "us-east-1" }
     },
     "model-provider-openai": {
       "type": "model-provider",
       "settings": { "adapter": "openai" }
+    },
+    "model-provider-vertexai": {
+      "type": "model-provider",
+      "settings": {
+        "adapter": "vertexai",
+        "GCP_DEFAULT_REGION": "global",
+        "GCP_PROJECT_ID": "my-gcp-project"
+      }
     }
   }
 }
@@ -109,6 +117,8 @@ One entry per adapter you use:
   [Messages API for a Responses model](#messages-api-for-a-responses-model).
 - Other settings are the [variables](#settings), by name. Values can be strings, numbers or booleans. `null` unsets a
   variable.
+- `AWS_DEFAULT_REGION` (Bedrock) and `GCP_DEFAULT_REGION` with `GCP_PROJECT_ID` (Vertex AI) are the defaults of the
+  entry's models. The `extraData` of a model's upstream (`region`, `project`) overrides them.
 - Variables not set here come from DIAL Core's environment. **Keep credentials there**: DIAL Core returns settings
   as written through its API.
 - Settings apply from the next request, no restart. A new jar needs a restart.
@@ -128,7 +138,10 @@ Set the interface's `base_url` to `dial-plugin://<entry name>`. The model's `ups
         "anthropicMessages": {
           "base_url": "dial-plugin://model-provider-bedrock"
         }
-      }
+      },
+      "upstreams": [
+        { "id": "bedrock", "extraData": { "region": "us-east-1" } }
+      ]
     },
     "gpt-5": {
       "type": "chat",
@@ -137,8 +150,10 @@ Set the interface's `base_url` to `dial-plugin://<entry name>`. The model's `ups
       },
       "upstreams": [
         {
-          "responsesEndpoint": "https://contoso.openai.azure.com/openai/v1/responses",
-          "key": "AZURE_OPENAI_KEY"
+          "id": "azure",
+          "baseUrl": "https://contoso.openai.azure.com/openai",
+          "interfaces": { "openaiResponses": {} },
+          "key": "<Azure OpenAI API key>"
         }
       ]
     }
@@ -149,15 +164,21 @@ Set the interface's `base_url` to `dial-plugin://<entry name>`. The model's `ups
 - A plugin URL works only in the platform config, as an interface's `base_url` or a model's `baseUrl`.
 - A missing entry answers `502`.
 - To roll back, put the HTTP base URL back.
+- DIAL Core does not expand `${...}` in its config: `key` is the key itself.
+- Give every upstream an `id`. A call to an upstream without one answers `503` "Upstream is missing required id".
+- The Bedrock and Vertex AI models need an upstream all the same, though it carries no URL and no `key`: it holds
+  the `extraData`. A model without any upstream answers `500`.
 
 ## Upstreams
 
-The upstream stays in the model's `upstreams`: `endpoint`, `key` and `extraData`.
+The upstream stays in the model's `upstreams`: `baseUrl`, `interfaces`, `key` and `extraData`.
 DIAL Core passes them to the plugin. The adapter decides which upstreams it accepts.
 
-DIAL Core gives the Anthropic Messages interface the upstream's `endpoint`, and the OpenAI Responses interface its
-`responsesEndpoint` (or the `endpoint` of the upstream's `interfaces.openaiResponses`). A Responses call to an upstream
-with only `endpoint` reaches the plugin with no endpoint, and DIAL Core answers `502` "No route".
+The `interfaces` of the upstream list the APIs it serves, and DIAL Core completes each from the `baseUrl`: `/v1/messages`
+for `anthropicMessages`, `/v1/responses` for `openaiResponses`. An interface can have an `endpoint` of its own instead,
+the whole URL (to carry an `api-version`, for instance). A call on an API the upstream does not list reaches the plugin
+with no endpoint, and DIAL Core answers `502` "No route". DIAL Core still reads the older flat `endpoint` and
+`responsesEndpoint` of an upstream, which the examples here do not use.
 
 Anthropic Messages:
 
@@ -168,7 +189,7 @@ Anthropic Messages:
 | Vertex AI        | no                                            | no key: Google credentials, region and project from `extraData` or settings | no                                                                                      |
 | Bedrock          | no                                            | no                                                                          | no key: invoke-model or Mantle, region and AWS credentials from `extraData` or settings |
 
-OpenAI Responses, `openai` adapter only. The `responsesEndpoint` must end in `/responses`:
+OpenAI Responses, `openai` adapter only. The URL of `openaiResponses` must end in `/responses`:
 
 - OpenAI and other v1 endpoints
 - Azure OpenAI, with its `api-version`
@@ -177,8 +198,49 @@ OpenAI Responses, `openai` adapter only. The `responsesEndpoint` must end in `/r
 
 Without a key, the plugin uses an Azure AD token (Azure) or AWS credentials (Bedrock).
 
-Vertex AI example: use the `vertexai` adapter, put the model name in `overrideName`, and set the region and project
-in `GCP_DEFAULT_REGION` and `GCP_PROJECT_ID` (or in `extraData`: `{"region": …, "project": …}`).
+Azure AI Foundry, `openai` adapter, a key, and the `/anthropic` root of the resource as the `baseUrl`:
+
+```json
+{
+  "models": {
+    "claude-sonnet-foundry": {
+      "type": "chat",
+      "overrideName": "claude-sonnet-4-5",
+      "interfaces": {
+        "anthropicMessages": { "base_url": "dial-plugin://model-provider-openai" }
+      },
+      "upstreams": [
+        {
+          "id": "azure",
+          "baseUrl": "https://contoso.services.ai.azure.com/anthropic",
+          "interfaces": { "anthropicMessages": {} },
+          "key": "<Azure AI Foundry API key>"
+        }
+      ]
+    }
+  }
+}
+```
+
+Vertex AI, `vertexai` adapter, the model name in `overrideName`, no key. The region and project are in `extraData` (or
+in `GCP_DEFAULT_REGION` and `GCP_PROJECT_ID`):
+
+```json
+{
+  "models": {
+    "claude-sonnet-vertexai": {
+      "type": "chat",
+      "overrideName": "claude-sonnet-4-5",
+      "interfaces": {
+        "anthropicMessages": { "base_url": "dial-plugin://model-provider-vertexai" }
+      },
+      "upstreams": [
+        { "id": "vertexai", "extraData": { "region": "global", "project": "my-gcp-project" } }
+      ]
+    }
+  }
+}
+```
 
 ## Messages API for a Responses model
 
@@ -186,9 +248,10 @@ A model whose upstream speaks only the OpenAI Responses API (Azure OpenAI, Bedro
 Anthropic Messages API, so that a client such as Claude Code works with it. The plugin translates the request, the
 answer and the stream. It is always on and there is nothing to set: the `openai` adapter looks at the endpoint of the
 upstream of each Messages request, and an endpoint ending in `/responses` is translated (one with `/v1/messages` in it
-is passed through, as always). Point the model's `anthropicMessages` interface at the `openai` entry, with the
-Responses URL as the upstream's `endpoint`, which is what the Messages interface reads. A model that also serves the
-Responses API gives the same URL as `responsesEndpoint` (see [Upstreams](#upstreams)):
+is passed through, as always). Point the model's `anthropicMessages` interface at the `openai` entry, and give the
+upstream's `anthropicMessages` interface the Responses URL as its `endpoint`: the `baseUrl` alone would complete it to
+`/v1/messages`. A model that also serves the Responses API lists `openaiResponses` in the upstream, which the `baseUrl`
+completes (see [Upstreams](#upstreams)):
 
 ```json
 {
@@ -201,9 +264,13 @@ Responses API gives the same URL as `responsesEndpoint` (see [Upstreams](#upstre
       },
       "upstreams": [
         {
-          "endpoint": "https://contoso.openai.azure.com/openai/v1/responses",
-          "responsesEndpoint": "https://contoso.openai.azure.com/openai/v1/responses",
-          "key": "AZURE_OPENAI_KEY"
+          "id": "azure",
+          "baseUrl": "https://contoso.openai.azure.com/openai",
+          "interfaces": {
+            "anthropicMessages": { "endpoint": "https://contoso.openai.azure.com/openai/v1/responses" },
+            "openaiResponses": {}
+          },
+          "key": "<Azure OpenAI API key>"
         }
       ]
     }
@@ -244,7 +311,7 @@ one setting, the `direction` of the translation; the one there is is `anthropicM
    ```
 
 3. Reference the translator from the model's `anthropicMessages` interface. The model serves the Responses API itself,
-   pass-through (that is what the translator calls back), so its upstream needs `responsesEndpoint`. `translator` is
+   pass-through (that is what the translator calls back), so its upstream lists `openaiResponses`. `translator` is
    the translator's name as a string; an object there is read as an inline definition (`in`, `out`, `baseUrl`), not
    as a reference:
 
@@ -263,8 +330,10 @@ one setting, the `direction` of the translation; the one there is is `anthropicM
          },
          "upstreams": [
            {
-             "responsesEndpoint": "https://contoso.openai.azure.com/openai/v1/responses",
-             "key": "AZURE_OPENAI_KEY"
+             "id": "azure",
+             "baseUrl": "https://contoso.openai.azure.com/openai",
+             "interfaces": { "openaiResponses": {} },
+             "key": "<Azure OpenAI API key>"
            }
          ]
        }

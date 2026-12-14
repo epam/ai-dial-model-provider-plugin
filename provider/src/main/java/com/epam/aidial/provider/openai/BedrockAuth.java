@@ -5,9 +5,9 @@ import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentialSettings;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.BedrockToken;
 import com.epam.aidial.provider.credentials.Secret;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.credentials.SigV4;
 import com.epam.aidial.provider.upstream.ClientGoneException;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
@@ -30,12 +30,12 @@ final class BedrockAuth {
             new AwsCredentials.CredentialSet("", new Secret(""), new Secret(""), "");
 
     private final AwsCredentials aws;
-    private final SessionTags sessionTags;
+    private final AwsSessionTags sessionTags;
     private final Clock clock;
     private final String bearer;
     private final AwsCredentialSettings settings;
 
-    BedrockAuth(Config config, AwsCredentials aws, SessionTags sessionTags, Clock clock) {
+    BedrockAuth(Config config, AwsCredentials aws, AwsSessionTags sessionTags, Clock clock) {
         this.aws = aws;
         this.sessionTags = sessionTags;
         this.clock = clock;

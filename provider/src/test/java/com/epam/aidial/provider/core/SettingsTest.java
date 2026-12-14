@@ -36,11 +36,13 @@ class SettingsTest {
                 "HTTP_MAX_CONNECTIONS", "64",
                 "DIAL_URL", "https://dial.test",
                 "AWS_SESSION_TAGS", "{\"a\":\"Bedrock.modelId\"}",
+                "GCP_LABELS", "{\"b\":\"Vertex.modelId\"}",
                 "PATH", "/bin",
                 "PORT", "80"));
         assertEquals(64, settings.httpMaxConnections());
         assertEquals("https://dial.test", settings.dialUrl());
         assertEquals(Map.of("a", "Bedrock.modelId"), settings.awsSessionTags());
+        assertEquals(Map.of("b", "Vertex.modelId"), settings.gcpLabels());
         assertNull(settings.httpPoolTimeout());
     }
 
@@ -161,6 +163,8 @@ class SettingsTest {
                 "{\"DIAL_URL\": {}}|DIAL_URL is invalid",
                 "{\"AWS_SESSION_TAGS\": {\"a\": null}}|AWS_SESSION_TAGS is invalid",
                 "{\"AWS_SESSION_TAGS\": [\"a\"]}|AWS_SESSION_TAGS is invalid",
+                "{\"GCP_LABELS\": \"x\"}|GCP_LABELS is invalid",
+                "{\"GCP_LABELS\": {\"a\": null}}|GCP_LABELS is invalid",
                 "{\"adapter\": \"nope\"}|adapter is invalid",
                 "{\"adapter\": 1}|adapter is invalid",
                 "{\"SOMETHING_NEW\": \"x\"}|SOMETHING_NEW is invalid",

@@ -1,6 +1,7 @@
 package com.epam.aidial.provider.anthropic;
 
 import com.epam.aidial.provider.api.InvalidRequestException;
+import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.Secret;
 import com.google.common.net.PercentEscaper;
 import java.util.List;
@@ -78,7 +79,10 @@ public sealed interface Target {
         }
     }
 
-    record Vertex(String baseUrl) implements Target {
+    /**
+     * @param labels null when GCP_LABELS labels nothing
+     */
+    record Vertex(String baseUrl, @Nullable GcpLabels labels) implements Target {
 
         private static final PercentEscaper PATH_SEGMENT = new PercentEscaper("-_.~$&+:=@", false);
 

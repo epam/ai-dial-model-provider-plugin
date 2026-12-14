@@ -99,7 +99,7 @@ class PassthroughBench {
                 vertx, config, () -> StaticCredentialsProvider.create(AwsBasicCredentials.create("AKID", "SECRET")));
         var vertexai = Routes.of(new AnthropicRoutes(
                 "/compat/vertexai",
-                AnthropicTargets.vertexai(config),
+                AnthropicTargets.vertexai(config, null),
                 new UpstreamClient(vertx, config.proxies(), config.vertexai()),
                 azure,
                 google,

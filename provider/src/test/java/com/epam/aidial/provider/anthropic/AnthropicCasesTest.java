@@ -5,9 +5,9 @@ import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.AzureTokens;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.testing.http.CasesServer;
 import com.epam.aidial.provider.testing.http.HttpTestRunner;
 import com.epam.aidial.provider.testing.http.SupportedRoutes;
@@ -91,11 +91,11 @@ class AnthropicCasesTest {
                 connections = config.openai();
             }
             case "vertexai" -> {
-                resolver = AnthropicTargets.vertexai(config);
+                resolver = AnthropicTargets.vertexai(config, null);
                 connections = config.vertexai();
             }
             default -> {
-                resolver = AnthropicTargets.bedrock(config, aws, SessionTags.of(config, new DialApi(vertx)));
+                resolver = AnthropicTargets.bedrock(config, aws, AwsSessionTags.of(config, new DialApi(vertx)));
                 connections = config.bedrock();
             }
         }

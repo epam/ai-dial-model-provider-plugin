@@ -4,7 +4,8 @@ import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.AwsCredentialSettings;
 import com.epam.aidial.provider.credentials.AwsCredentials;
-import com.epam.aidial.provider.credentials.SessionTags;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
+import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
@@ -62,7 +63,10 @@ public final class AnthropicTargets {
         return host != null && host.toLowerCase(Locale.ROOT).contains("azure") && base.endsWith("/anthropic");
     }
 
-    public static Resolver vertexai(Config config) {
+    /**
+     * @param labels null when GCP_LABELS labels nothing
+     */
+    public static Resolver vertexai(Config config, @Nullable GcpLabels labels) {
         String anthropicBase = config.anthropicBaseUrl();
         String vertexBaseUrl = config.anthropicVertexBaseUrl();
         String defaultRegion = config.gcpDefaultRegion();
@@ -88,7 +92,7 @@ public final class AnthropicTargets {
             }
             String base = vertexBaseUrl.isEmpty() ? vertexHost(region) : vertexBaseUrl;
             return new Target.Vertex(
-                    base + "/projects/" + project + "/locations/" + region + "/publishers/anthropic/models");
+                    base + "/projects/" + project + "/locations/" + region + "/publishers/anthropic/models", labels);
         };
     }
 
@@ -99,7 +103,7 @@ public final class AnthropicTargets {
      *
      * @param tags null when AWS_SESSION_TAGS tags nothing: an assumed role is then not tagged per request
      */
-    public static Resolver bedrock(Config config, AwsCredentials credentials, SessionTags tags) {
+    public static Resolver bedrock(Config config, AwsCredentials credentials, AwsSessionTags tags) {
         // In this process DEFAULT_REGION is the vertexai adapter's: the bedrock adapter reads AWS_DEFAULT_REGION only.
         String defaultRegion = config.awsDefaultRegion();
         var defaults = new BedrockSettings(
@@ -137,7 +141,7 @@ public final class AnthropicTargets {
         private final String invokeBase;
         private final String mantleBase;
         private final AwsCredentials credentials;
-        private final SessionTags tags;
+        private final AwsSessionTags tags;
 
         BedrockResolver(
                 String anthropicBase,
@@ -146,7 +150,7 @@ public final class AnthropicTargets {
                 String invokeBase,
                 String mantleBase,
                 AwsCredentials credentials,
-                SessionTags tags) {
+                AwsSessionTags tags) {
             this.anthropicBase = anthropicBase;
             this.regionConfigured = regionConfigured;
             this.defaults = defaults;

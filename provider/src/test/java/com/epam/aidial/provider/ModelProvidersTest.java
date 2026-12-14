@@ -39,9 +39,20 @@ class ModelProvidersTest {
     }
 
     @Test
+    void standaloneNeedsDialUrlForUserInfoLabels() {
+        var e = assertThrows(
+                ConfigException.class,
+                () -> ModelProviders.standalone(vertx, Config.from(Map.of("GCP_LABELS", USER_INFO_TAGS))));
+        assertEquals("DIAL_URL must be set when GCP_LABELS has a UserInfo source", e.getMessage());
+        assertEquals("DIAL_URL", e.fieldName());
+    }
+
+    @Test
     void standaloneStartsWithoutDialUrlWhenNoTagNeedsUserInfo() throws Exception {
         await(ModelProviders.standalone(vertx, Config.from(Map.of())).close());
         await(ModelProviders.standalone(vertx, Config.from(Map.of("AWS_SESSION_TAGS", MODEL_TAGS)))
+                .close());
+        await(ModelProviders.standalone(vertx, Config.from(Map.of("GCP_LABELS", "{\"model\":\"Vertex.modelId\"}")))
                 .close());
     }
 

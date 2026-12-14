@@ -121,11 +121,13 @@ public record Settings(
                 @Nullable
                 String anthropicBaseUrl,
         @JsonProperty("GCP_DEFAULT_REGION")
-                @JsonPropertyDescription("Region when the model's extraData has none. Adapter: vertexai.")
+                @JsonPropertyDescription(
+                        "Region when the model's extraData has none. Adapters: vertexai, openai (vendor gcp).")
                 @Nullable
                 String gcpDefaultRegion,
         @JsonProperty("GCP_PROJECT_ID")
-                @JsonPropertyDescription("Project when the model's extraData has none. Adapter: vertexai.")
+                @JsonPropertyDescription(
+                        "Project when the model's extraData has none. Adapters: vertexai, openai (vendor gcp).")
                 @Nullable
                 String gcpProjectId,
         @JsonProperty("ANTHROPIC_VERTEX_BASE_URL")
@@ -134,11 +136,11 @@ public record Settings(
                 String anthropicVertexBaseUrl,
         @JsonProperty("GOOGLE_APPLICATION_CREDENTIALS")
                 @JsonPropertyDescription(
-                        "Path of the application default credentials, or of an AWS workload identity file. Adapter: vertexai.")
+                        "Path of the application default credentials, or of an AWS workload identity file. Adapters: vertexai, openai (vendor gcp).")
                 @Nullable
                 String googleApplicationCredentials,
         @JsonProperty("GOOGLE_CLOUD_QUOTA_PROJECT")
-                @JsonPropertyDescription("Quota project of the credentials. Adapter: vertexai.")
+                @JsonPropertyDescription("Quota project of the credentials. Adapters: vertexai, openai (vendor gcp).")
                 @Nullable
                 String googleCloudQuotaProject,
         @JsonProperty("AWS_DEFAULT_REGION")

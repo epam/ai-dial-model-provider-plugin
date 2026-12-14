@@ -1,0 +1,78 @@
+---
+name: create without a key takes the Google token
+---
+name: a Vertex AI endpoint
+request:
+  headers:
+    X-Upstream-Endpoint: '${mocks.upstream.url}/v1/projects/p/locations/global/publishers/openai/v1/responses'
+mocks:
+- request: {path: /v1/projects/p/locations/global/publishers/openai/v1/responses}
+---
+name: an endpoint with a path of an Azure one is no Azure one
+request:
+  headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/openai/deployments/gpt/responses'}
+mocks:
+- request: {path: /openai/deployments/gpt/responses}
+---
+name: retrieve takes the Google token
+request: {method: GET, path: /openai/v1/responses/r, body: !delete }
+mocks:
+- request: {method: GET, path: /v1/responses/r, body: ''}
+---
+name: delete takes the Google token
+request: {method: DELETE, path: /openai/v1/responses/r, body: !delete }
+mocks:
+- request: {method: DELETE, path: /v1/responses/r, body: ''}
+---
+name: cancel takes the Google token
+request: {path: /openai/v1/responses/r/cancel, body: !delete }
+mocks:
+- request: {path: /v1/responses/r/cancel, body: ''}
+---
+name: input_tokens takes the Google token
+request: {path: /openai/v1/responses/input_tokens, body: '{"model":"gpt-5","input":"hi"}'}
+mocks:
+- request: {path: /v1/responses/input_tokens, body: '{"model":"gpt-5","input":"hi"}'}
+---
+name: a key is the bearer token and no Google token is asked for
+server: {stubs: {google_error: must not be asked}}
+request: {headers: {X-Upstream-Key: own}}
+mocks:
+- request: {headers: {authorization: Bearer own}}
+---
+name: proxied Authorization is kept
+request:
+  headers: {X-Upstream-Extra-Data: '{"vendor":"gcp","headers_to_proxy":["Authorization"]}', Authorization: Bearer user}
+mocks:
+- request: {headers: {authorization: Bearer user}}
+---
+name: a Google token that cannot be had answers like a connection that failed, and sends nothing
+server: {stubs: {google_token: !delete , google_error: boom}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {message: Error communicating with OpenAI, type: connection, code: '502'}}
+---
+name: no endpoint and no region or project is a misconfiguration
+request:
+  headers: {X-Upstream-Endpoint: !delete }
+mocks: []
+expect:
+  status: 500
+  json:
+    error:
+      message: no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or GCP_PROJECT_ID
+      type: internal_server_error
+      code: '500'
+---
+name: no endpoint and a region without a project is a misconfiguration
+request:
+  headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '{"vendor":"gcp","region":"us"}'}
+mocks: []
+expect: {status: 500, json: {error: {$partial: {message: "no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or GCP_PROJECT_ID"}}}}
+---
+name: no endpoint and a region that is no name is a misconfiguration
+request:
+  headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '{"vendor":"gcp","region":"a/b","project":"p"}'}
+mocks: []
+expect: {status: 500, json: {error: {$partial: {message: invalid region or project of the GCP vendor}}}}

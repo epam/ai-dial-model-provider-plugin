@@ -122,8 +122,8 @@ public final class ModelProviders {
             AwsCredentials aws,
             DialApi dial,
             Clock now) {
-        var responses =
-                new ResponsesRoutes(vertx, config, prefix, OpenAiTargets.openai(config), client, azure, aws, dial, now);
+        var responses = new ResponsesRoutes(
+                vertx, config, prefix, OpenAiTargets.openai(config), client, azure, google, aws, dial, now);
         return Routes.of(
                 new ApiDispatch(
                         AnthropicRoutes.PATHS,

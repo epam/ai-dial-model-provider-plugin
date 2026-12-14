@@ -5,6 +5,7 @@ import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
+import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.credentials.Secret;
 import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
@@ -21,11 +22,19 @@ final class UpstreamAuth {
             + "variable.";
 
     private final AzureAd azure;
+    private final GoogleTokenSource google;
     private final BedrockAuth bedrockAuth;
     private final Set<String> vllmDeployments;
 
-    UpstreamAuth(Config config, AzureAd azure, AwsCredentials aws, SessionTags sessionTags, Clock clock) {
+    UpstreamAuth(
+            Config config,
+            AzureAd azure,
+            GoogleTokenSource google,
+            AwsCredentials aws,
+            SessionTags sessionTags,
+            Clock clock) {
         this.azure = azure;
+        this.google = google;
         this.bedrockAuth = new BedrockAuth(config, aws, sessionTags, clock);
         this.vllmDeployments = config.vllmDeployments();
     }
@@ -62,6 +71,9 @@ final class UpstreamAuth {
         }
         if (t.bedrock() != null) {
             return bedrockAuth.credentials(ctx, t, BedrockAuth.Key.UNSET, model, clientHeaders);
+        }
+        if (t.extra().vendor() == UpstreamExtraData.Vendor.GCP) {
+            return google.token(ctx.aborted()).map(token -> header(t, "Authorization", "Bearer " + token));
         }
         return azure.token(ctx.aborted()).map(token -> header(t, "Authorization", "Bearer " + token));
     }

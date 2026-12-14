@@ -64,6 +64,7 @@ class TargetsTest {
                 new UpstreamAuth(
                         config,
                         new AzureAd((scope, aborted) -> Future.succeededFuture("aad"), "scope"),
+                        aborted -> Future.succeededFuture("gcp"),
                         aws,
                         null,
                         Clock.systemUTC()));
@@ -280,5 +281,108 @@ class TargetsTest {
                                 {"vendor":null,"aws_access_key_id":null,"headers_to_proxy":[],"unknown":1}"""));
         assertNull(t.target().extra().vendor());
         assertEquals("", t.target().extra().aws().accessKeyId(), "a null is the empty string");
+    }
+
+    private static final String GCP = "{\"vendor\":\"gcp\",\"region\":\"%s\",\"project\":\"p1\"}";
+
+    private static AdapterRequest gcp(String extraData) {
+        return request(null, "X-Upstream-Extra-Data", extraData);
+    }
+
+    @Test
+    void gcpVendorWithoutEndpointBuildsTheGlobalUrlAndTakesGoogleToken() throws Exception {
+        Resolved t = resolve(upstream(), gcp(GCP.formatted("global")));
+        assertEquals(
+                "https://aiplatform.googleapis.com/v1/projects/p1/locations/global/publishers/openai/v1/responses",
+                t.target().baseUrl());
+        assertFalse(t.target().versioned());
+        assertEquals("Bearer gcp", t.headers().get("Authorization"));
+    }
+
+    @Test
+    void gcpVendorWithoutEndpointBuildsTheRegionalUrl() throws Exception {
+        assertEquals(
+                "https://aiplatform.us.rep.googleapis.com/v1/projects/p1/locations/us/publishers/openai/v1/responses",
+                resolve(upstream(), gcp(GCP.formatted("us"))).target().baseUrl());
+        assertEquals(
+                "https://aiplatform.europe-west4.rep.googleapis.com/v1/projects/p1/locations/europe-west4"
+                        + "/publishers/openai/v1/responses",
+                resolve(upstream(), gcp(GCP.formatted("europe-west4"))).target().baseUrl());
+    }
+
+    @Test
+    void gcpVendorFallsBackToTheSettingsForRegionAndProjectLeftOut() throws Exception {
+        var settings = new String[] {"GCP_DEFAULT_REGION", "us", "GCP_PROJECT_ID", "p-settings"};
+        assertEquals(
+                "https://aiplatform.us.rep.googleapis.com/v1/projects/p-settings/locations/us/publishers/openai/v1"
+                        + "/responses",
+                resolve(upstream(settings), gcp("{\"vendor\":\"gcp\"}"))
+                        .target()
+                        .baseUrl());
+        assertEquals(
+                "https://aiplatform.googleapis.com/v1/projects/p-settings/locations/global/publishers/openai/v1"
+                        + "/responses",
+                resolve(upstream(settings), gcp("{\"vendor\":\"gcp\",\"region\":\"global\",\"project\":\"\"}"))
+                        .target()
+                        .baseUrl());
+    }
+
+    @Test
+    void gcpVendorWithNoRegionOrProjectAnywhereIsMisconfigured() {
+        assertEquals(
+                "500 {\"error\":{\"message\":\"no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or "
+                        + "GCP_PROJECT_ID\",\"type\":\"internal_server_error\",\"code\":\"500\"}}",
+                refusal(upstream(), gcp("{\"vendor\":\"gcp\",\"project\":\"p1\"}"))
+                        .strip());
+    }
+
+    @Test
+    void gcpVendorRefusesRegionOrProjectThatIsNoName() {
+        for (var extra : new String[] {
+            "{\"vendor\":\"gcp\",\"region\":\"x@evil.example/\",\"project\":\"p1\"}",
+            "{\"vendor\":\"gcp\",\"region\":\"us\",\"project\":\"p/../1\"}",
+            "{\"vendor\":\"gcp\",\"region\":\"US\",\"project\":\"p1\"}"
+        }) {
+            assertEquals(
+                    "500 {\"error\":{\"message\":\"invalid region or project of the GCP vendor\","
+                            + "\"type\":\"internal_server_error\",\"code\":\"500\"}}",
+                    refusal(upstream(), gcp(extra)).strip(),
+                    extra);
+        }
+    }
+
+    @Test
+    void endpointWithoutGcpVendorIsStillMissing() {
+        var missing = "502 {\"error\":{\"message\":\"X-UPSTREAM-ENDPOINT header is missing in the request.\","
+                + "\"type\":\"internal_server_error\",\"code\":\"502\"}}";
+        assertEquals(missing, refusal(upstream(), request(null)).strip());
+        assertEquals(
+                missing,
+                refusal(upstream(), gcp("{\"vendor\":\"alibaba-cloud\"}")).strip());
+        assertEquals(missing, refusal(upstream(), gcp("{\"vendor\":1}")).strip());
+    }
+
+    @Test
+    void gcpVendorWithEndpointKeepsItAndTakesGoogleTokenWithoutKey() throws Exception {
+        Resolved t = resolve(
+                upstream(),
+                request(
+                        null,
+                        "X-Upstream-Endpoint",
+                        "https://gateway.example.com/openai/v1/responses",
+                        "X-Upstream-Extra-Data",
+                        "{\"vendor\":\"gcp\"}"));
+        assertEquals(
+                "https://gateway.example.com/openai/v1/responses", t.target().baseUrl());
+        assertFalse(t.target().versioned(), "a GCP endpoint is no Azure one, whatever its path");
+        assertEquals("Bearer gcp", t.headers().get("Authorization"));
+    }
+
+    @Test
+    void gcpVendorWithKeyTakesItAsTheBearerToken() throws Exception {
+        Resolved t = resolve(
+                upstream(),
+                request(null, "X-Upstream-Key", "own-token", "X-Upstream-Extra-Data", GCP.formatted("global")));
+        assertEquals("Bearer own-token", t.headers().get("Authorization"));
     }
 }

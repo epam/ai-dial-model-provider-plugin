@@ -1,0 +1,9 @@
+# The GCP vendor (GPT on Vertex AI): without a key the bearer token is the Google token (stubbed as gtok). The endpoint
+# is the mock: a case that builds one from the region and the project has no host to mock, TargetsTest has those.
+server: {stubs: {google_token: gtok}}
+request:
+  headers:
+    X-Upstream-Key: !delete
+    X-Upstream-Extra-Data: '{"vendor":"gcp"}'
+mocks:
+- request: {headers: {authorization: Bearer gtok, api-key: {$absent: true}}}

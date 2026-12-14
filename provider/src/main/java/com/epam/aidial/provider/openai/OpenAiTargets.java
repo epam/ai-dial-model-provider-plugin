@@ -21,6 +21,8 @@ public final class OpenAiTargets {
             Pattern.compile("^https?://bedrock-runtime\\.([a-z0-9-]+)\\.amazonaws\\.com(?:/.*)?$");
     private static final Pattern AZURE_DEPLOYMENT_ENDPOINT = Pattern.compile("^(.+?)/openai/deployments/(.+)$");
     private static final Pattern AZURE_ENDPOINT = Pattern.compile("^(.+?)/openai$");
+    private static final Pattern GCP_LOCATION = Pattern.compile("^[a-z0-9-]+$");
+    private static final Pattern GCP_PROJECT = Pattern.compile("^[A-Za-z0-9._:-]+$");
 
     private OpenAiTargets() {}
 
@@ -30,18 +32,22 @@ public final class OpenAiTargets {
     }
 
     /**
-     * The first match decides. Refusals come in this order: a missing X-Upstream-Endpoint, an extra data it rejects,
-     * an endpoint that is no URL of the API, a versioned API without an api-version.
+     * The first match decides. Refusals come in this order: a missing X-Upstream-Endpoint (the GCP vendor's extra data
+     * makes one), an extra data it rejects, an endpoint that is no URL of the API, a versioned API without an
+     * api-version.
      */
     public static Resolver openai(Config config) {
         String mantleBase = config.awsBedrockBaseUrl();
         return request -> {
             MultiMap h = request.headers();
             String endpoint = request.endpoint();
+            UpstreamExtraData extra;
             if (endpoint == null) {
-                throw UpstreamRefusedException.missingEndpoint();
+                extra = gcpExtraData(h);
+                endpoint = gcpEndpoint(extra, config);
+            } else {
+                extra = UpstreamExtraData.of(h);
             }
-            var extra = UpstreamExtraData.of(h);
             MultiMap headers = extra.proxied(h);
             if (extra.vendor() == UpstreamExtraData.Vendor.ALIBABA_CLOUD) {
                 // Alibaba Cloud's Responses API has no cache_control markers: caching is asked per session.
@@ -52,6 +58,9 @@ public final class OpenAiTargets {
             }
             String base = endpoint.substring(0, endpoint.length() - RESPONSES.length());
             var shared = new Shared(headers, headers.contains("Authorization"), extra, Secret.of(request.key()));
+            if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
+                return shared.v1(Urls.trimTrailingSlashes(base) + RESPONSES);
+            }
             Matcher m = MANTLE_ENDPOINT.matcher(base);
             if (m.matches()) {
                 // Only the endpoint's region counts: its scheme and path are not used.
@@ -77,6 +86,42 @@ public final class OpenAiTargets {
             return shared.azure(
                     Urls.trimTrailingSlashes(m.group(1)) + "/openai" + RESPONSES, request.requiredApiVersion());
         };
+    }
+
+    /** An extra data that is refused or has no GCP vendor is no reason to say more than the endpoint is missing. */
+    private static UpstreamExtraData gcpExtraData(MultiMap headers) {
+        try {
+            var extra = UpstreamExtraData.of(headers);
+            if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
+                return extra;
+            }
+        } catch (UpstreamRefusedException ignored) {
+            // the missing endpoint is the answer
+        }
+        throw UpstreamRefusedException.missingEndpoint();
+    }
+
+    /** The Responses API of GPT on Vertex AI, in the location and the project of the extra data or of the settings. */
+    private static String gcpEndpoint(UpstreamExtraData extra, Config config) {
+        String location = orElse(extra.region(), config.gcpDefaultRegion());
+        String project = orElse(extra.project(), config.gcpProjectId());
+        if (location.isEmpty() || project.isEmpty()) {
+            throw UpstreamRefusedException.misconfigured(
+                    "no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or GCP_PROJECT_ID");
+        }
+        if (!GCP_LOCATION.matcher(location).matches()
+                || !GCP_PROJECT.matcher(project).matches()) {
+            throw UpstreamRefusedException.misconfigured("invalid region or project of the GCP vendor");
+        }
+        String host = location.equals("global")
+                ? "aiplatform.googleapis.com"
+                : "aiplatform." + location + ".rep.googleapis.com";
+        return "https://" + host + "/v1/projects/" + project + "/locations/" + location + "/publishers/openai/v1"
+                + RESPONSES;
+    }
+
+    private static String orElse(@Nullable String value, String fallback) {
+        return value == null || value.isEmpty() ? fallback : value;
     }
 
     private record Shared(MultiMap headers, boolean proxiedAuth, UpstreamExtraData extra, @Nullable Secret key) {

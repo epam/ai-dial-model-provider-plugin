@@ -52,9 +52,13 @@ public final class Json {
             .addModule(new SimpleModule().addSerializer(Double.class, new FiniteOrNull()))
             .build();
 
-    /** Strict about strings (Jackson would coerce a number or a boolean to one): a header must say what it means. */
+    /**
+     * Strict about strings (Jackson would coerce a number or a boolean to one) and about enums (a number would pick one
+     * by its position): a header must say what it means.
+     */
     private static final JsonMapper BINDER = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .withConfigOverride(
                     Map.class, override -> override.setSetterInfo(JsonSetter.Value.forContentNulls(Nulls.FAIL)))

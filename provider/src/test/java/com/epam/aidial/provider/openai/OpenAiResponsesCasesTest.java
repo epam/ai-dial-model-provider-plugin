@@ -62,6 +62,8 @@ class OpenAiResponsesCasesTest {
         long now = stubs.path("now_seconds").asLong();
         String token = stubs.path("azure_ad_token").asText(null);
         String tokenError = stubs.path("azure_ad_error").asText("no Azure AD in these cases");
+        String googleToken = stubs.path("google_token").asText(null);
+        String googleError = stubs.path("google_error").asText("no Google token in these cases");
         String keyId = stubs.path("aws_access_key_id").asText("AKID");
         var config = Config.from(CasesServer.env(setup));
         UpstreamClient client =
@@ -79,6 +81,9 @@ class OpenAiResponsesCasesTest {
                 OpenAiTargets.openai(config),
                 client,
                 new AzureAd(azure, "scope"),
+                aborted -> googleToken != null
+                        ? Future.succeededFuture(googleToken)
+                        : Future.failedFuture(new IllegalStateException(googleError)),
                 aws,
                 dial,
                 Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC)));

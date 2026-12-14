@@ -12,8 +12,9 @@ import java.util.Map;
  * <p>Claude is reached on Bedrock with both clients (invoke-model, {@code legacy}, and {@code mantle}), on Vertex AI,
  * and on Azure AI Foundry; GPT through the Responses API on Bedrock Mantle and Azure OpenAI, and through the Messages
  * API too, which the service translates to the Responses API of the same upstream. Azure goes twice, by API key and by
- * {@code DefaultAzureCredential}, which on a developer machine falls back to {@code az login}. Vertex AI has no
- * Responses API here.
+ * {@code DefaultAzureCredential}, which on a developer machine falls back to {@code az login}. GPT on Vertex AI goes
+ * through the openai mount with the GCP vendor, which builds the URL of the Responses API from the region and the
+ * project and authorizes with the Application Default Credentials; the model has to be enabled in the project.
  */
 final class Catalog {
 
@@ -32,6 +33,7 @@ final class Catalog {
     private static final String VERTEX_REGION = "global";
     private static final List<String> VERTEX_CLAUDE =
             List.of("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5");
+    private static final List<String> VERTEX_GPT = List.of("gpt-6.3-astra");
     // The names of the deployments of the Azure resource.
     private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-5-5");
     private static final List<String> AZURE_GPT = List.of("gpt-6-luna", "gpt-5.4-2026-03-05", "gpt-5.2");
@@ -71,9 +73,18 @@ final class Catalog {
         String extra = """
                 {"region": "%s", "project": "%s"}"""
                 .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
-        return VERTEX_CLAUDE.stream()
-                .map(model -> messages(Cloud.GCP, "adc", "vertexai", model, Map.of("X-Upstream-Extra-Data", extra)))
-                .toList();
+        var out = new ArrayList<Deployment>();
+        VERTEX_CLAUDE.forEach(model ->
+                out.add(messages(Cloud.GCP, "adc", "vertexai", model, Map.of("X-Upstream-Extra-Data", extra))));
+        String gptExtra = """
+                {"vendor": "gcp", "region": "%s", "project": "%s"}"""
+                .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
+        Map<String, String> gptHeaders = Map.of("X-Upstream-Extra-Data", gptExtra);
+        VERTEX_GPT.forEach(model -> {
+            out.add(responses(Cloud.GCP, "adc", model, gptHeaders));
+            out.add(messagesOverResponses(Cloud.GCP, "adc", model, gptHeaders));
+        });
+        return out;
     }
 
     private static List<Deployment> azure() {

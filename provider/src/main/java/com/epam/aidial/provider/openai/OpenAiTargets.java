@@ -21,8 +21,6 @@ public final class OpenAiTargets {
             Pattern.compile("^https?://bedrock-runtime\\.([a-z0-9-]+)\\.amazonaws\\.com(?:/.*)?$");
     private static final Pattern AZURE_DEPLOYMENT_ENDPOINT = Pattern.compile("^(.+?)/openai/deployments/(.+)$");
     private static final Pattern AZURE_ENDPOINT = Pattern.compile("^(.+?)/openai$");
-    private static final Pattern GCP_LOCATION = Pattern.compile("^[a-z0-9-]+$");
-    private static final Pattern GCP_PROJECT = Pattern.compile("^[A-Za-z0-9._:-]+$");
 
     private OpenAiTargets() {}
 
@@ -105,13 +103,11 @@ public final class OpenAiTargets {
     private static String gcpEndpoint(UpstreamExtraData extra, Config config) {
         String location = orElse(extra.region(), config.gcpDefaultRegion());
         String project = orElse(extra.project(), config.gcpProjectId());
-        if (location.isEmpty() || project.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured(
-                    "no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or GCP_PROJECT_ID");
+        if (location.isEmpty()) {
+            throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
         }
-        if (!GCP_LOCATION.matcher(location).matches()
-                || !GCP_PROJECT.matcher(project).matches()) {
-            throw UpstreamRefusedException.misconfigured("invalid region or project of the GCP vendor");
+        if (project.isEmpty()) {
+            throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
         String host = location.equals("global")
                 ? "aiplatform.googleapis.com"

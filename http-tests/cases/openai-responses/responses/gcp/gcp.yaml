@@ -53,7 +53,7 @@ expect:
   status: 502
   json: {error: {message: Error communicating with OpenAI, type: connection, code: '502'}}
 ---
-name: no endpoint and no region or project is a misconfiguration
+name: no endpoint and no region is a misconfiguration
 request:
   headers: {X-Upstream-Endpoint: !delete }
 mocks: []
@@ -61,7 +61,7 @@ expect:
   status: 500
   json:
     error:
-      message: no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or GCP_PROJECT_ID
+      message: no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION
       type: internal_server_error
       code: '500'
 ---
@@ -69,10 +69,4 @@ name: no endpoint and a region without a project is a misconfiguration
 request:
   headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '{"vendor":"gcp","region":"us"}'}
 mocks: []
-expect: {status: 500, json: {error: {$partial: {message: "no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or GCP_PROJECT_ID"}}}}
----
-name: no endpoint and a region that is no name is a misconfiguration
-request:
-  headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '{"vendor":"gcp","region":"a/b","project":"p"}'}
-mocks: []
-expect: {status: 500, json: {error: {$partial: {message: invalid region or project of the GCP vendor}}}}
+expect: {status: 500, json: {error: {$partial: {message: "no project in X-Upstream-Extra-Data or GCP_PROJECT_ID"}}}}

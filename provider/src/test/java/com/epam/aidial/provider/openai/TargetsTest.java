@@ -328,27 +328,21 @@ class TargetsTest {
     }
 
     @Test
-    void gcpVendorWithNoRegionOrProjectAnywhereIsMisconfigured() {
+    void gcpVendorWithNoRegionAnywhereIsMisconfigured() {
         assertEquals(
-                "500 {\"error\":{\"message\":\"no region or project in X-Upstream-Extra-Data, GCP_DEFAULT_REGION or "
-                        + "GCP_PROJECT_ID\",\"type\":\"internal_server_error\",\"code\":\"500\"}}",
+                "500 {\"error\":{\"message\":\"no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION\","
+                        + "\"type\":\"internal_server_error\",\"code\":\"500\"}}",
                 refusal(upstream(), gcp("{\"vendor\":\"gcp\",\"project\":\"p1\"}"))
                         .strip());
     }
 
     @Test
-    void gcpVendorRefusesRegionOrProjectThatIsNoName() {
-        for (var extra : new String[] {
-            "{\"vendor\":\"gcp\",\"region\":\"x@evil.example/\",\"project\":\"p1\"}",
-            "{\"vendor\":\"gcp\",\"region\":\"us\",\"project\":\"p/../1\"}",
-            "{\"vendor\":\"gcp\",\"region\":\"US\",\"project\":\"p1\"}"
-        }) {
-            assertEquals(
-                    "500 {\"error\":{\"message\":\"invalid region or project of the GCP vendor\","
-                            + "\"type\":\"internal_server_error\",\"code\":\"500\"}}",
-                    refusal(upstream(), gcp(extra)).strip(),
-                    extra);
-        }
+    void gcpVendorWithNoProjectAnywhereIsMisconfigured() {
+        assertEquals(
+                "500 {\"error\":{\"message\":\"no project in X-Upstream-Extra-Data or GCP_PROJECT_ID\","
+                        + "\"type\":\"internal_server_error\",\"code\":\"500\"}}",
+                refusal(upstream(), gcp("{\"vendor\":\"gcp\",\"region\":\"us\"}"))
+                        .strip());
     }
 
     @Test

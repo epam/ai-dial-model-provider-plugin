@@ -329,10 +329,9 @@ In the process environment the value is the JSON of the object. Each key is the 
 | `Vertex.modelId` | The `model` of the request body |
 | `UserInfo.<path>` | A field of the DIAL `GET /v1/user/info` response (`roles`, `project`, `userClaims`) for the API key of the request, by a dot-separated path with list indices, for example `UserInfo.userClaims.email` or `UserInfo.roles.0`. A string is used as it is, anything else as its JSON. It works as in `AWS_SESSION_TAGS`, and needs `DIAL_URL` in the standalone service |
 
-- The labels are sent as the `X-Vertex-AI-Labels` header, only with the requests to Vertex AI itself, the `count_tokens` ones included, in case they are billed one day. The upstreams with a `key` or on Azure AI Foundry get none.
-- A failure to get a label never fails the request: it is logged, and the labels of the other sources are still sent. An entry of an unknown value source is skipped, with a warning at the start.
-- The labels are fitted to the limits of GCP, and every change is logged by label key, never by value. Keys and values are lowercased, an `@` becomes `_at_` (`Jane.Doe@example.com` is `jane_doe_at_example_com`), and any character other than a letter, a number, `_` and `-` becomes `_`. They are cut at 63 characters. A label whose key does not start with a letter is dropped, a key that collides with an earlier one gets a `_1`, `_2`, ... postfix, and only the first 32 labels are sent.
-- Labels reach the billing export only for pay-as-you-go requests, not for provisioned throughput. GCP may drop a label key that takes more than 1000 unique values over the billing account's lifetime, which matters for a per-user label, and advises against personal data, such as an email, in a label.
+The labels are fitted to the limits of GCP: the keys and the values are lowercased, the unsupported symbols are replaced with `_` (an `@` with `_at_`, so `Jane.Doe@example.com` becomes `jane_doe_at_example_com`), and they are cut at 63 characters. A label whose key doesn't start with a letter is dropped, clashing keys are disambiguated by numeric suffixes `_1`, `_2`, etc., and only the first 32 labels are sent. Every adjustment is logged by label key.
+
+See the [Google documentation on labels](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/add-labels-to-api-calls) for the caveats of using them, such as the limit on the unique values of a key and the advice against personal data in labels.
 
 #### OpenAI
 

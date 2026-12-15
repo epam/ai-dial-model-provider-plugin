@@ -305,7 +305,7 @@ class TargetsTest {
                 "https://aiplatform.us.rep.googleapis.com/v1/projects/p1/locations/us/publishers/openai/v1/responses",
                 resolve(upstream(), gcp(GCP.formatted("us"))).target().baseUrl());
         assertEquals(
-                "https://aiplatform.europe-west4.rep.googleapis.com/v1/projects/p1/locations/europe-west4"
+                "https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"
                         + "/publishers/openai/v1/responses",
                 resolve(upstream(), gcp(GCP.formatted("europe-west4"))).target().baseUrl());
     }

@@ -7,6 +7,7 @@ import com.epam.aidial.provider.credentials.Secret;
 import com.epam.aidial.provider.openai.UpstreamExtraData.Vendor;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
+import com.epam.aidial.provider.upstream.VertexAi;
 import io.vertx.core.MultiMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,8 +32,9 @@ public final class OpenAiTargets {
     }
 
     /**
-     * The first match decides. Refusals come in this order: an extra data it rejects, a missing X-Upstream-Endpoint (the GCP
-     * vendor's extra data makes one), an endpoint that is no URL of the API, a versioned API without an api-version.
+     * The first match decides. Refusals come in this order: an extra data it rejects, a missing X-Upstream-Endpoint
+     * (the GCP vendor's extra data makes one), an endpoint that is no URL of the API, a versioned API without an
+     * api-version.
      */
     public static Resolver openai(Config config) {
         String mantleBase = config.awsBedrockBaseUrl();
@@ -99,11 +101,7 @@ public final class OpenAiTargets {
         if (project.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
-        String host = location.equals("global")
-                ? "aiplatform.googleapis.com"
-                : "aiplatform." + location + ".rep.googleapis.com";
-        return "https://" + host + "/v1/projects/" + project + "/locations/" + location + "/publishers/openai/v1"
-                + RESPONSES;
+        return VertexAi.responsesEndpoint(null, project, location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {

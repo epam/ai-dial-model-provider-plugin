@@ -591,15 +591,13 @@ it:
 | 2. Endpoint, for a gateway or a debug | `interfaces.openaiResponses.endpoint`: the whole URL, ending in `/responses`. `extraData.vendor` | As given |
 | 3. Base URL, preferred to 2 | `baseUrl` ending in `/publishers/openai` and `interfaces.openaiResponses: {}`. `extraData.vendor` | DIAL Core adds `/v1/responses` |
 
-The URL of way 1, where the host is `aiplatform.googleapis.com` for the region `global` and
-`aiplatform.<region>.rep.googleapis.com` for another one (`us`, `eu`, ...):
+The URL of way 1, where the host is `aiplatform.googleapis.com` for the region `global`, `aiplatform.<region>.rep.googleapis.com` for the multi-regions `us` and `eu`, and `<region>-aiplatform.googleapis.com` for any other one (`us-central1`, `europe-west4`, ...):
 
 ```
 https://<host>/v1/projects/<project>/locations/<region>/publishers/openai/v1/responses
 ```
 
-A region or a project with no value anywhere answers `500`, as does one that is no name (letters, digits, `-`; and
-`.`, `_`, `:` in a project).
+A region or a project with no value anywhere answers `500`, and the message says which of the two is missing.
 
 <details>
 <summary>DIAL Core config: GPT on Vertex AI, Responses API, region and project (way 1), Google Application Default Credentials</summary>

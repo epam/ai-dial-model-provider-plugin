@@ -9,6 +9,7 @@ import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
+import com.epam.aidial.provider.upstream.VertexAi;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Locale;
@@ -83,13 +84,14 @@ public final class AnthropicTargets {
             var extra = UpstreamExtraData.Vertex.of(request);
             String region = extra.regionOr(defaultRegion);
             String project = extra.projectOr(defaultProject);
-            if (region.isEmpty() || project.isEmpty()) {
+            if (region.isEmpty()) {
                 throw UpstreamRefusedException.misconfigured(
-                        "no region or project in X-Upstream-Extra-Data, DEFAULT_REGION or GCP_PROJECT_ID");
+                        "no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
             }
-            String base = vertexBaseUrl.isEmpty() ? vertexHost(region) : vertexBaseUrl;
-            return new Target.Vertex(
-                    base + "/projects/" + project + "/locations/" + region + "/publishers/anthropic/models", labels);
+            if (project.isEmpty()) {
+                throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
+            }
+            return new Target.Vertex(VertexAi.messagesEndpoint(vertexBaseUrl, project, region), labels);
         };
     }
 
@@ -208,15 +210,5 @@ public final class AnthropicTargets {
                     set, region, client.setting(), AwsCredentials.Session.NONE, AwsCredentials.BEDROCK_ROLE_WINDOW);
             return new Target.Bedrock(client, base, region, new BedrockCredentials.Fixed(provider));
         }
-    }
-
-    /** As the Anthropic SDK picks the host for a region. */
-    static String vertexHost(String region) {
-        return switch (region) {
-            case "global" -> "https://aiplatform.googleapis.com/v1";
-            case "us" -> "https://aiplatform.us.rep.googleapis.com/v1";
-            case "eu" -> "https://aiplatform.eu.rep.googleapis.com/v1";
-            default -> "https://" + region + "-aiplatform.googleapis.com/v1";
-        };
     }
 }

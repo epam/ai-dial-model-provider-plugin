@@ -118,7 +118,7 @@ class TargetsTest {
         Resolved t = resolve(
                 upstream(),
                 request(null, "X-Upstream-Endpoint", "https://api.example.com/v1/responses", "X-Upstream-Key", "k"));
-        assertEquals("https://api.example.com/v1/responses", t.target().baseUrl());
+        assertEquals("https://api.example.com/v1", t.target().baseUrl());
         assertFalse(t.target().versioned());
         assertEquals("Bearer k", t.headers().get("Authorization"));
     }
@@ -133,7 +133,7 @@ class TargetsTest {
                         "https://r.openai.azure.com/openai/deployments/d/responses",
                         "X-Upstream-Key",
                         "k"));
-        assertEquals("https://r.openai.azure.com/openai/responses", t.target().baseUrl());
+        assertEquals("https://r.openai.azure.com/openai", t.target().baseUrl());
         assertTrue(t.target().versioned());
         assertEquals("b", t.target().version());
         assertEquals("k", t.headers().get("Api-Key"));
@@ -202,7 +202,7 @@ class TargetsTest {
                         """
                                 {"aws_access_key_id":"AKID","aws_secret_access_key":"sec"}"""));
         assertEquals(
-                "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1/responses",
+                "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
                 t.target().baseUrl());
         assertEquals("eu-west-1", t.target().bedrock().region());
         assertTrue(t.headers().get("Authorization").startsWith("Bearer bedrock-api-key-"));
@@ -213,8 +213,7 @@ class TargetsTest {
         Resolved t = resolve(
                 upstream("AWS_BEARER_TOKEN_BEDROCK", "env-bearer"), request(null, "X-Upstream-Endpoint", MANTLE));
         assertEquals(
-                "https://bedrock-mantle.us-east-1.api.aws/openai/v1/responses",
-                t.target().baseUrl());
+                "https://bedrock-mantle.us-east-1.api.aws/openai/v1", t.target().baseUrl());
         assertEquals("us-east-1", t.target().bedrock().region());
         assertEquals("Bearer env-bearer", t.headers().get("Authorization"));
     }
@@ -224,7 +223,7 @@ class TargetsTest {
         Resolved t = resolve(
                 upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
                 request(null, "X-Upstream-Endpoint", MANTLE, "X-Upstream-Key", "k"));
-        assertEquals("http://localhost:9/custom/responses", t.target().baseUrl());
+        assertEquals("http://localhost:9/custom", t.target().baseUrl());
     }
 
     @Test
@@ -293,7 +292,7 @@ class TargetsTest {
     void gcpVendorWithoutEndpointBuildsTheGlobalUrlAndTakesGoogleToken() throws Exception {
         Resolved t = resolve(upstream(), gcp(GCP.formatted("global")));
         assertEquals(
-                "https://aiplatform.googleapis.com/v1/projects/p1/locations/global/publishers/openai/v1/responses",
+                "https://aiplatform.googleapis.com/v1/projects/p1/locations/global/publishers/openai/v1",
                 t.target().baseUrl());
         assertFalse(t.target().versioned());
         assertEquals("Bearer gcp", t.headers().get("Authorization"));
@@ -302,11 +301,11 @@ class TargetsTest {
     @Test
     void gcpVendorWithoutEndpointBuildsTheRegionalUrl() throws Exception {
         assertEquals(
-                "https://aiplatform.us.rep.googleapis.com/v1/projects/p1/locations/us/publishers/openai/v1/responses",
+                "https://aiplatform.us.rep.googleapis.com/v1/projects/p1/locations/us/publishers/openai/v1",
                 resolve(upstream(), gcp(GCP.formatted("us"))).target().baseUrl());
         assertEquals(
                 "https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"
-                        + "/publishers/openai/v1/responses",
+                        + "/publishers/openai/v1",
                 resolve(upstream(), gcp(GCP.formatted("europe-west4"))).target().baseUrl());
     }
 
@@ -314,14 +313,12 @@ class TargetsTest {
     void gcpVendorFallsBackToTheSettingsForRegionAndProjectLeftOut() throws Exception {
         var settings = new String[] {"GCP_DEFAULT_REGION", "us", "GCP_PROJECT_ID", "p-settings"};
         assertEquals(
-                "https://aiplatform.us.rep.googleapis.com/v1/projects/p-settings/locations/us/publishers/openai/v1"
-                        + "/responses",
+                "https://aiplatform.us.rep.googleapis.com/v1/projects/p-settings/locations/us/publishers/openai/v1",
                 resolve(upstream(settings), gcp("{\"vendor\":\"gcp\"}"))
                         .target()
                         .baseUrl());
         assertEquals(
-                "https://aiplatform.googleapis.com/v1/projects/p-settings/locations/global/publishers/openai/v1"
-                        + "/responses",
+                "https://aiplatform.googleapis.com/v1/projects/p-settings/locations/global/publishers/openai/v1",
                 resolve(upstream(settings), gcp("{\"vendor\":\"gcp\",\"region\":\"global\",\"project\":\"\"}"))
                         .target()
                         .baseUrl());
@@ -365,8 +362,7 @@ class TargetsTest {
                         "https://gateway.example.com/openai/v1/responses",
                         "X-Upstream-Extra-Data",
                         "{\"vendor\":\"gcp\"}"));
-        assertEquals(
-                "https://gateway.example.com/openai/v1/responses", t.target().baseUrl());
+        assertEquals("https://gateway.example.com/openai/v1", t.target().baseUrl());
         assertFalse(t.target().versioned(), "a GCP endpoint is no Azure one, whatever its path");
         assertEquals("Bearer gcp", t.headers().get("Authorization"));
     }

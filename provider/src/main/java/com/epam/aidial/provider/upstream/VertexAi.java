@@ -14,12 +14,12 @@ public final class VertexAi {
         };
     }
 
-    public static String messagesEndpoint(@Nullable String baseUrl, String project, String region) {
+    public static String messagesBaseUrl(@Nullable String baseUrl, String project, String region) {
         return publishers(baseUrl, project, region) + "/anthropic/models";
     }
 
-    public static String responsesEndpoint(@Nullable String baseUrl, String project, String region) {
-        return publishers(baseUrl, project, region) + "/openai/v1/responses";
+    public static String responsesBaseUrl(@Nullable String baseUrl, String project, String region) {
+        return publishers(baseUrl, project, region) + "/openai/v1";
     }
 
     private static String publishers(@Nullable String baseUrl, String project, String region) {

@@ -23,32 +23,32 @@ class VertexAiTest {
     }
 
     @Test
-    void messagesEndpointIsTheAnthropicPublisherOfTheGivenBase() {
+    void messagesBaseUrlIsTheAnthropicPublisherOfTheGivenBase() {
         assertEquals(
                 "http://mock/v1/projects/p1/locations/us/publishers/anthropic/models",
-                VertexAi.messagesEndpoint("http://mock/v1", "p1", "us"));
+                VertexAi.messagesBaseUrl("http://mock/v1", "p1", "us"));
     }
 
     @Test
-    void messagesEndpointTakesTheBaseUrlOfTheRegionWithoutOne() {
+    void messagesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
         var expected =
                 "https://aiplatform.eu.rep.googleapis.com/v1/projects/p1/locations/eu/publishers/anthropic/models";
-        assertEquals(expected, VertexAi.messagesEndpoint(null, "p1", "eu"));
-        assertEquals(expected, VertexAi.messagesEndpoint("", "p1", "eu"));
+        assertEquals(expected, VertexAi.messagesBaseUrl(null, "p1", "eu"));
+        assertEquals(expected, VertexAi.messagesBaseUrl("", "p1", "eu"));
     }
 
     @Test
-    void responsesEndpointIsTheOpenAiPublisherOfTheGivenBase() {
+    void responsesBaseUrlIsTheOpenAiPublisherOfTheGivenBase() {
         assertEquals(
-                "http://mock/v1/projects/p1/locations/us/publishers/openai/v1/responses",
-                VertexAi.responsesEndpoint("http://mock/v1", "p1", "us"));
+                "http://mock/v1/projects/p1/locations/us/publishers/openai/v1",
+                VertexAi.responsesBaseUrl("http://mock/v1", "p1", "us"));
     }
 
     @Test
-    void responsesEndpointTakesTheBaseUrlOfTheRegionWithoutOne() {
+    void responsesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
         var expected = "https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"
-                + "/publishers/openai/v1/responses";
-        assertEquals(expected, VertexAi.responsesEndpoint(null, "p1", "europe-west4"));
-        assertEquals(expected, VertexAi.responsesEndpoint("", "p1", "europe-west4"));
+                + "/publishers/openai/v1";
+        assertEquals(expected, VertexAi.responsesBaseUrl(null, "p1", "europe-west4"));
+        assertEquals(expected, VertexAi.responsesBaseUrl("", "p1", "europe-west4"));
     }
 }

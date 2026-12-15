@@ -15,8 +15,6 @@ import org.jspecify.annotations.Nullable;
 
 public final class OpenAiTargets {
 
-    private static final String RESPONSES = "/responses";
-
     private static final Pattern MANTLE_ENDPOINT =
             Pattern.compile("^https?://bedrock-mantle\\.([a-z0-9-]+)\\.api\\.aws(?:/.*)?$");
     private static final Pattern RUNTIME_ENDPOINT =
@@ -41,25 +39,15 @@ public final class OpenAiTargets {
         return request -> {
             MultiMap h = request.headers();
             var extra = UpstreamExtraData.of(h);
-            var endpoint = request.endpoint();
-            if (endpoint == null) {
-                endpoint = gcpEndpoint(extra, config);
-            }
-            if (endpoint == null) {
-                throw UpstreamRefusedException.missingEndpoint();
-            }
+            var base = baseUrl(request, extra, config);
             MultiMap headers = extra.proxied(h);
             if (extra.vendor() == UpstreamExtraData.Vendor.ALIBABA_CLOUD) {
                 // Alibaba Cloud's Responses API has no cache_control markers: caching is asked per session.
                 headers.set("X-Dashscope-Session-Cache", "enable");
             }
-            if (!endpoint.endsWith(RESPONSES)) {
-                throw UpstreamRefusedException.invalidEndpointFormat();
-            }
-            String base = endpoint.substring(0, endpoint.length() - RESPONSES.length());
             var shared = new Shared(headers, headers.contains("Authorization"), extra, Secret.of(request.key()));
             if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
-                return shared.v1(Urls.trimTrailingSlashes(base) + RESPONSES);
+                return shared.v1(Urls.trimTrailingSlashes(base));
             }
             Matcher m = MANTLE_ENDPOINT.matcher(base);
             if (m.matches()) {
@@ -67,29 +55,42 @@ public final class OpenAiTargets {
                 String region = m.group(1);
                 String url =
                         mantleBase.isEmpty() ? "https://bedrock-mantle." + region + ".api.aws/openai/v1" : mantleBase;
-                return shared.bedrock(url + RESPONSES, new Target.Bedrock(Target.BedrockApi.MANTLE, region));
+                return shared.bedrock(url, new Target.Bedrock(Target.BedrockApi.MANTLE, region));
             }
             m = RUNTIME_ENDPOINT.matcher(base);
             if (m.matches()) {
                 return shared.bedrock(
-                        Urls.trimTrailingSlashes(base) + RESPONSES,
-                        new Target.Bedrock(Target.BedrockApi.RUNTIME, m.group(1)));
+                        Urls.trimTrailingSlashes(base), new Target.Bedrock(Target.BedrockApi.RUNTIME, m.group(1)));
             }
             m = AZURE_DEPLOYMENT_ENDPOINT.matcher(base);
             if (!m.matches()) {
                 m = AZURE_ENDPOINT.matcher(base);
             }
             if (!m.matches()) {
-                return shared.v1(Urls.trimTrailingSlashes(base) + RESPONSES);
+                return shared.v1(Urls.trimTrailingSlashes(base));
             }
             // A name that repeats keeps its last value. The SDK leaves the deployment out of a /responses URL.
-            return shared.azure(
-                    Urls.trimTrailingSlashes(m.group(1)) + "/openai" + RESPONSES, request.requiredApiVersion());
+            return shared.azure(Urls.trimTrailingSlashes(m.group(1)) + "/openai", request.requiredApiVersion());
         };
     }
 
+    private static String baseUrl(AdapterRequest request, UpstreamExtraData extra, Config config) {
+        var endpoint = request.endpoint();
+        if (endpoint != null) {
+            if (!endpoint.endsWith(Endpoint.PATH)) {
+                throw UpstreamRefusedException.invalidEndpointFormat();
+            }
+            return endpoint.substring(0, endpoint.length() - Endpoint.PATH.length());
+        }
+        var gcp = gcpBaseUrl(extra, config);
+        if (gcp != null) {
+            return gcp;
+        }
+        throw UpstreamRefusedException.missingEndpoint();
+    }
+
     /** The Responses API of GPT on Vertex AI, in the location and the project of the extra data or of the settings. */
-    private static @Nullable String gcpEndpoint(UpstreamExtraData extra, Config config) {
+    private static @Nullable String gcpBaseUrl(UpstreamExtraData extra, Config config) {
         if (extra.vendor() != Vendor.GCP) {
             return null;
         }
@@ -101,7 +102,7 @@ public final class OpenAiTargets {
         if (project.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
-        return VertexAi.responsesEndpoint(null, project, location);
+        return VertexAi.responsesBaseUrl(null, project, location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {

@@ -8,8 +8,8 @@ import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.AzureAd;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.testing.MockUpstream;
 import com.epam.aidial.provider.testing.Requests;
 import com.epam.aidial.provider.testing.RoutesFixture;
@@ -147,7 +147,7 @@ class StrippingRoutesTest {
                 fx.mock().url() + "/",
                 "ANTHROPIC_BASE_URL",
                 fx.mock().url()));
-        vertexMount = mount("/compat/vertexai", AnthropicTargets.vertexai(vertexConfig), vertexConfig);
+        vertexMount = mount("/compat/vertexai", AnthropicTargets.vertexai(vertexConfig, null), vertexConfig);
         var bedrockConfig = Config.from(Map.of(
                 "AWS_DEFAULT_REGION", "us-east-1",
                 "AWS_ACCESS_KEY_ID", "AKID",
@@ -157,7 +157,7 @@ class StrippingRoutesTest {
         var aws = new AwsCredentials(fx.vertx(), bedrockConfig);
         bedrockMount = mount(
                 "/compat/bedrock",
-                AnthropicTargets.bedrock(bedrockConfig, aws, SessionTags.of(bedrockConfig, new DialApi(fx.vertx()))),
+                AnthropicTargets.bedrock(bedrockConfig, aws, AwsSessionTags.of(bedrockConfig, new DialApi(fx.vertx()))),
                 bedrockConfig);
     }
 

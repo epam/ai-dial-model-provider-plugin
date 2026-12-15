@@ -12,9 +12,9 @@ import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.DialApi;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.Secret;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.credentials.SigV4;
 import com.epam.aidial.provider.testing.MockUpstream;
 import com.epam.aidial.provider.testing.RoutesFixture;
@@ -123,7 +123,7 @@ class BedrockRoutesTest {
                 fx.vertx(),
                 config,
                 () -> StaticCredentialsProvider.create(AwsBasicCredentials.create("AKIDCHAIN", "chainsecret")));
-        var tags = SessionTags.of(config, new DialApi(fx.vertx()));
+        var tags = AwsSessionTags.of(config, new DialApi(fx.vertx()));
         return Routes.of(new AnthropicRoutes(
                 "/compat/bedrock",
                 AnthropicTargets.bedrock(config, aws, tags),

@@ -13,8 +13,8 @@ import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.core.Unsent;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.AzureAd;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.upstream.Relay;
 import com.epam.aidial.provider.upstream.UpstreamClient;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
@@ -56,7 +56,7 @@ public final class ResponsesRoutes implements Routes.Group {
         this.prefix = prefix;
         this.resolver = resolver;
         this.client = client;
-        this.auth = new UpstreamAuth(config, azure, aws, SessionTags.of(config, dial), clock);
+        this.auth = new UpstreamAuth(config, azure, aws, AwsSessionTags.of(config, dial), clock);
         this.failures =
                 new OpenAiErrors.Failures(config.openai().maxConnections().orElse(0));
         this.heartbeatMillis = config.heartbeatSeconds() * 1000L;

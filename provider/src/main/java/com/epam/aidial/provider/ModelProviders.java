@@ -9,11 +9,12 @@ import com.epam.aidial.provider.core.HttpServerShim;
 import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.AzureTokens;
+import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.credentials.GoogleTokens;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.openai.OpenAiTargets;
 import com.epam.aidial.provider.openai.ResponsesRoutes;
 import com.epam.aidial.provider.translation.ApiDispatch;
@@ -36,9 +37,9 @@ public final class ModelProviders {
     private ModelProviders() {}
 
     /**
-     * The user info of a session tag is fetched through the core of each request (see {@link DialApi}), so no DIAL_URL
-     * is needed here: a plugin's core is its host. Without a core that reaches DIAL Core, no tag takes its value from
-     * the user info.
+     * The user info of a session tag or a GCP label is fetched through the core of each request (see {@link DialApi}),
+     * so no DIAL_URL is needed here: a plugin's core is its host. Without a core that reaches DIAL Core, no tag or
+     * label takes its value from the user info.
      */
     public static MountRouter createModelProvider(Vertx vertx, Config config) {
         var azure = new AzureAd(new AzureTokens(vertx), config.azureOpenAiScope());
@@ -55,15 +56,12 @@ public final class ModelProviders {
         var bedrockClient = new UpstreamClient(vertx, proxies, config.bedrock());
 
         Routes openai = openaiMount(vertx, config, "/compat/openai", openaiClient, azure, google, aws, dial, now);
-        var vertexai = Routes.of(new AnthropicRoutes(
-                "/compat/vertexai", AnthropicTargets.vertexai(config), vertexaiClient, azure, google, now));
-        var bedrock = Routes.of(new AnthropicRoutes(
-                "/compat/bedrock",
-                AnthropicTargets.bedrock(config, aws, SessionTags.of(config, dial)),
-                bedrockClient,
-                azure,
-                google,
-                now));
+        var vertexaiTarget = AnthropicTargets.vertexai(config, GcpLabels.of(config, dial));
+        var vertexai =
+                Routes.of(new AnthropicRoutes("/compat/vertexai", vertexaiTarget, vertexaiClient, azure, google, now));
+        var bedrockTarget = AnthropicTargets.bedrock(config, aws, AwsSessionTags.of(config, dial));
+        var bedrock =
+                Routes.of(new AnthropicRoutes("/compat/bedrock", bedrockTarget, bedrockClient, azure, google, now));
 
         List<UpstreamClient> clients = List.of(openaiClient, vertexaiClient, bedrockClient);
         return new MountRouter(
@@ -85,14 +83,17 @@ public final class ModelProviders {
     }
 
     /**
-     * The standalone service: the user info of a session tag comes from DIAL Core over HTTP, so DIAL_URL is required
-     * then.
+     * The standalone service: the user info of a session tag or a GCP label comes from DIAL Core over HTTP, so DIAL_URL
+     * is required then.
      *
-     * @throws ConfigException when AWS_SESSION_TAGS has a UserInfo source and DIAL_URL is unset
+     * @throws ConfigException when AWS_SESSION_TAGS or GCP_LABELS has a UserInfo source and DIAL_URL is unset
      */
     public static MountRouter standalone(Vertx vertx, Config config) {
-        if (config.dialUrl() == null && SessionTags.usesUserInfo(config)) {
+        if (config.dialUrl() == null && AwsSessionTags.usesUserInfo(config)) {
             throw new ConfigException("DIAL_URL", "DIAL_URL must be set when AWS_SESSION_TAGS has a UserInfo source");
+        }
+        if (config.dialUrl() == null && GcpLabels.usesUserInfo(config)) {
+            throw new ConfigException("DIAL_URL", "DIAL_URL must be set when GCP_LABELS has a UserInfo source");
         }
         return createModelProvider(vertx, config);
     }

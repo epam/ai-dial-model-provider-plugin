@@ -86,7 +86,7 @@ class AnthropicRoutesTest {
                 fx.mock().url() + "/",
                 "ANTHROPIC_BASE_URL",
                 fx.mock().url()));
-        return routes(AnthropicTargets.vertexai(config), limits(cap, waitMillis));
+        return routes(AnthropicTargets.vertexai(config, null), limits(cap, waitMillis));
     }
 
     private Routes openai() {
@@ -168,7 +168,7 @@ class AnthropicRoutesTest {
             if (c[0] != null) {
                 settings.put("GCP_DEFAULT_REGION", c[0]);
             }
-            Routes routes = routes(AnthropicTargets.vertexai(Config.from(settings)), limits(10, 10_000));
+            Routes routes = routes(AnthropicTargets.vertexai(Config.from(settings), null), limits(10, 10_000));
             fx.post(routes, "/anthropic/v1/messages", "{\"model\":\"m\",\"messages\":[]}", Map.of());
             assertEquals(
                     "/projects/p/locations/" + c[2] + "/publishers/anthropic/models/m:rawPredict",

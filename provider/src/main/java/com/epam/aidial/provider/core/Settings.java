@@ -73,6 +73,12 @@ public record Settings(
                 @JsonSetter(contentNulls = Nulls.FAIL)
                 @Nullable
                 Map<String, String> awsSessionTags,
+        @JsonProperty(LABELS)
+                @JsonPropertyDescription(
+                        "Labels of the requests to Vertex AI: an object of label keys to Vertex.modelId or UserInfo.<path>. In the process environment, the JSON of the object. Adapter: vertexai.")
+                @JsonSetter(contentNulls = Nulls.FAIL)
+                @Nullable
+                Map<String, String> gcpLabels,
         @JsonProperty("http_proxy")
                 @JsonPropertyDescription(
                         "Proxy URL for upstream calls over HTTP. In the process environment, http_proxy, else HTTP_PROXY. All adapters.")
@@ -89,7 +95,8 @@ public record Settings(
                 @Nullable
                 String noProxy,
         @JsonProperty("DIAL_URL")
-                @JsonPropertyDescription("DIAL Core URL, for the user info of the AWS session tags. All adapters.")
+                @JsonPropertyDescription(
+                        "DIAL Core URL, for the user info of the AWS session tags and the GCP labels. All adapters.")
                 @Nullable
                 String dialUrl,
         @JsonProperty("AZURE_OPEN_AI_SCOPE")
@@ -206,6 +213,9 @@ public record Settings(
     public static final String ADAPTER = "adapter";
 
     private static final String TAGS = "AWS_SESSION_TAGS";
+    private static final String LABELS = "GCP_LABELS";
+
+    private static final Set<String> OBJECTS = Set.of(TAGS, LABELS);
 
     private static final Set<String> PROXIES = Set.of("http_proxy", "https_proxy", "no_proxy");
 
@@ -278,13 +288,12 @@ public record Settings(
         return value == null && PROXIES.contains(name) ? environment.get(name.toUpperCase(Locale.ROOT)) : value;
     }
 
-    /** The session tags are the JSON of an object in the environment. */
     private static JsonNode environment(String name, String text) {
-        if (name.equals(TAGS)) {
+        if (OBJECTS.contains(name)) {
             try {
-                JsonNode tags = MAPPER.readTree(text);
-                if (!tags.isMissingNode()) {
-                    return tags;
+                JsonNode object = MAPPER.readTree(text);
+                if (!object.isMissingNode()) {
+                    return object;
                 }
             } catch (JsonProcessingException e) {
                 // Stays text, which Jackson refuses where it reads the setting

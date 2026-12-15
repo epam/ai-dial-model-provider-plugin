@@ -353,7 +353,6 @@ class TargetsTest {
         assertEquals(
                 missing,
                 refusal(upstream(), gcp("{\"vendor\":\"alibaba-cloud\"}")).strip());
-        assertEquals(missing, refusal(upstream(), gcp("{\"vendor\":1}")).strip());
     }
 
     @Test

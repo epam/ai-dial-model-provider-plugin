@@ -4,6 +4,7 @@ import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Secret;
+import com.epam.aidial.provider.openai.UpstreamExtraData.Vendor;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
 import io.vertx.core.MultiMap;
@@ -30,21 +31,20 @@ public final class OpenAiTargets {
     }
 
     /**
-     * The first match decides. Refusals come in this order: a missing X-Upstream-Endpoint (the GCP vendor's extra data
-     * makes one), an extra data it rejects, an endpoint that is no URL of the API, a versioned API without an
-     * api-version.
+     * The first match decides. Refusals come in this order: an extra data it rejects, a missing X-Upstream-Endpoint (the GCP
+     * vendor's extra data makes one), an endpoint that is no URL of the API, a versioned API without an api-version.
      */
     public static Resolver openai(Config config) {
         String mantleBase = config.awsBedrockBaseUrl();
         return request -> {
             MultiMap h = request.headers();
-            String endpoint = request.endpoint();
-            UpstreamExtraData extra;
+            var extra = UpstreamExtraData.of(h);
+            var endpoint = request.endpoint();
             if (endpoint == null) {
-                extra = gcpExtraData(h);
                 endpoint = gcpEndpoint(extra, config);
-            } else {
-                extra = UpstreamExtraData.of(h);
+            }
+            if (endpoint == null) {
+                throw UpstreamRefusedException.missingEndpoint();
             }
             MultiMap headers = extra.proxied(h);
             if (extra.vendor() == UpstreamExtraData.Vendor.ALIBABA_CLOUD) {
@@ -86,21 +86,11 @@ public final class OpenAiTargets {
         };
     }
 
-    /** An extra data that is refused or has no GCP vendor is no reason to say more than the endpoint is missing. */
-    private static UpstreamExtraData gcpExtraData(MultiMap headers) {
-        try {
-            var extra = UpstreamExtraData.of(headers);
-            if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
-                return extra;
-            }
-        } catch (UpstreamRefusedException ignored) {
-            // the missing endpoint is the answer
-        }
-        throw UpstreamRefusedException.missingEndpoint();
-    }
-
     /** The Responses API of GPT on Vertex AI, in the location and the project of the extra data or of the settings. */
-    private static String gcpEndpoint(UpstreamExtraData extra, Config config) {
+    private static @Nullable String gcpEndpoint(UpstreamExtraData extra, Config config) {
+        if (extra.vendor() != Vendor.GCP) {
+            return null;
+        }
         String location = orElse(extra.region(), config.gcpDefaultRegion());
         String project = orElse(extra.project(), config.gcpProjectId());
         if (location.isEmpty()) {

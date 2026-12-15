@@ -39,6 +39,7 @@ class ConfigTest {
         assertEquals(limits(250, bounded(10_000), 600_000), config.vertexai());
         assertEquals(limits(1000, bounded(10_000), 600_000), config.bedrock());
         assertNull(config.sessionTags());
+        assertNull(config.gcpLabels());
         assertNull(config.dialUrl());
         assertEquals("", config.awsBedrockBaseUrl());
         assertEquals("https://api.anthropic.com", config.anthropicBaseUrl());
@@ -127,6 +128,7 @@ class ConfigTest {
         }
         for (String bad : new String[] {"", "x", "[]", "{\"a\":\"b\",\"c\":null}"}) {
             cases.add(arguments(Map.of("AWS_SESSION_TAGS", bad), "AWS_SESSION_TAGS is invalid"));
+            cases.add(arguments(Map.of("GCP_LABELS", bad), "GCP_LABELS is invalid"));
         }
         // Only the first failure, in operations' order.
         cases.add(arguments(
@@ -172,5 +174,18 @@ class ConfigTest {
                 .sessionTags();
         assertEquals(List.of("a", "b"), List.copyOf(tags.keySet()));
         assertEquals("UserInfo.project", tags.get("a"));
+    }
+
+    @Test
+    void gcpLabelsKeepDictOrder() {
+        assertNull(Config.from(Map.of("GCP_LABELS", "{}")).gcpLabels());
+        Map<String, String> labels = Config.from(
+                        Map.of(
+                                "GCP_LABELS",
+                                """
+                                {"a":"Vertex.modelId","b":"Vertex.modelId","a":"UserInfo.project"}"""))
+                .gcpLabels();
+        assertEquals(List.of("a", "b"), List.copyOf(labels.keySet()));
+        assertEquals("UserInfo.project", labels.get("a"));
     }
 }

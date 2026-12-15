@@ -63,9 +63,6 @@ public final class AnthropicTargets {
         return host != null && host.toLowerCase(Locale.ROOT).contains("azure") && base.endsWith("/anthropic");
     }
 
-    /**
-     * @param labels null when GCP_LABELS labels nothing
-     */
     public static Resolver vertexai(Config config, @Nullable GcpLabels labels) {
         String anthropicBase = config.anthropicBaseUrl();
         String vertexBaseUrl = config.anthropicVertexBaseUrl();

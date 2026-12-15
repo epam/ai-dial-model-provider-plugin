@@ -79,9 +79,6 @@ public sealed interface Target {
         }
     }
 
-    /**
-     * @param labels null when GCP_LABELS labels nothing
-     */
     record Vertex(String baseUrl, @Nullable GcpLabels labels) implements Target {
 
         private static final PercentEscaper PATH_SEGMENT = new PercentEscaper("-_.~$&+:=@", false);

@@ -20,8 +20,6 @@ final class TagFitting {
     private static final Logger log = LoggerFactory.getLogger(TagFitting.class);
 
     /**
-     * @param what the entries as the logs name them, e.g. "AWS STS session tags"
-     * @param dropped why an entry is dropped, e.g. "with an empty key"
      * @param valuesLevel how loudly a changed value is logged: a value that the cloud's limits are expected to change
      *     is not worth a warning
      */

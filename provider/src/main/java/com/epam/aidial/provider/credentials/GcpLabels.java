@@ -25,7 +25,6 @@ import org.slf4j.event.Level;
  */
 public final class GcpLabels {
 
-    /** The header that carries the labels of a partner model (Claude) as base64-encoded JSON. */
     public static final String HEADER = "X-Vertex-AI-Labels";
 
     static final String MODEL_SOURCE = "Vertex.modelId";
@@ -55,7 +54,6 @@ public final class GcpLabels {
         this.sources = new TagSources(entries, MODEL_SOURCE, WHAT, EmptyKey.SKIP, dial);
     }
 
-    /** Null when GCP_LABELS labels nothing. */
     public static @Nullable GcpLabels of(Config config, DialApi dial) {
         return config.gcpLabels() == null ? null : new GcpLabels(config.gcpLabels(), dial);
     }
@@ -65,11 +63,9 @@ public final class GcpLabels {
     }
 
     /**
-     * Fails only with ClientGoneException, when the client goes.
+     * Fails only with ClientGoneException, when the client goes. Null when there is no label to send.
      *
-     * @param model null when the request has none
      * @param headers the request's headers: the user info is that of their API key
-     * @return the value of the {@link #HEADER}, null when there is no label to send
      */
     public Future<@Nullable String> header(RequestContext ctx, MultiMap headers, @Nullable String model) {
         return sources.resolve(ctx, headers, model).map(GcpLabels::encode);
@@ -96,7 +92,6 @@ public final class GcpLabels {
         return TagFitting.fitChars(lower, max, cp -> isLetter(cp) || isNumber(cp) || cp == '_' || cp == '-');
     }
 
-    /** A key starts with a lowercase letter or an international one. */
     private static boolean startsWithLetter(String key) {
         return !key.isEmpty() && isLetter(key.codePointAt(0));
     }

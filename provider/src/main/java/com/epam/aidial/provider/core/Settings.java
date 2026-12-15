@@ -215,7 +215,6 @@ public record Settings(
     private static final String TAGS = "AWS_SESSION_TAGS";
     private static final String LABELS = "GCP_LABELS";
 
-    /** Settings that are the JSON of an object in the environment. */
     private static final Set<String> OBJECTS = Set.of(TAGS, LABELS);
 
     private static final Set<String> PROXIES = Set.of("http_proxy", "https_proxy", "no_proxy");

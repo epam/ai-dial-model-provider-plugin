@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.event.Level;
 
 /**
  * GCP_LABELS maps each label key to its value source: the request's model ("Vertex.modelId") or a path into the DIAL
@@ -44,9 +43,7 @@ public final class GcpLabels {
             MAX_KEY,
             key -> fitLabel(key, MAX_KEY),
             value -> fitLabel(value, MAX_VALUE),
-            GcpLabels::startsWithLetter,
-            // Model ids, emails and the like rarely fit the limits as they are
-            Level.DEBUG);
+            GcpLabels::startsWithLetter);
 
     private final TagSources sources;
 

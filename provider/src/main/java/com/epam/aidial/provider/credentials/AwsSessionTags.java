@@ -13,7 +13,6 @@ import io.vertx.core.MultiMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.event.Level;
 import software.amazon.awssdk.services.sts.model.Tag;
 
 /**
@@ -40,8 +39,7 @@ public final class AwsSessionTags {
             MAX_TAG_KEY,
             key -> fitTag(key, MAX_TAG_KEY),
             value -> fitTag(value, MAX_TAG_VALUE),
-            key -> !key.isEmpty(),
-            Level.WARN);
+            key -> !key.isEmpty());
 
     private final TagSources sources;
 

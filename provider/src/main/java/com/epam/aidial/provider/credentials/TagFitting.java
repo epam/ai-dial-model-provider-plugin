@@ -19,10 +19,6 @@ final class TagFitting {
 
     private static final Logger log = LoggerFactory.getLogger(TagFitting.class);
 
-    /**
-     * @param valuesLevel how loudly a changed value is logged: a value that the cloud's limits are expected to change
-     *     is not worth a warning
-     */
     record Rules(
             String what,
             String dropped,
@@ -30,8 +26,7 @@ final class TagFitting {
             int maxKey,
             UnaryOperator<String> fitKey,
             UnaryOperator<String> fitValue,
-            Predicate<String> validKey,
-            Level valuesLevel) {}
+            Predicate<String> validKey) {}
 
     record Fitted(Tagged tag, String key, String value) {}
 
@@ -74,7 +69,9 @@ final class TagFitting {
             fitted.add(new Fitted(t, k, v));
         }
         warn(Level.WARN, "Sanitized " + rules.what() + " key(s)", "keys", changedKeys);
-        warn(rules.valuesLevel(), "Sanitized " + rules.what() + " value(s)", "keys", changedValues);
+        // Unlike the configured keys, the values are expected to be changed: model ids, emails and the like rarely fit
+        // the limits as they are.
+        warn(Level.DEBUG, "Sanitized " + rules.what() + " value(s)", "keys", changedValues);
         warn(Level.WARN, "Dropped " + rules.what() + " " + rules.dropped(), "sources", droppedSources);
         warn(
                 Level.WARN,

@@ -308,10 +308,30 @@ Claude on Google Vertex AI, or on the Anthropic API, through the Messages API (`
 | `GCP_PROJECT_ID` | unset | Project of an upstream with no `extraData.project` |
 | `GOOGLE_APPLICATION_CREDENTIALS` | unset | File of the credentials: a service account key, or an AWS workload identity file. Else Google's default lookup (`gcloud`, the metadata server) |
 | `GOOGLE_CLOUD_QUOTA_PROJECT` | unset | Quota project of the credentials |
+| `GCP_LABELS` | unset | Object: label key to `Vertex.modelId` or `UserInfo.<path>`. Labels the requests to Vertex AI, see [GCP labels](#gcp-labels) |
 | `ANTHROPIC_VERTEX_BASE_URL` | per region | Vertex AI base URL |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic API, for an upstream with a `key` |
 | `HTTP_MAX_CONNECTIONS` | `250` | Upstream calls in flight |
 | `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |
+
+##### GCP labels
+
+`GCP_LABELS` attributes the cost of the requests through [GCP labels](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/add-labels-to-api-calls), which reach the Cloud Billing export. It is the Vertex AI counterpart of `AWS_SESSION_TAGS`. Setting it enables the feature.
+
+```json
+{"application": "Vertex.modelId", "project": "UserInfo.project", "employee": "UserInfo.userClaims.email"}
+```
+
+In the process environment the value is the JSON of the object. Each key is the name of a label, and each value is where its value comes from:
+
+| Value source | Provides |
+|---|---|
+| `Vertex.modelId` | The `model` of the request body |
+| `UserInfo.<path>` | A field of the DIAL `GET /v1/user/info` response (`roles`, `project`, `userClaims`) for the API key of the request, by a dot-separated path with list indices, for example `UserInfo.userClaims.email` or `UserInfo.roles.0`. A string is used as it is, anything else as its JSON. It works as in `AWS_SESSION_TAGS`, and needs `DIAL_URL` in the standalone service |
+
+The labels are fitted to the limits of GCP: the keys and the values are lowercased, the unsupported symbols are replaced with `_` (an `@` with `_at_`, so `Jane.Doe@example.com` becomes `jane_doe_at_example_com`), and they are cut at 63 characters. A label whose key doesn't start with a letter is dropped, clashing keys are disambiguated by numeric suffixes `_1`, `_2`, etc., and only the first 32 labels are sent. Every adjustment is logged by label key.
+
+See the [Google documentation on labels](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/add-labels-to-api-calls) for the caveats of using them, such as the limit on the unique values of a key and the advice against personal data in labels.
 
 #### OpenAI
 
@@ -559,12 +579,12 @@ Every entry takes these, with the `adapter`:
 | Setting | Default | Meaning |
 |---|---|---|
 | `http_proxy`, `https_proxy`, `no_proxy` | unset | Proxy for upstream calls. In the process environment, the upper-case name is read when the lower-case one is not set |
-| `DIAL_URL` | unset | DIAL Core URL of the standalone service. The plugin calls DIAL Core through its host and does not read it |
+| `DIAL_URL` | unset | DIAL Core URL of the standalone service, for the user info of the `UserInfo.*` session tags and GCP labels. The plugin calls DIAL Core through its host and does not read it |
 
 How settings are read:
 
 - Only the names of the tables are accepted. A value is an integer (the connection, timeout and heartbeat settings), an
-  object of strings (`AWS_SESSION_TAGS`) or a string (the rest). `null` is the same as leaving the setting out.
+  object of strings (`AWS_SESSION_TAGS`, `GCP_LABELS`) or a string (the rest). `null` is the same as leaving the setting out.
 - A setting left out of the entry comes from DIAL Core's environment. **Keep credentials there**: DIAL Core returns
   settings as written through its API. The cloud SDKs also read their own variables from it: the AWS default chain
   (`AWS_PROFILE`, web identity, instance credentials), Azure's `DefaultAzureCredential` and Google's application default
@@ -831,7 +851,7 @@ Paths served. Everything else answers `404 {"detail":"Not Found"}`:
 | `GET /health` | Health check |
 
 The service reads the same variables as the plugin's settings, from its environment, and `DIAL_URL`: it fetches the user
-info for `UserInfo.*` session tags there, and calls back the translator, so it is required for them. More variables:
+info for `UserInfo.*` session tags and GCP labels there, and calls back the translator, so it is required for them. More variables:
 
 | Variable | Default | Meaning |
 |---|---|---|

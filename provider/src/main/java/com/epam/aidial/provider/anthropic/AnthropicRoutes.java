@@ -10,6 +10,7 @@ import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.core.Unsent;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AzureAd;
+import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.json.BodyFields;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
@@ -117,6 +118,7 @@ public final class AnthropicRoutes implements Routes.Group {
         Future<Authorizer> authorizer = auth.forRequest(request.context(), target, request.headers(), body.model());
 
         MultiMap headers = AnthropicHeaders.toUpstream(request.headers(), target);
+        Future<String> labels = labelsHeader(target, request, body.model());
         BodyFields fields = body.fields();
         CacheBreakpoint breakpoint = body.breakpoint();
         boolean changed = Stripping.dropServerTools(fields, target.cloud().unsupportedTools);
@@ -127,12 +129,20 @@ public final class AnthropicRoutes implements Routes.Group {
                 headers.get("Anthropic-Beta"),
                 request.headers().get("Anthropic-Version"));
         var unsent = new Unsent(changed ? fields.encode() : body.bytes());
-        return authorizer
-                .compose(authorize -> authorize
-                        .authorize(HttpMethod.POST, url, headers, unsent.peek())
-                        .compose(v -> client.send(HttpMethod.POST, url, headers, unsent.take(), aborted)))
+        return labels.map(value -> value == null ? headers : headers.set(GcpLabels.HEADER, value))
+                .compose(v -> authorizer)
+                .compose(authorize -> authorize.authorize(HttpMethod.POST, url, headers, unsent.peek()))
+                .compose(v -> client.send(HttpMethod.POST, url, headers, unsent.take(), aborted))
                 .compose(response -> relay(response, delivery, breakpoint, aborted))
                 .recover(e -> failures.answer(e, path));
+    }
+
+    /** Fetched now, not at authorize time: the callbacks must not keep the request alive. Null when there is none. */
+    private static Future<@Nullable String> labelsHeader(Target target, AdapterRequest request, String model) {
+        if (!(target instanceof Target.Vertex vertex) || vertex.labels() == null) {
+            return Future.succeededFuture();
+        }
+        return vertex.labels().header(request.context(), request.headers(), model);
     }
 
     private Future<AdapterResponse> relay(

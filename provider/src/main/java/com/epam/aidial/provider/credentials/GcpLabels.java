@@ -38,12 +38,12 @@ public final class GcpLabels {
 
     private static final TagFitting.Rules RULES = new TagFitting.Rules(
             WHAT,
-            "whose key doesn't start with a lowercase letter",
             MAX_LABELS,
             MAX_KEY,
             key -> fitLabel(key, MAX_KEY),
             value -> fitLabel(value, MAX_VALUE),
-            GcpLabels::startsWithLetter);
+            GcpLabels::startsWithLetter,
+            "the key doesn't start with a lowercase letter");
 
     private final TagSources sources;
 

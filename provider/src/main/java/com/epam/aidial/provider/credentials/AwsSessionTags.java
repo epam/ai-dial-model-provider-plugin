@@ -34,12 +34,12 @@ public final class AwsSessionTags {
 
     private static final TagFitting.Rules RULES = new TagFitting.Rules(
             WHAT,
-            "with an empty key",
             MAX_TAGS,
             MAX_TAG_KEY,
             key -> fitTag(key, MAX_TAG_KEY),
             value -> fitTag(value, MAX_TAG_VALUE),
-            key -> !key.isEmpty());
+            key -> !key.isEmpty(),
+            "the key is empty");
 
     private final TagSources sources;
 

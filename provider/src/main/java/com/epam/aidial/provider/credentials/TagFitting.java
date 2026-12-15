@@ -10,7 +10,6 @@ import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
 
 /**
  * Fits the {@link Tagged} entries to the limits of a cloud: each change is logged by key or source, never by value.
@@ -21,12 +20,12 @@ final class TagFitting {
 
     record Rules(
             String what,
-            String dropped,
             int maxEntries,
             int maxKey,
             UnaryOperator<String> fitKey,
             UnaryOperator<String> fitValue,
-            Predicate<String> validKey) {}
+            Predicate<String> validKey,
+            String invalidKeyMessage) {}
 
     record Fitted(Tagged tag, String key, String value) {}
 
@@ -38,15 +37,12 @@ final class TagFitting {
         var changedValues = new ArrayList<String>();
         var droppedSources = new ArrayList<String>();
         var collisions = new ArrayList<String>();
+        List<String> omitted = List.of();
         var taken = new LinkedHashSet<String>();
         for (var i = 0; i < tags.size(); i++) {
             Tagged t = tags.get(i);
             if (fitted.size() == rules.maxEntries()) {
-                List<String> omitted =
-                        tags.subList(i, tags.size()).stream().map(Tagged::key).toList();
-                log.atWarn()
-                        .addKeyValue("keys", String.join(", ", omitted))
-                        .log(rules.what() + " entry cap reached; omitted configured entries");
+                omitted = tags.subList(i, tags.size()).stream().map(Tagged::key).toList();
                 break;
             }
             String k = rules.fitKey().apply(t.key());
@@ -68,22 +64,25 @@ final class TagFitting {
             taken.add(k);
             fitted.add(new Fitted(t, k, v));
         }
-        warn(Level.WARN, "Sanitized " + rules.what() + " key(s)", "keys", changedKeys);
+        var adjustments = new ArrayList<String>();
+        describe(adjustments, "sanitized key(s)", changedKeys);
+        describe(adjustments, "dropped entries (" + rules.invalidKeyMessage() + ")", droppedSources);
+        describe(adjustments, "postfixed key(s) colliding with an earlier entry", collisions);
+        describe(adjustments, "omitted over the cap of " + rules.maxEntries(), omitted);
+        if (!adjustments.isEmpty()) {
+            log.warn("Adjusted {}: {}", rules.what(), String.join("; ", adjustments));
+        }
         // Unlike the configured keys, the values are expected to be changed: model ids, emails and the like rarely fit
         // the limits as they are.
-        warn(Level.DEBUG, "Sanitized " + rules.what() + " value(s)", "keys", changedValues);
-        warn(Level.WARN, "Dropped " + rules.what() + " " + rules.dropped(), "sources", droppedSources);
-        warn(
-                Level.WARN,
-                "Postfixed " + rules.what() + " whose sanitized key collides with an earlier entry",
-                "keys",
-                collisions);
+        if (!changedValues.isEmpty()) {
+            log.debug("Sanitized value(s) of {}: {}", rules.what(), String.join(", ", changedValues));
+        }
         return fitted;
     }
 
-    private static void warn(Level level, String message, String attribute, List<String> list) {
+    private static void describe(List<String> adjustments, String what, List<String> list) {
         if (!list.isEmpty()) {
-            log.atLevel(level).addKeyValue(attribute, String.join(", ", list)).log(message);
+            adjustments.add(what + ": " + String.join(", ", list));
         }
     }
 

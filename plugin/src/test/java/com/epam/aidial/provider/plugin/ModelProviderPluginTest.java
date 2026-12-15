@@ -129,6 +129,11 @@ class ModelProviderPluginTest {
                 .validate(settings("adapter", "bedrock", "AWS_SESSION_TAGS", "x")));
         assertEquals("AWS_SESSION_TAGS", json.path(), "a start-time check, whatever the entry's adapter");
         assertEquals("AWS_SESSION_TAGS is invalid (plugin settings)", json.message());
+
+        PluginProvider.Problem labels = single(
+                new ModelProviderPluginProvider(Map.of()).validate(settings("adapter", "vertexai", "GCP_LABELS", "x")));
+        assertEquals("GCP_LABELS", labels.path());
+        assertEquals("GCP_LABELS is invalid (plugin settings)", labels.message());
     }
 
     @Test

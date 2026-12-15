@@ -56,20 +56,12 @@ public final class ModelProviders {
         var bedrockClient = new UpstreamClient(vertx, proxies, config.bedrock());
 
         Routes openai = openaiMount(vertx, config, "/compat/openai", openaiClient, azure, google, aws, dial, now);
-        var vertexai = Routes.of(new AnthropicRoutes(
-                "/compat/vertexai",
-                AnthropicTargets.vertexai(config, GcpLabels.of(config, dial)),
-                vertexaiClient,
-                azure,
-                google,
-                now));
-        var bedrock = Routes.of(new AnthropicRoutes(
-                "/compat/bedrock",
-                AnthropicTargets.bedrock(config, aws, AwsSessionTags.of(config, dial)),
-                bedrockClient,
-                azure,
-                google,
-                now));
+        var vertexaiTarget = AnthropicTargets.vertexai(config, GcpLabels.of(config, dial));
+        var vertexai =
+                Routes.of(new AnthropicRoutes("/compat/vertexai", vertexaiTarget, vertexaiClient, azure, google, now));
+        var bedrockTarget = AnthropicTargets.bedrock(config, aws, AwsSessionTags.of(config, dial));
+        var bedrock =
+                Routes.of(new AnthropicRoutes("/compat/bedrock", bedrockTarget, bedrockClient, azure, google, now));
 
         List<UpstreamClient> clients = List.of(openaiClient, vertexaiClient, bedrockClient);
         return new MountRouter(

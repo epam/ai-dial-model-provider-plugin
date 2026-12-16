@@ -102,7 +102,7 @@ public final class OpenAiTargets {
         if (project.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
-        return VertexAi.responsesBaseUrl(null, project, location);
+        return VertexAi.responsesBaseUrl(config.anthropicVertexBaseUrl(), project, location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {

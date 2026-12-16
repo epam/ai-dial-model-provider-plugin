@@ -138,7 +138,8 @@ public record Settings(
                 @Nullable
                 String gcpProjectId,
         @JsonProperty("ANTHROPIC_VERTEX_BASE_URL")
-                @JsonPropertyDescription("Vertex AI base URL. Adapter: vertexai. Default: per region.")
+                @JsonPropertyDescription(
+                        "Vertex AI base URL. Adapters: vertexai, openai (vendor gcp). Default: per region.")
                 @Nullable
                 String anthropicVertexBaseUrl,
         @JsonProperty("GOOGLE_APPLICATION_CREDENTIALS")

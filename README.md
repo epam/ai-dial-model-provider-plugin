@@ -324,7 +324,7 @@ speaks the Responses API and goes through the [`openai` adapter](#gpt-on-vertex-
 | `GOOGLE_APPLICATION_CREDENTIALS` | unset | File of the credentials: a service account key, or an AWS workload identity file. Else Google's default lookup (`gcloud`, the metadata server) |
 | `GOOGLE_CLOUD_QUOTA_PROJECT` | unset | Quota project of the credentials |
 | `GCP_LABELS` | unset | Object: label key to `Vertex.modelId` or `UserInfo.<path>`. Labels the requests to Vertex AI, see [GCP labels](#gcp-labels) |
-| `ANTHROPIC_VERTEX_BASE_URL` | per region | Vertex AI base URL |
+| `ANTHROPIC_VERTEX_BASE_URL` | per region | Vertex AI base URL, for Claude and for GPT with the GCP vendor |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic API, for an upstream with a `key` |
 | `HTTP_MAX_CONNECTIONS` | `250` | Upstream calls in flight |
 | `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |

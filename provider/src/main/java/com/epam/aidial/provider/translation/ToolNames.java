@@ -8,6 +8,11 @@ import org.jspecify.annotations.Nullable;
  * The tool names of one Responses request as the Messages API takes them, and back. A function's name goes through
  * {@link ToolNamesNormalizer}; a function of a namespace is flattened to {@code <namespace>__<name>},
  * and the answer says the namespace and the name again.
+ *
+ * <p>Known limitation: the flattening is not injective. Functions that flatten to one name, such as {@code b__c} of
+ * namespace {@code a} and {@code c} of namespace {@code a__b}, share an upstream name, and the answer is mapped back to
+ * the namespaced one declared last. A function out of any namespace that is named like a flattened one is mapped back
+ * to the namespaced function.
  */
 final class ToolNames {
 

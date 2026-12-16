@@ -59,6 +59,11 @@ name: {{ (mode ~ ": " ~ "a file of " ~ media_type ~ " is a text document") | toj
 request: {json: { {{ user("[{type: input_file, file_data: 'data:" ~ media_type ~ ";base64,aGVsbG8='}]") }} }}
 mocks: [{request: {json: { {{ sent("[{type: document, source: {type: text, media_type: text/plain, data: hello}}]") }} }}}]
 {% endfor %}
+---
+name: {{ (mode ~ ": " ~ "a text file whose data is not valid base64 is refused") | tojson }}
+request: {json: { {{ user("[{type: input_file, file_data: 'data:text/plain;base64,not*base64'}]") }} }}
+mocks: []
+expect: {{ invalid("input_file: file_data is not valid base64") }}
 {% for media_type in ["application/zip", "application/octet-stream", "application/vnd.ms-excel", "video/mp4"] %}
 ---
 name: {{ (mode ~ ": " ~ "a file of " ~ media_type ~ " is a base64 document of that type, for the API to judge") | tojson }}
@@ -145,6 +150,11 @@ expect: {{ files_unsupported() }}
 name: {{ (mode ~ ": " ~ "an output of a file of another media type is a base64 document block of that type") | tojson }}
 request: {json: { {{ tool_turn("[{type: input_file, file_data: 'data:application/zip;base64,AAAA'}]") }} }}
 mocks: [{request: {json: { {{ tool_sent("[{type: document, source: {type: base64, media_type: application/zip, data: AAAA}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output of a text file whose data is not valid base64 is refused") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_file, file_data: 'data:text/plain;base64,not*base64'}]") }} }}
+mocks: []
+expect: {{ invalid("input_file: file_data is not valid base64") }}
 ---
 name: {{ (mode ~ ": " ~ "an output of an image of an unsupported media type is refused") | tojson }}
 request: {json: { {{ tool_turn("[{type: input_image, detail: auto, image_url: 'data:image/bmp;base64,AAAA'}]") }} }}

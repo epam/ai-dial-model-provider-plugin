@@ -128,7 +128,7 @@ final class MessagesRequestBlocks {
                 || mediaType.equals("application/json")
                 || mediaType.endsWith("+json")
                 || mediaType.endsWith("+xml")) {
-            String text = new String(Base64.getDecoder().decode(data.get().data()), StandardCharsets.UTF_8);
+            String text = new String(decodeBase64(data.get().data()), StandardCharsets.UTF_8);
             return List.of(document(
                     BetaRequestDocumentBlock.Source.ofText(
                             BetaPlainTextSource.builder().data(text).build()),
@@ -137,6 +137,14 @@ final class MessagesRequestBlocks {
         // Which types the API reads is its to say
         return List.of(
                 base64Document(mediaType.isEmpty() ? PDF : mediaType, data.get().data(), file.filename()));
+    }
+
+    private static byte[] decodeBase64(String base64) {
+        try {
+            return Base64.getDecoder().decode(base64);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidRequestException("input_file: file_data is not valid base64");
+        }
     }
 
     private static BetaContentBlockParam base64Document(String mediaType, String base64, Optional<String> filename) {

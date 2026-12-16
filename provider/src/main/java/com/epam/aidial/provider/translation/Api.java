@@ -1,6 +1,7 @@
 package com.epam.aidial.provider.translation;
 
 import com.epam.aidial.provider.api.AdapterRequest;
+import com.epam.aidial.provider.openai.UpstreamExtraData;
 import org.jspecify.annotations.Nullable;
 
 public enum Api {
@@ -17,10 +18,14 @@ public enum Api {
         return of(request.path());
     }
 
-    /** The API of the upstream, by the endpoint the request names (X-Upstream-Endpoint). */
+    /**
+     * The API of the upstream, by the endpoint the request names (X-Upstream-Endpoint). An endpoint that says no API,
+     * or none, is the Responses API when the extra data allows no endpoint: the upstream is then built from it.
+     */
     public static @Nullable Api ofEndpoint(AdapterRequest request) {
         String endpoint = request.endpoint();
-        return endpoint == null ? null : of(endpoint);
+        Api api = endpoint == null ? null : of(endpoint);
+        return api == null && UpstreamExtraData.allowsNoEndpoint(request) ? RESPONSES : api;
     }
 
     /**

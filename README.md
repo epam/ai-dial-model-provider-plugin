@@ -691,7 +691,7 @@ A region or a project with no value anywhere answers `500`, and the message says
 </details>
 
 The Messages API is [translated](#auto-translation) when the `anthropicMessages` interface has the Responses URL as its
-`endpoint`, as in the last config: with way 1 or 3 alone, a Messages request is passed through, not translated.
+`endpoint`, as in the last config. With way 1 (the GCP vendor and no endpoint) the plugin translates a Messages request too, as the URL it builds is that of the Responses API.
 
 **Settings** of the entry (the shared ones are [below](#shared-settings)):
 

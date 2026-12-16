@@ -85,7 +85,7 @@ class StandaloneGcpGptTest {
     }
 
     @Test
-    void messagesRequestWithAToolIsAnsweredWithAToolUse() throws Exception {
+    void messagesRequestWithToolIsAnsweredWithToolUse() throws Exception {
         var call = "{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"get_weather\","
                 + "\"arguments\":\"{}\",\"status\":\"completed\"}";
         fx.mock().reply(RESPONSES_PATH, 200, JSON, response(call));

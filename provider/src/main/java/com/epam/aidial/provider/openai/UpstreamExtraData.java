@@ -13,7 +13,7 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /** Unknown members are ignored, a repeated one keeps its last value. A refused extra data is a 502. */
-record UpstreamExtraData(
+public record UpstreamExtraData(
         List<String> headersToProxy,
         @Nullable Vendor vendor,
         @Nullable String region,
@@ -43,6 +43,18 @@ record UpstreamExtraData(
     static UpstreamExtraData of(MultiMap headers) {
         String raw = headers.get(AdapterRequest.EXTRA_DATA_HEADER);
         return raw == null ? NONE : parse(raw);
+    }
+
+    /**
+     * Whether the upstream is built from the extra data, so that the request needs no endpoint: the GCP vendor builds
+     * the URL of the Responses API from its region and project. Extra data that is refused is left to the routes.
+     */
+    public static boolean allowsNoEndpoint(AdapterRequest request) {
+        try {
+            return of(request.headers()).vendor() == Vendor.GCP;
+        } catch (UpstreamRefusedException e) {
+            return false;
+        }
     }
 
     /** A proxied Accept-Encoding is not sent: the answer is relayed, not decoded. */

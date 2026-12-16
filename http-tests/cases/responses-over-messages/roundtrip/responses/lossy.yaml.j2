@@ -1,0 +1,67 @@
+{% import "responses-over-messages/roundtrip/_lib/responses.j2" as c %}
+{% set user = {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]} %}
+{% set png = {"type": "input_image", "image_url": "data:image/png;base64,QUJD", "detail": "auto"} %}
+{% set schema = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]} %}
+{% set weather = {"type": "function", "name": "get_weather", "description": "The weather of a city", "parameters": schema, "strict": false} %}
+{% set message = {"type": "message", "id": "msg_1_0", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Hello", "annotations": []}]} %}
+{% set base_usage = {"input_tokens": 10, "input_tokens_details": {"cache_write_tokens": 0, "cached_tokens": 0}, "output_tokens": 2, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 12} %}
+{# what the client sees of the reasoning the upstream encrypted: each translator wraps what it gets, the first one's wrapper inside the second's #}
+{% set wrapped = '{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"claude-dep","thinking":"hmm","signature":"{\\"dial_translator_reasoning_wrapper\\":{\\"version\\":2,\\"interface\\":\\"openaiResponses\\",\\"id\\":\\"rs_1_0\\",\\"encrypted_content\\":\\"ENC\\"}}"}}' %}
+{% set wrapped_without_summary = '{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"claude-dep","redacted":"{\\"dial_translator_reasoning_wrapper\\":{\\"version\\":2,\\"interface\\":\\"openaiResponses\\",\\"id\\":\\"rs_1_0\\",\\"encrypted_content\\":\\"ENC\\"}}"}}' %}
+{% set reasoning = {"type": "reasoning", "id": "rs_1_0", "summary": [{"type": "summary_text", "text": "hmm"}], "encrypted_content": "ENC", "status": "completed"} %}
+
+{# The request #}
+{{ c.case("lossy: metadata, truncation, top_logprobs and the other members with no counterpart are dropped", req={"metadata": {"a": "b"}, "truncation": "auto", "top_logprobs": 2, "prompt_cache_key": "k", "parallel_tool_calls": true}, sent_without=["metadata", "truncation", "top_logprobs", "prompt_cache_key", "parallel_tool_calls"]) }}
+{{ c.case("lossy: store, include and stream are always sent", req_without=["store", "include", "stream"], sent={"store": false, "include": ["reasoning.encrypted_content"], "stream": false}) }}
+{{ c.case("lossy: store true is sent as false, other includes are dropped", req={"store": true, "include": ["reasoning.encrypted_content", "message.output_text.logprobs"]}, sent={"store": false, "include": ["reasoning.encrypted_content"]}) }}
+{{ c.case("lossy: minimal effort comes back as low", req={"reasoning": {"effort": "minimal", "summary": "auto"}}, sent={"reasoning": {"effort": "low", "summary": "auto"}}) }}
+{{ c.case("lossy: a concise summary comes back as auto", req={"reasoning": {"effort": "high", "summary": "concise"}}, sent={"reasoning": {"effort": "high", "summary": "auto"}}) }}
+{{ c.case("lossy: a string input is a user message", req={"input": "hi"}, sent={"input": [user]}) }}
+{{ c.case("lossy: a system message is the instructions", req={"input": [{"type": "message", "role": "system", "content": [{"type": "input_text", "text": "sys"}]}, user]}, sent={"input": [user], "instructions": "sys"}) }}
+{{ c.case("lossy: a leading developer message is the instructions, after them", req={"instructions": "Be brief", "input": [{"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "dev"}]}, user]}, sent={"input": [user], "instructions": "Be brief\n\ndev"}) }}
+{{ c.case("lossy: a later developer message is a reminder in the user message", req={"input": [user, {"type": "message", "role": "developer", "content": [{"type": "input_text", "text": "dev"}]}]}, sent={"input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}, {"type": "input_text", "text": "<system-reminder>\ndev\n</system-reminder>"}]}]}) }}
+{{ c.case("lossy: an assistant message of parts is a string", req={"input": [user, {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Hello", "annotations": []}]}, user]}, sent={"input": [user, {"type": "message", "role": "assistant", "content": "Hello"}, user]}) }}
+{{ c.case("lossy: the strict flag of a function is not carried", req={"tools": [dict(weather, strict=true)]}, sent={"tools": [weather]}) }}
+{{ c.case("lossy: parallel_tool_calls false with no tool_choice adds auto", req={"tools": [weather], "parallel_tool_calls": false}, sent={"tool_choice": "auto"}) }}
+{{ c.case("lossy: the detail of an image is not carried", req={"input": [{"type": "message", "role": "user", "content": [dict(png, detail="high")]}]}, sent={"input": [{"type": "message", "role": "user", "content": [png]}]}) }}
+{{ c.case("lossy: temperature 1 comes back as 1.0", req={"temperature": 1}, sent={"temperature": 1.0}, got={"temperature": 1.0}) }}
+{{ c.case("lossy: a user of over 64 characters is dropped", req={"user": "u" * 65}, sent_without=["user"]) }}
+{{ c.case("lossy: safety_identifier is the user", req={"safety_identifier": "s1"}, sent={"user": "s1"}, sent_without=["safety_identifier"]) }}
+{{ c.case("lossy: json schema name and strict", req={"text": {"format": {"type": "json_schema", "name": "weather", "strict": false, "schema": schema}}}, sent={"text": {"format": {"type": "json_schema", "name": "response", "strict": true, "schema": schema}}}) }}
+{{ c.case("lossy: a reasoning item the upstream did not encrypt is dropped", req={"input": [user, {"type": "reasoning", "id": "rs_9", "summary": [{"type": "summary_text", "text": "foreign"}], "encrypted_content": "gAAAA"}, {"type": "message", "role": "assistant", "content": "Hello"}, user]}, sent={"input": [user, {"type": "message", "role": "assistant", "content": "Hello"}, user]}) }}
+{{ c.case("lossy: tool names with illegal characters reach the upstream as aliases, and come back as they were", req={"tools": [{"type": "function", "name": "get weather", "parameters": {"type": "object", "properties": {}}, "strict": false}], "tool_choice": {"type": "function", "name": "get weather"}, "input": [user, {"type": "function_call", "call_id": "toolu_1", "name": "get weather", "arguments": "{}"}, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}]}, sent={"tools": [{"type": "function", "name": "get_weather_dce3870e", "parameters": {"type": "object", "properties": {}}, "strict": false}], "tool_choice": {"type": "function", "name": "get_weather_dce3870e"}, "input": [user, {"type": "function_call", "call_id": "toolu_1", "name": "get_weather_dce3870e", "arguments": "{}"}, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}]}, ans={"output": [{"type": "function_call", "id": "fc_1_0", "call_id": "toolu_2", "name": "get_weather_dce3870e", "arguments": "{}", "status": "completed"}]}, got={"output": [{"type": "function_call", "id": "fc_1_0", "call_id": "toolu_2", "name": "get weather", "arguments": "{}", "status": "completed"}]}) }}
+
+{{ c.case("lossy: an empty function output is (no output)", req={"input": [user, {"type": "function_call", "call_id": "toolu_1", "name": "f", "arguments": "{}"}, {"type": "function_call_output", "call_id": "toolu_1", "output": ""}]}, sent={"input": [user, {"type": "function_call", "call_id": "toolu_1", "name": "f", "arguments": "{}"}, {"type": "function_call_output", "call_id": "toolu_1", "output": "(no output)"}]}) }}
+{{ c.case("lossy: an empty assistant message is dropped, and the messages around it are one", req={"input": [user, {"type": "message", "role": "assistant", "content": ""}, user]}, sent={"input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}, {"type": "input_text", "text": "hi"}]}]}) }}
+{{ c.case("lossy: a function call with no arguments gets an empty object", req={"input": [user, {"type": "function_call", "call_id": "toolu_1", "name": "f", "arguments": ""}, {"type": "function_call_output", "call_id": "toolu_1", "output": "x"}]}, sent={"input": [user, {"type": "function_call", "call_id": "toolu_1", "name": "f", "arguments": "{}"}, {"type": "function_call_output", "call_id": "toolu_1", "output": "x"}]}) }}
+{{ c.case("lossy: a call_id of characters the Messages API refuses is an alias", req={"input": [user, {"type": "function_call", "call_id": "call_a.b", "name": "f", "arguments": "{}"}, {"type": "function_call_output", "call_id": "call_a.b", "output": "x"}]}, sent={"input": [user, {"type": "function_call", "call_id": "call_a_b_085b8b84", "name": "f", "arguments": "{}"}, {"type": "function_call_output", "call_id": "call_a_b_085b8b84", "output": "x"}]}) }}
+
+{# The answer #}
+{{ c.case("lossy: the time of the response is the translator's", ans={"created_at": 5.0}, got={"created_at": 1000.0}) }}
+{{ c.case("lossy: the response echoes the request, not the upstream's defaults", ans={"temperature": 1.0, "top_p": 1.0, "metadata": {}, "tools": [], "instructions": "default"}, got={"temperature": none, "top_p": none, "metadata": none, "instructions": none}) }}
+{{ c.case("lossy: the service_tier of the response is not carried", ans={"service_tier": "default"}, got_without=["service_tier"]) }}
+{{ c.case("lossy: the ids of the items are the translator's", ans={"id": "resp_abc", "output": [dict(message, id="msg_x"), {"type": "function_call", "id": "fc_x", "call_id": "call_1", "name": "f", "arguments": "{}", "status": "completed"}]}, got={"output": [dict(message, id="msg_abc_0"), {"type": "function_call", "id": "fc_abc_1", "call_id": "call_1", "name": "f", "arguments": "{}", "status": "completed"}]}) }}
+{{ c.case("lossy: a refusal comes back as text, the response incomplete", ans={"output": [dict(message, content=[{"type": "refusal", "refusal": "No"}])]}, got={"status": "incomplete", "incomplete_details": {"reason": "content_filter"}, "output": [dict(message, content=[{"type": "output_text", "text": "No", "annotations": []}])]}) }}
+{{ c.case("lossy: the parts of a message are messages", ans={"output": [dict(message, content=[{"type": "output_text", "text": "a", "annotations": []}, {"type": "output_text", "text": "b", "annotations": []}])]}, got={"output": [dict(message, content=[{"type": "output_text", "text": "a", "annotations": []}]), dict(message, id="msg_1_1", content=[{"type": "output_text", "text": "b", "annotations": []}])]}) }}
+{{ c.case("lossy: an empty output is an empty text", ans={"output": []}, got={"output": [dict(message, content=[{"type": "output_text", "text": "", "annotations": []}])]}) }}
+{{ c.case("lossy: reasoning encrypted by the upstream comes back wrapped twice", ans={"output": [reasoning, dict(message, id="msg_1_1")]}, got={"output": [dict(reasoning, encrypted_content=wrapped), dict(message, id="msg_1_1")]}) }}
+{{ c.case("lossy: reasoning with no summary comes back wrapped as redacted", ans={"output": [dict(reasoning, summary=[]), dict(message, id="msg_1_1")]}, got={"output": [dict(reasoning, summary=[], encrypted_content=wrapped_without_summary), dict(message, id="msg_1_1")]}) }}
+{{ c.case("lossy: a web search call is not carried, its text citations come back as a search with no query", ans={"output": [{"type": "web_search_call", "id": "ws_1_0", "status": "completed", "action": {"type": "search", "query": "q", "sources": [{"type": "url", "url": "https://a"}]}}, dict(message, id="msg_1_1", content=[{"type": "output_text", "text": "Hello", "annotations": [{"type": "url_citation", "url": "https://a", "title": "A", "start_index": 0, "end_index": 5}]}])]}, got={"output": [message, {"type": "web_search_call", "id": "ws_1_1", "status": "completed", "action": {"type": "search", "query": "", "sources": [{"type": "url", "url": "https://a"}]}}]}) }}
+
+{# Failures of the upstream #}
+{% for code, status, type, code_back in [["server_error", 500, "server_error", none], ["rate_limit_exceeded", 429, "rate_limit_error", "rate_limit_exceeded"], ["invalid_prompt", 400, "invalid_request_error", none]] %}
+---
+name: {{ ("roundtrip responses: lossy: a failed response with the code " ~ code ~ " is an error of status " ~ status) | tojson }}
+mocks:
+- response:
+    json: !replace {id: msg_1, object: response, created_at: 1000.0, status: failed, error: {code: {{ code }}, message: The message of the upstream}, output: [], usage: {{ base_usage | tojson }}}
+expect:
+  status: {{ status }}
+  json: !replace {error: {message: The message of the upstream, type: {{ type }}, param: null, code: {{ code_back | tojson }}}}
+{% endfor %}
+
+{# The stream #}
+{{ c.stream_case("lossy: reasoning encrypted by the upstream comes back wrapped twice", [{"kind": "reasoning", "summary": ["hm", "m"], "encrypted_content": "ENC", "encrypted_content_got": wrapped}, {"kind": "message", "parts": ["Hello"]}], got_items=[{"kind": "reasoning", "summary": ["hm", "m"], "encrypted_content": "ENC", "encrypted_content_got": wrapped}, {"kind": "message", "parts": ["Hello"]}]) }}
+{% for code, comes_back in [["invalid_prompt", "invalid_request_error"], ["context_length_exceeded", "invalid_request_error"], ["invalid_image", "invalid_request_error"], ["vector_store_timeout", "server_error"]] %}
+{{ c.stream_case("lossy: a failure " ~ code ~ " comes back as " ~ comes_back, [], status="failed", error={"code": code, "message": "The message of the upstream"}, got_items=[], got_error={"code": comes_back, "message": ("prompt is too long: " if code == "context_length_exceeded" else "") ~ "The message of the upstream"}) }}
+{% endfor %}

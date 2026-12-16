@@ -1,0 +1,56 @@
+# The call back to DIAL Core (the modes where DIAL Core is called): of the headers of the request only the key, the cache
+# policy and the upstream pin go, and the model of the call is the deployment's, whatever the request says.
+---
+name: {{ (mode ~ ": the model of the call back is the deployment, whatever the request says") | tojson }}
+request: {headers: {X-DIAL-OVERRIDE-NAME: other}, json: {model: another-model}}
+---
+name: {{ (mode ~ ": only the key, the cache policy and the upstream pin go back to DIAL Core") | tojson }}
+request:
+  headers:
+    x-dial-cache-policy: 'no-store'
+    x-upstream-id: 'u-1'
+    authorization: Bearer other
+    x-upstream-endpoint: 'http://h.invalid/v1/messages'
+    x-upstream-key: k
+    x-dial-cache-breakpoint-path: 'prefix.body.input[0]'
+    x-request-id: abc
+    anthropic-beta: beta-1
+    x-dial-deployment-id: claude-dep
+mocks:
+- request:
+    headers:
+      api-key: dk
+      content-type: application/json
+      x-dial-cache-policy: 'no-store'
+      x-upstream-id: 'u-1'
+      authorization: {$absent: true}
+      x-upstream-endpoint: {$absent: true}
+      x-upstream-key: {$absent: true}
+      x-dial-cache-breakpoint-path: {$absent: true}
+      x-request-id: {$absent: true}
+      anthropic-beta: {$absent: true}
+      x-dial-deployment-id: {$absent: true}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}
+---
+name: {{ (mode ~ ": a stream request calls back for a stream") | tojson }}
+request: {json: {stream: true}}
+mocks:
+- request: {json: {stream: true}}
+  response:
+    headers: {Content-Type: text/event-stream}
+    json: !delete
+    sse:
+      events:
+      - {event: message_start, json: {type: message_start, message: {id: msg_1, type: message, role: assistant, model: claude-x, content: [], stop_reason: null, stop_sequence: null, usage: {input_tokens: 10, output_tokens: 1}}}}
+      - {event: content_block_start, json: {type: content_block_start, index: 0, content_block: {type: text, text: ''}}}
+      - {event: content_block_delta, json: {type: content_block_delta, index: 0, delta: {type: text_delta, text: Hello}}}
+      - {event: content_block_stop, json: {type: content_block_stop, index: 0}}
+      - {event: message_delta, json: {type: message_delta, delta: {stop_reason: end_turn, stop_sequence: null}, usage: {output_tokens: 2}}}
+      - {event: message_stop, json: {type: message_stop}}
+expect:
+  headers: {content-type: {$regex: '^text/event-stream'}}
+  json: !delete
+  sse:
+    aggregate:
+    - {type: concat, path: delta, equals: Hello}
+    - {type: last_event, equals: {event: response.completed, json: {$partial: {type: response.completed}}}}

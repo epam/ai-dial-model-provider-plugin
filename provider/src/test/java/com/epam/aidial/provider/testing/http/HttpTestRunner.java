@@ -3,6 +3,7 @@ package com.epam.aidial.provider.testing.http;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.IntNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
@@ -78,6 +79,9 @@ public final class HttpTestRunner implements AutoCloseable {
             "concat", HttpTestRunner::concat,
             "tool_calls", HttpTestRunner::toolCalls,
             "last_value", HttpTestRunner::lastValue,
+            "increasing", HttpTestRunner::increasing,
+            "collect", HttpTestRunner::collect,
+            "types", HttpTestRunner::types,
             "last_event",
                     (events, spec, m, path) -> {
                         if (events.isEmpty()) {
@@ -427,6 +431,42 @@ public final class HttpTestRunner implements AutoCloseable {
             }
         }
         m.match(spec.get("equals"), TextNode.valueOf(out.toString()), path, false);
+    }
+
+    /** Whether the numbers at {@code path}, one in every event whose data is JSON, are strictly increasing from 0. */
+    private static void increasing(List<Sse.Event> events, JsonNode spec, JsonMatch m, String path) {
+        long previous = -1;
+        var increasing = true;
+        for (JsonNode p : payloads(events)) {
+            JsonNode v = at(p, spec.path("path").asText());
+            if (v == null || !v.isIntegralNumber() || v.asLong() <= previous) {
+                increasing = false;
+                break;
+            }
+            previous = v.asLong();
+        }
+        m.match(spec.get("equals"), BooleanNode.valueOf(increasing), path, false);
+    }
+
+    /** The values at {@code path}, in the order of the events whose data is JSON and holds one, as an array. */
+    private static void collect(List<Sse.Event> events, JsonNode spec, JsonMatch m, String path) {
+        ArrayNode values = JsonMatch.JSON.createArrayNode();
+        for (JsonNode p : payloads(events)) {
+            JsonNode v = at(p, spec.path("path").asText());
+            if (v != null) {
+                values.add(v);
+            }
+        }
+        m.match(spec.get("equals"), values, path, false);
+    }
+
+    /** The {@code type} members of the events whose data is JSON, in order ({@code null} for one that has none). */
+    private static void types(List<Sse.Event> events, JsonNode spec, JsonMatch m, String path) {
+        ArrayNode types = JsonMatch.JSON.createArrayNode();
+        for (JsonNode p : payloads(events)) {
+            types.add(p.path("type").isMissingNode() ? JsonMatch.JSON.nullNode() : p.get("type"));
+        }
+        m.match(spec.get("equals"), types, path, false);
     }
 
     private static void lastValue(List<Sse.Event> events, JsonNode spec, JsonMatch m, String path) {

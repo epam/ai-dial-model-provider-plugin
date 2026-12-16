@@ -47,13 +47,18 @@ class PluginCasesTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    private static final String MESSAGES_TO_RESPONSES = "anthropicMessagesToOpenaiResponses";
+    private static final String RESPONSES_TO_MESSAGES = "openaiResponsesToAnthropicMessages";
+
     private static CasesServer server;
-    private static HttpTestRunner runner;
+    private static HttpTestRunner messagesRunner;
+    private static HttpTestRunner responsesRunner;
 
     @BeforeAll
     static void start() throws Exception {
         server = new CasesServer();
-        runner = server.runner(PluginCasesTest::prepare);
+        messagesRunner = server.runner(setup -> prepare(setup, MESSAGES_TO_RESPONSES));
+        responsesRunner = server.runner(setup -> prepare(setup, RESPONSES_TO_MESSAGES));
     }
 
     @AfterAll
@@ -63,13 +68,18 @@ class PluginCasesTest {
 
     @TestFactory
     Stream<DynamicContainer> cases() {
-        return CasesServer.containers(SupportedRoutes.suites(Runner.PLUGIN), suite -> runner);
+        return CasesServer.containers(
+                SupportedRoutes.suites(Runner.PLUGIN),
+                suite -> suite.equals("translate") ? messagesRunner : responsesRunner);
     }
 
-    private static Handler prepare(JsonNode setup) {
+    private static Handler prepare(JsonNode setup, String direction) {
         Vertx vertx = server.vertx();
         Map<String, String> env = CasesServer.env(setup);
-        ObjectNode entry = JsonNodeFactory.instance.objectNode().put("direction", "anthropicMessagesToOpenaiResponses");
+        ObjectNode entry = JsonNodeFactory.instance.objectNode().put("direction", direction);
+        if (direction.equals(RESPONSES_TO_MESSAGES)) {
+            entry.put("MAX_OUTPUT_TOKENS", Integer.parseInt(env.getOrDefault("MAX_OUTPUT_TOKENS", "4096")));
+        }
         Plugin plugin = new TranslatorPluginProvider().create(entry, vertx);
         server.own(plugin, p -> {
             p.close();

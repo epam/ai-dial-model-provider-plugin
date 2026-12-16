@@ -1,0 +1,4 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "sequence numbers of a stream of several items are increasing from 0 and the final event holds all the items",
+    s.start() ~ ", " ~ s.thinking(0, ["hm"]) ~ ", " ~ s.text(1, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "increasing", "path": "sequence_number", "equals": true}) }}

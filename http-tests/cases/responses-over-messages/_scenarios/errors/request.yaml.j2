@@ -1,0 +1,28 @@
+# A request that cannot be translated is a 400 in the OpenAI API's error body, and nothing is called.
+---
+name: {{ (mode ~ ": error: body that is not an object") | tojson }}
+request: {json: !delete , body: '[]'}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: '^The request body is not valid JSON: '}, type: invalid_request_error, param: null, code: null}}}
+---
+name: {{ (mode ~ ": error: temperature of the wrong type names the field") | tojson }}
+request: {json: {temperature: hot}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: '`temperature` is invalid, received hot', type: invalid_request_error, param: null, code: null}}}
+---
+name: {{ (mode ~ ": error: input of the wrong type names the field") | tojson }}
+request: {json: {input: 5}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: 'input'}, type: invalid_request_error, param: null, code: null}}}
+{% if mode == "adapter" %}
+---
+name: {{ (mode ~ ": error: model of the wrong type") | tojson }}
+request: {json: {model: 5}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: 'model: must be a string', type: invalid_request_error, param: null, code: null}}}
+---
+name: {{ (mode ~ ": error: model is required") | tojson }}
+request: {json: {model: !delete }}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: 'model: Field required', type: invalid_request_error, param: null, code: null}}}
+{% endif %}

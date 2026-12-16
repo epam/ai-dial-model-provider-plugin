@@ -1,0 +1,19 @@
+{% import "responses-over-messages/roundtrip/_lib/messages.j2" as c %}
+{{ c.stream_case("a text", [c.start(), c.text_start(0), c.text(0, "Hel"), c.text(0, "lo"), c.stop(0), c.delta(), c.end()] | join(",")) }}
+{{ c.stream_case("a text of one delta", [c.start(), c.text_start(0), c.text(0, "Hello"), c.stop(0), c.delta(), c.end()] | join(",")) }}
+{{ c.stream_case("a text of several lines", [c.start(), c.text_start(0), c.text(0, "a\n\nb"), c.text(0, " \"c\" é"), c.stop(0), c.delta(), c.end()] | join(",")) }}
+{{ c.stream_case("a ping after the start", [c.start(), c.ping(), c.text_start(0), c.text(0, "Hel"), c.ping(), c.text(0, "lo"), c.stop(0), c.delta(), c.end()] | join(",")) }}
+{{ c.stream_case("several text blocks", [c.start(), c.text_start(0), c.text(0, "a"), c.stop(0), c.text_start(1), c.text(1, "b"), c.stop(1), c.delta(), c.end()] | join(",")) }}
+{{ c.stream_case("a tool call", [c.start(), c.tool_start(0, "toolu_1", "get_weather"), c.json(0, "{\"city\""), c.json(0, ": \"Paris\"}"), c.stop(0), c.delta("tool_use"), c.end()] | join(",")) }}
+{{ c.stream_case("a text and a tool call", [c.start(), c.text_start(0), c.text(0, "Let me look"), c.stop(0), c.tool_start(1, "toolu_1", "get_weather"), c.json(1, "{\"city\": \"Paris\"}"), c.stop(1), c.delta("tool_use"), c.end()] | join(",")) }}
+{{ c.stream_case("parallel tool calls", [c.start(), c.tool_start(0, "toolu_1", "get_weather"), c.json(0, "{\"city\": \"Paris\"}"), c.stop(0), c.tool_start(1, "toolu_2", "get_weather"), c.json(1, "{\"city\""), c.json(1, ": \"Rome\"}"), c.stop(1), c.delta("tool_use"), c.end()] | join(",")) }}
+{{ c.stream_case("a tool call with no input", [c.start(), c.tool_start(0, "toolu_1", "get_weather"), c.json(0, "{}"), c.stop(0), c.delta("tool_use"), c.end()] | join(",")) }}
+{{ c.stream_case("a tool call between texts", [c.start(), c.text_start(0), c.text(0, "a"), c.stop(0), c.tool_start(1, "toolu_1", "get_weather"), c.json(1, "{}"), c.stop(1), c.text_start(2), c.text(2, "b"), c.stop(2), c.delta("tool_use"), c.end()] | join(",")) }}
+{{ c.stream_case("max_tokens", [c.start(), c.text_start(0), c.text(0, "Hel"), c.stop(0), c.delta("max_tokens"), c.end()] | join(",")) }}
+{{ c.stream_case("a refusal", [c.start(), c.text_start(0), c.text(0, "No"), c.stop(0), c.delta("refusal"), c.end()] | join(",")) }}
+{{ c.stream_case("the usage of the end", [c.start(), c.text_start(0), c.text(0, "Hello"), c.stop(0), c.delta("end_turn", 1000, 77), c.end()] | join(",")) }}
+{{ c.stream_case("the cache and thinking usage of the end", [c.start(), c.text_start(0), c.text(0, "Hello"), c.stop(0), c.delta("end_turn", 10, 77, 5, 3, 40), c.end()] | join(",")) }}
+{{ c.stream_case("with a system, tools and a thinking request", [c.start(), c.text_start(0), c.text(0, "Hello"), c.stop(0), c.delta(), c.end()] | join(","), req={"system": "Be brief", "tools": [{"name": "get_weather", "description": "d", "input_schema": {"type": "object", "properties": {}}}], "thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": "high"}}) }}
+{% for type in ["invalid_request_error", "rate_limit_error", "api_error"] %}
+{{ c.stream_case("an error event " ~ type, [c.start(), c.text_start(0), c.text(0, "Hel"), c.error(type)] | join(",")) }}
+{% endfor %}

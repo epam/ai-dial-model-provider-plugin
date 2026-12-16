@@ -1,0 +1,107 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "input as a string is one user message") | tojson }}
+---
+name: {{ (mode ~ ": " ~ "typeless item with text parts is a user message") | tojson }}
+request: {json: {input: !replace [{role: user, content: [{type: input_text, text: hi}]}]}}
+---
+name: {{ (mode ~ ": " ~ "item of type message with a string content is a user message") | tojson }}
+request: {json: {input: !replace [{type: message, role: user, content: hi}]}}
+---
+name: {{ (mode ~ ": " ~ "item of type message with text parts is a user message") | tojson }}
+request: {json: {input: !replace [{type: message, role: user, content: [{type: input_text, text: hi}]}]}}
+---
+name: {{ (mode ~ ": " ~ "typeless assistant item with a string content is an assistant turn") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {role: assistant, content: Hello}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: Hello}]}
+      - {role: user, content: [{type: text, text: more}]}
+---
+name: {{ (mode ~ ": " ~ "assistant message of type message with output_text parts is an assistant turn") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {type: message, role: assistant, status: completed, content: [{type: output_text, text: Hello, annotations: []}]}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: Hello}]}
+      - {role: user, content: [{type: text, text: more}]}
+---
+name: {{ (mode ~ ": " ~ "assistant refusal part is a text block") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {type: message, role: assistant, status: completed, content: [{type: refusal, refusal: "No"}]}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: "No"}]}
+      - {role: user, content: [{type: text, text: more}]}
+---
+name: {{ (mode ~ ": " ~ "assistant message last is a prefill") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {role: assistant, content: "Sure:"}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: "Sure:"}]}
+---
+name: {{ (mode ~ ": " ~ "an empty text part among others is skipped") | tojson }}
+request: {json: {input: !replace [{role: user, content: [{type: input_text, text: ''}, {type: input_text, text: hi}]}]}}
+---
+name: {{ (mode ~ ": " ~ "a blank text part among others is skipped") | tojson }}
+request: {json: {input: !replace [{role: user, content: [{type: input_text, text: '  '}, {type: input_text, text: hi}]}]}}
+---
+name: {{ (mode ~ ": " ~ "text parts of one message are blocks of one turn") | tojson }}
+request: {json: {input: !replace [{role: user, content: [{type: input_text, text: a}, {type: input_text, text: b}]}]}}
+mocks:
+- request: {json: {messages: !replace [{role: user, content: [{type: text, text: a}, {type: text, text: b}]}]}}
+---
+name: {{ (mode ~ ": " ~ "empty input string is refused") | tojson }}
+request: {json: {input: ''}}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "blank input string is refused") | tojson }}
+request: {json: {input: '   '}}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "a message with an empty content list is refused") | tojson }}
+request: {json: {input: !replace [{role: user, content: []}]}}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "a message with only an empty text is refused") | tojson }}
+request: {json: {input: !replace [{role: user, content: [{type: input_text, text: ''}]}]}}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "input null is refused") | tojson }}
+request: {json: {input: null}}
+mocks: []
+expect: {{ invalid("input: Field required") }}
+

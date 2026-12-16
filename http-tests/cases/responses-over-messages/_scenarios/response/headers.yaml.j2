@@ -1,0 +1,21 @@
+# The headers of the upstream's answer: which go on to the client.
+---
+name: {{ (mode ~ ": " ~ "answer, the headers of the upstream go on") | tojson }}
+mocks: [{response: {headers: {anthropic-ratelimit-requests-limit: '50', anthropic-ratelimit-tokens-remaining: '9000', retry-after: '3', x-request-id: req_1, request-id: req_1, X-Custom: v}}}]
+expect: {headers: {anthropic-ratelimit-requests-limit: '50', anthropic-ratelimit-tokens-remaining: '9000', retry-after: '3', x-request-id: req_1, request-id: req_1, x-custom: v}}
+---
+name: {{ (mode ~ ": " ~ "answer, the content type of the answer is the client's JSON, not the upstream's") | tojson }}
+mocks: [{response: {headers: {Content-Type: application/json; charset=utf-8}}}]
+expect: {headers: {content-type: application/json}}
+---
+name: {{ (mode ~ ": " ~ "answer, the headers that describe the body of the upstream do not go on") | tojson }}
+mocks: [{response: {headers: {Content-Language: en, Content-Disposition: inline, Content-MD5: abc, Content-Location: /x, Content-Range: bytes 0-1/2}}}]
+expect: {headers: {content-language: {$absent: true}, content-disposition: {$absent: true}, content-md5: {$absent: true}, content-location: {$absent: true}, content-range: {$absent: true}}}
+---
+name: {{ (mode ~ ": " ~ "answer, the cache headers of the upstream do not go on when nothing was asked") | tojson }}
+mocks: [{response: {headers: {X-Dial-Cache-Expire-At: '1300', X-Dial-Cache-Breakpoint-Path: 'body.input[0]', anthropic-ratelimit-requests-limit: '50'}}}]
+expect: {headers: {x-dial-cache-*: {$absent: true}, anthropic-ratelimit-requests-limit: '50'}}
+---
+name: {{ (mode ~ ": " ~ "answer, the answer has no hop by hop headers of the upstream") | tojson }}
+mocks: [{response: {headers: {Connection: close, Keep-Alive: timeout=5, Transfer-Encoding: identity, X-Kept: 'yes'}}}]
+expect: {headers: {keep-alive: {$absent: true}, x-kept: 'yes'}}

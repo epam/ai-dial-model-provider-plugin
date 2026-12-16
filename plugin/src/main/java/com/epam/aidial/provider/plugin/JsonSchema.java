@@ -22,6 +22,19 @@ final class JsonSchema {
                 .with(Option.INLINE_ALL_SCHEMAS)
                 .with(Option.MAP_VALUES_AS_ADDITIONAL_PROPERTIES)
                 .with(Option.FORBIDDEN_ADDITIONAL_PROPERTIES_BY_DEFAULT);
-        return new SchemaGenerator(config.build()).generateSchema(clazz);
+        ObjectNode schema = new SchemaGenerator(config.build()).generateSchema(clazz);
+        if (schema.has("anyOf")) {
+            // An anyOf schema with the top-level additionalProperties=false rejects any JSON.
+            // We need to remove the property to make it work.
+            // {
+            //   "anyOf": [
+            //     { "type": "object", "properties": {"foo": {"type": "integer"}}, "additionalProperties": false },
+            //     { "type": "object", "properties": {"bar": {"type": "string"}}, "additionalProperties": false }
+            //   ],
+            //   "additionalProperties": false
+            // }
+            schema.remove("additionalProperties");
+        }
+        return schema;
     }
 }

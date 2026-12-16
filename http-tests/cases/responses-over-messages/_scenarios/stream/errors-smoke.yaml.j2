@@ -1,0 +1,18 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "an error event is a failed response with the mapped code, with what was said before it",
+    s.start() ~ ", " ~ s.text(0, ["partial"]) ~ ", " ~ s.error("rate_limit_error", "slow down") ~ ", " ~ s.finish(),
+    s.last_failed("rate_limit_exceeded", "slow down")) }}
+{{ s.case(mode, "a stream that ends without message_stop is a failed response",
+    s.start() ~ ", " ~ s.text(0, ["partial"]),
+    s.last_failed("server_error", "The Messages API stream ended before the message completed")) }}
+{{ s.case(mode, "an event whose data is not JSON is a failed response",
+    s.start() ~ ", " ~ '{"data": "not json"}' ~ ", " ~ s.text(0, ["partial"]) ~ ", " ~ s.finish(),
+    s.last_failed("server_error", "Internal server error")) }}
+---
+name: {{ (mode ~ ": " ~ "an upstream answering a stream request with 429 gets the error of the Responses API") | tojson }}
+mocks: [{response: {status: 429, headers: {Content-Type: application/json, Retry-After: '3'}, json: !replace {type: error, error: {type: rate_limit_error, message: slow down}}, sse: !delete }}]
+expect:
+  status: 429
+  headers: {content-type: application/json, retry-after: '3'}
+  json: !replace {error: {message: slow down, type: rate_limit_error, param: null, code: rate_limit_exceeded}}
+  sse: !delete

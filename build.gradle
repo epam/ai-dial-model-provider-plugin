@@ -1,5 +1,5 @@
 plugins {
-    id 'com.diffplug.spotless' version '7.2.1'
+    id 'com.diffplug.spotless' version '8.12.0'
 }
 
 repositories {
@@ -30,7 +30,7 @@ subprojects {
     }
 
     tasks.withType(JavaCompile).configureEach {
-        options.compilerArgs += ['-Xlint:deprecation']
+        options.compilerArgs += ['-Xlint:all,-classfile,-serial', '-Werror']
     }
 
     checkstyle {

@@ -1,0 +1,91 @@
+# What the upstream decides, per request, on the Responses routes of the openai mount: an endpoint with /v1/messages in
+# it is a Messages API (translated), an endpoint that ends in /responses a Responses API (the routes as they are), and
+# any other is refused by the Responses route, as it always has.
+{% set responses_upstream = "${mocks.upstream.url}/v1/responses" %}
+{% macro passthrough() %}
+mocks:
+- request: !replace
+    method: POST
+    path: /v1/responses
+    headers: {authorization: Bearer k}
+    json: {model: gpt-5, input: hi}
+  response: {headers: {Content-Type: application/json}, json: !replace {id: resp_up, object: response}}
+{% endmacro %}
+---
+name: "adapter: an endpoint with /v1/messages in a deeper path is translated"
+request: {headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/provider/deep/v1/messages'}}
+mocks: [{request: {path: /provider/deep/v1/messages}}]
+---
+name: "adapter: an endpoint ending in /responses reaches the Responses route untouched"
+request:
+  headers: {X-Upstream-Endpoint: {{ responses_upstream | tojson }}}
+  json: !replace {model: gpt-5, input: hi}
+{{ passthrough() }}
+expect: {json: !replace {id: resp_up, object: response}}
+---
+name: "adapter: an endpoint ending in /responses keeps the retrieval of a response for its upstream"
+request:
+  method: GET
+  path: /openai/v1/responses/resp_1
+  headers: {X-Upstream-Endpoint: {{ responses_upstream | tojson }}}
+  json: !delete
+mocks:
+- request: !replace {method: GET, path: /v1/responses/resp_1, headers: {authorization: Bearer k}}
+  response: {headers: {Content-Type: application/json}, json: !replace {id: resp_1, object: response}}
+expect: {json: !replace {id: resp_1, object: response}}
+---
+name: "adapter: an endpoint ending in /responses keeps the deletion of a response for its upstream"
+request:
+  method: DELETE
+  path: /openai/v1/responses/resp_1
+  headers: {X-Upstream-Endpoint: {{ responses_upstream | tojson }}}
+  json: !delete
+mocks:
+- request: !replace {method: DELETE, path: /v1/responses/resp_1}
+  response: {headers: {Content-Type: application/json}, json: !replace {id: resp_1, deleted: true}}
+expect: {json: !replace {id: resp_1, deleted: true}}
+---
+name: "adapter: an endpoint ending in /responses keeps input_tokens for its upstream"
+request:
+  path: /openai/v1/responses/input_tokens
+  headers: {X-Upstream-Endpoint: {{ responses_upstream | tojson }}}
+  json: !replace {model: gpt-5, input: hi}
+mocks:
+- request: !replace {method: POST, path: /v1/responses/input_tokens, json: {model: gpt-5, input: hi}}
+  response: {headers: {Content-Type: application/json}, json: !replace {object: response.input_tokens, input_tokens: 5}}
+expect: {json: !replace {object: response.input_tokens, input_tokens: 5}}
+---
+name: "adapter: an endpoint that has /v1/messages and ends in /responses is a Responses API"
+request:
+  headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/v1/messages/responses'}
+  json: !replace {model: gpt-5, input: hi}
+mocks:
+- request: !replace {method: POST, path: /v1/messages/responses, json: {model: gpt-5, input: hi}}
+  response: {headers: {Content-Type: application/json}, json: !replace {id: resp_up}}
+expect: {json: !replace {id: resp_up}}
+---
+name: "adapter: an endpoint of neither API is refused by the Responses route"
+request: {headers: {X-Upstream-Endpoint: 'http://h.invalid/v1/chat/completions'}}
+mocks: []
+expect: {status: 502, json: !replace {error: {message: Invalid upstream endpoint format, type: internal_server_error, code: '502'}}}
+---
+name: "adapter: no endpoint is refused by the Responses route"
+request: {headers: {X-Upstream-Endpoint: !delete }}
+mocks: []
+expect: {status: 502, json: !replace {error: {message: X-UPSTREAM-ENDPOINT header is missing in the request., type: internal_server_error, code: '502'}}}
+---
+name: "adapter: an endpoint of neither API is refused for the retrieval of a response too"
+request: {method: GET, path: /openai/v1/responses/resp_1, headers: {X-Upstream-Endpoint: 'http://h.invalid/v1/chat/completions'}, json: !delete }
+mocks: []
+expect: {status: 502, json: !replace {error: {message: Invalid upstream endpoint format, type: internal_server_error, code: '502'}}}
+---
+name: "adapter: a Messages endpoint is translated for input_tokens (count_tokens, not the create)"
+request: {path: /openai/v1/responses/input_tokens}
+mocks:
+- request: !replace
+    method: POST
+    path: /anthropic/v1/messages/count_tokens
+    headers: {x-api-key: k}
+    json: {$partial: {model: claude-x}}
+  response: {json: !replace {input_tokens: 7}}
+expect: {json: !replace {object: response.input_tokens, input_tokens: 7}}

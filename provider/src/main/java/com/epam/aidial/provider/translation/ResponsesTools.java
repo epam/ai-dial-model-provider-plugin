@@ -42,7 +42,7 @@ final class ResponsesTools {
                         case CUSTOM -> Tool.ofFunction(responsesFunction(tool.asBetaTool()));
                         case WEB_SEARCH -> Tool.ofWebSearch(responsesWebSearch(tool));
                         // The deployment is to refuse it: it is sent as it is
-                        case OTHER -> ResponsesJson.fromAnthropic(tool, Tool.class);
+                        case OTHER -> ResponsesJson.fromJson(MessagesJson.toString(tool), Tool.class);
                     });
         }
         return translated;
@@ -65,7 +65,8 @@ final class ResponsesTools {
                     .putAdditionalProperty("properties", JsonValue.from(Map.of()))
                     .build();
         }
-        return ResponsesJson.fromAnthropic(tool.inputSchema(), FunctionTool.Parameters.class).toBuilder()
+        return ResponsesJson.fromJson(MessagesJson.toString(tool.inputSchema()), FunctionTool.Parameters.class)
+                .toBuilder()
                 .removeAdditionalProperty("$schema")
                 .build();
     }

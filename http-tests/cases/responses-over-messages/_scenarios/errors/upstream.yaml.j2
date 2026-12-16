@@ -1,0 +1,99 @@
+# What the upstream answers with a failure: the same status, in the OpenAI API's error body with its message, and its
+# retry headers. The type and the code follow the status (ErrorCodes).
+{% set statuses = [
+  [400, "invalid_request_error", None],
+  [401, "authentication_error", "invalid_api_key"],
+  [403, "permission_error", None],
+  [404, "not_found_error", None],
+  [413, "invalid_request_error", None],
+  [429, "rate_limit_error", "rate_limit_exceeded"],
+  [500, "server_error", None],
+  [502, "server_error", None],
+  [503, "server_error", None],
+  [529, "server_error", None],
+] %}
+{% for status, type, code in statuses %}
+---
+name: {{ (mode ~ ": upstream error " ~ status ~ " keeps its status, message, type " ~ type ~ " and code " ~ (code or "none")) | tojson }}
+mocks:
+- response:
+    status: {{ status }}
+    json: !replace {type: error, error: {type: some_upstream_type, message: {{ ("message of " ~ status) | tojson }}}}
+expect:
+  status: {{ status }}
+  headers: {content-type: application/json}
+  json: !replace {error: {message: {{ ("message of " ~ status) | tojson }}, type: {{ type | tojson }}, param: null, code: {{ code | tojson }}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": upstream error keeps Retry-After-Ms") | tojson }}
+mocks:
+- response:
+    status: 529
+    headers: {Retry-After-Ms: '1500'}
+    json: !replace {type: error, error: {type: overloaded_error, message: busy}}
+expect:
+  status: 529
+  headers: {retry-after-ms: '1500'}
+  json: !delete
+---
+name: {{ (mode ~ ": upstream error of the OpenAI shape is read for its message") | tojson }}
+mocks:
+- response:
+    status: 502
+    json: !replace {error: {message: Failed to reach DIAL Core}}
+expect:
+  status: 502
+  json: !replace {error: {message: Failed to reach DIAL Core, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": upstream error with an empty body has the default message") | tojson }}
+mocks:
+- response: {status: 500, body: '', json: !delete }
+expect:
+  status: 500
+  json: !replace {error: {message: The Messages API handler answered 500, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": upstream error JSON without an error member is the message") | tojson }}
+mocks:
+- response: {status: 500, headers: {Content-Type: application/json}, body: '{"detail":"nope"}', json: !delete }
+expect:
+  status: 500
+  json: !replace {error: {message: '{"detail":"nope"}', type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": upstream error message of 1024 characters is kept whole") | tojson }}
+mocks:
+- response:
+    status: 500
+    json: !replace {type: error, error: {type: api_error, message: {{ ("m" * 1024) | tojson }}}}
+expect:
+  status: 500
+  json: !replace {error: {message: {{ ("m" * 1024) | tojson }}, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": upstream error message of 1025 characters is cut") | tojson }}
+mocks:
+- response:
+    status: 500
+    json: !replace {type: error, error: {type: api_error, message: {{ ("m" * 1025) | tojson }}}}
+expect:
+  status: 500
+  json: !replace {error: {message: {{ (("m" * 1024) ~ "…") | tojson }}, type: server_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": error: prompt is too long of another status is no context length error") | tojson }}
+mocks:
+- response:
+    status: 413
+    json: !replace {type: error, error: {type: request_too_large, message: 'prompt is too long'}}
+expect:
+  status: 413
+  json: !replace {error: {message: prompt is too long, type: invalid_request_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": error: a failure of a streamed request is the whole JSON error, 400 prompt is too long") | tojson }}
+request: {json: {stream: true}}
+mocks:
+- request: {json: {stream: true}}
+  response:
+    status: 400
+    json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: 9 tokens > 1 maximum'}}
+expect:
+  status: 400
+  headers: {content-type: application/json}
+  json: !replace {error: {message: 'prompt is too long: 9 tokens > 1 maximum', type: invalid_request_error, param: null, code: context_length_exceeded}}

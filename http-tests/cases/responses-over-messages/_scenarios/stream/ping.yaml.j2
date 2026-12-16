@@ -1,0 +1,32 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set hello = s.text(0, ["a", "b"]) %}
+{{ s.case_body(mode, "a ping before message_start says nothing: the stream starts with response.created and has no comment",
+    s.ping() ~ ", " ~ s.start() ~ ", " ~ hello ~ ", " ~ s.finish(),
+    "(?s)^event: response\\.created\\n(?!.*: ping)") }}
+{{ s.case_body(mode, "a ping after message_start is a comment line",
+    s.start() ~ ", " ~ s.ping() ~ ", " ~ hello ~ ", " ~ s.finish(),
+    "(?s)^event: response\\.created\\n" ~ s.line ~ "event: response\\.in_progress\\n" ~ s.line ~ ": ping\\n\\nevent: response\\.output_item\\.added\\n") }}
+{{ s.case_body(mode, "a ping between two deltas is a comment line between them",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "a"}) ~ ", " ~ s.ping() ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "b"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    "(?s)event: response\\.output_text\\.delta\\n" ~ s.line ~ ": ping\\n\\nevent: response\\.output_text\\.delta\\n") }}
+{{ s.case_body(mode, "each ping is one comment line",
+    s.start() ~ ", " ~ s.ping() ~ ", " ~ hello ~ ", " ~ s.ping() ~ ", " ~ s.finish(),
+    "(?s)^(?:(?!: ping).)*: ping\\n\\n(?:(?!: ping).)*: ping\\n\\n(?:(?!: ping).)*$") }}
+{{ s.case(mode, "pings are no events of the response",
+    s.ping() ~ ", " ~ s.start() ~ ", " ~ s.ping() ~ ", " ~ hello ~ ", " ~ s.ping() ~ ", " ~ s.finish() ~ ", " ~ s.ping(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type, s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "pings do not use up sequence numbers",
+    s.start() ~ ", " ~ s.ping() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.ping() ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "sequence_number", "equals": [0, 1, 2, 3, 4, 5, 6, 7, 8]}) }}
+{{ s.case_body(mode, "a ping after the terminal event says nothing: the stream ends with response.completed",
+    s.start() ~ ", " ~ hello ~ ", " ~ s.finish() ~ ", " ~ s.ping(),
+    "(?s)event: response\\.completed\\n" ~ s.line ~ "$") }}
+{{ s.case_body(mode, "a ping after an error says nothing: the stream ends with response.failed",
+    s.start() ~ ", " ~ s.error() ~ ", " ~ s.ping(),
+    "(?s)event: response\\.failed\\n" ~ s.line ~ "$") }}
+{{ s.case_body(mode, "a comment of the upstream after message_start is a ping comment",
+    s.start() ~ ", " ~ '{"comment": "keepalive"}' ~ ", " ~ hello ~ ", " ~ s.finish(),
+    "(?s)^event: response\\.created\\n" ~ s.line ~ "event: response\\.in_progress\\n" ~ s.line ~ ": ping\\n\\nevent: response\\.output_item\\.added\\n") }}
+{{ s.case_body(mode, "a comment of the upstream before message_start says nothing",
+    '{"comment": "keepalive"}' ~ ", " ~ s.start() ~ ", " ~ hello ~ ", " ~ s.finish(),
+    "(?s)^event: response\\.created\\n(?!.*: ping)") }}

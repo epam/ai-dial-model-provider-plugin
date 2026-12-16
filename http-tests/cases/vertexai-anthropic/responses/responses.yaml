@@ -1,0 +1,43 @@
+# The Responses API of the vertexai mount: translated to the Messages API, called on Vertex AI, and translated back.
+---
+name: vertex responses create
+---
+name: vertex responses create whatever the endpoint says
+request:
+  headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/openai/v1/responses'}
+---
+name: vertex responses create stream
+request:
+  json: {stream: true}
+mocks:
+- request:
+    path: /vertex/projects/p/locations/us-east5/publishers/anthropic/models/claude-x:streamRawPredict
+    json: {$partial: {stream: true}}
+  response:
+    headers: {Content-Type: text/event-stream}
+    json: !delete
+    sse: {events: !ref /_lib/anthropic-stream.yaml:events}
+expect:
+  headers: {content-type: {$regex: '^text/event-stream'}}
+  json: !delete
+  sse:
+    termination: complete
+    aggregate:
+    - {type: concat, path: delta, equals: Hello}
+---
+name: vertex responses input_tokens is counted by count_tokens
+request:
+  path: /openai/v1/responses/input_tokens
+mocks:
+- request:
+    path: /vertex/projects/p/locations/us-east5/publishers/anthropic/models/count-tokens:rawPredict
+    json: {$partial: {model: claude-x, anthropic_version: vertex-2023-10-16}}
+  response: {json: {input_tokens: 7}}
+expect: {json: !replace {object: response.input_tokens, input_tokens: 7}}
+---
+name: vertex responses keeps no state
+request: {method: GET, path: /openai/v1/responses/resp_1, json: !delete }
+mocks: []
+expect:
+  status: 404
+  json: !replace {error: {$partial: {message: "Response with id 'resp_1' not found: the translator keeps no state"}}}

@@ -5,7 +5,6 @@ import com.epam.aidial.core.plugin.PluginProvider;
 import com.epam.aidial.core.plugin.PluginTarget;
 import com.epam.aidial.provider.ModelProviders;
 import com.epam.aidial.provider.api.ConfigException;
-import com.epam.aidial.provider.api.ConfigException.Source;
 import com.epam.aidial.provider.core.Adapter;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.core.Settings;
@@ -59,9 +58,7 @@ public final class ModelProviderPluginProvider implements PluginProvider {
             Settings.of(node, environment);
             return List.of();
         } catch (ConfigException e) {
-            Source source = e.source();
-            String message = source == null ? e.getMessage() : e.getMessage() + " (" + source.label() + ")";
-            return List.of(new Problem(e.fieldName(), message));
+            return List.of(new Problem(e.fieldName(), e.messageWithSource()));
         }
     }
 

@@ -1,0 +1,40 @@
+# The Responses API of the bedrock mount: translated to the Messages API, called on Bedrock, and translated back.
+---
+name: invoke responses create
+---
+name: invoke responses create whatever the endpoint says
+request:
+  headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/openai/v1/responses'}
+---
+name: invoke responses create stream
+request:
+  json: {stream: true}
+mocks:
+- request:
+    path: /bedrock/model/anthropic.claude-x/invoke-with-response-stream
+  response:
+    headers: {Content-Type: application/vnd.amazon.eventstream}
+    json: !delete
+    body_base64: $base64('/bedrock-anthropic/_files/stream-ok.bin')
+expect:
+  headers: {content-type: {$regex: '^text/event-stream'}}
+  json: !delete
+  sse:
+    termination: complete
+    aggregate:
+    - {type: concat, path: delta, equals: Hello}
+---
+name: invoke responses input_tokens is not implemented
+request:
+  path: /openai/v1/responses/input_tokens
+mocks: []
+expect:
+  status: 404
+  json: !replace {error: {$partial: {message: Endpoint not supported}}}
+---
+name: invoke responses keeps no state
+request: {method: GET, path: /openai/v1/responses/resp_1, json: !delete }
+mocks: []
+expect:
+  status: 404
+  json: !replace {error: {$partial: {message: "Response with id 'resp_1' not found: the translator keeps no state"}}}

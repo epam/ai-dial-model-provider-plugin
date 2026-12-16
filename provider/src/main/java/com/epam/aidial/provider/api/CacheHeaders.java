@@ -144,4 +144,93 @@ public final class CacheHeaders {
             return Optional.empty();
         }
     }
+
+    /**
+     * The cache affinity of a Responses client over a Messages upstream. The request's path is not sent upstream: the
+     * Messages request asks for caching as a whole, and the upstream names where its cache ends, in the coordinates of
+     * the Messages body, which this translates back to those of the Responses body the client sent.
+     */
+    public static final class ResponsesCacheHeaders {
+
+        private final List<Integer> toolOfTool;
+        private final List<Integer> inputOfSystemBlock;
+        private final List<int[]> inputOfBlock;
+        private final boolean asked;
+
+        /**
+         * @param toolOfTool for each tool of the Messages request, the index of the tool of the Responses request
+         * @param inputOfSystemBlock for each block of {@code system}, the index of the input item it came from, or -1
+         *     for the instructions
+         * @param inputOfBlock for each message, for each block, the index of the input item it came from
+         * @param asked whether the request carried the header: the client is told of a breakpoint only if it asked
+         */
+        public ResponsesCacheHeaders(
+                List<Integer> toolOfTool, List<Integer> inputOfSystemBlock, List<int[]> inputOfBlock, boolean asked) {
+            this.toolOfTool = toolOfTool;
+            this.inputOfSystemBlock = inputOfSystemBlock;
+            this.inputOfBlock = inputOfBlock;
+            this.asked = asked;
+        }
+
+        public static boolean asked(MultiMap requestHeaders) {
+            return CacheHeaders.asked(requestHeaders);
+        }
+
+        /** The request's own header says a position of the Responses body: not for the Messages upstream. */
+        public void toUpstream(MultiMap headers) {
+            headers.remove(BREAKPOINT);
+        }
+
+        public void toClient(MultiMap upstreamHeaders, MultiMap clientHeaders) {
+            String value = upstreamHeaders.get(BREAKPOINT);
+            if (value == null || !asked) {
+                return;
+            }
+            Optional<ResponsesCachePath> path = MessagesCachePath.parse(value).flatMap(this::toResponses);
+            if (path.isEmpty()) {
+                log.warn(
+                        "Dropping the cache breakpoint: no element of the Responses request it is translated from: {}",
+                        value);
+                return;
+            }
+            clientHeaders.set(BREAKPOINT, path.get().value());
+            String expireAt = upstreamHeaders.get(EXPIRE_AT);
+            if (expireAt != null) {
+                clientHeaders.set(EXPIRE_AT, expireAt);
+            }
+        }
+
+        public Optional<ResponsesCachePath> toResponses(MessagesCachePath path) {
+            return switch (path) {
+                case MessagesCachePath.Tool tool ->
+                    tool.index() < toolOfTool.size()
+                            ? Optional.of(new ResponsesCachePath.Tool(toolOfTool.get(tool.index())))
+                            : Optional.empty();
+                case MessagesCachePath.SystemBlock system ->
+                    system.index() < inputOfSystemBlock.size()
+                            ? Optional.of(source(inputOfSystemBlock.get(system.index())))
+                            : Optional.empty();
+                case MessagesCachePath.MessageBlock block -> blockToResponses(block);
+            };
+        }
+
+        private static ResponsesCachePath source(int input) {
+            return input < 0 ? new ResponsesCachePath.Instructions() : new ResponsesCachePath.InputItem(input);
+        }
+
+        private Optional<ResponsesCachePath> blockToResponses(MessagesCachePath.MessageBlock block) {
+            if (block.message() >= inputOfBlock.size() || block.index() >= inputOfBlock.get(block.message()).length) {
+                return Optional.empty();
+            }
+            for (int j = block.message(); j >= 0; j--) {
+                int[] blocks = inputOfBlock.get(j);
+                for (int k = j == block.message() ? block.index() : blocks.length - 1; k >= 0; k--) {
+                    if (blocks[k] >= 0) {
+                        return Optional.of(new ResponsesCachePath.InputItem(blocks[k]));
+                    }
+                }
+            }
+            return Optional.empty();
+        }
+    }
 }

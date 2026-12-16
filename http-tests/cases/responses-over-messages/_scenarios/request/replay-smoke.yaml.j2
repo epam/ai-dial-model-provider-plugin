@@ -1,0 +1,35 @@
+{% macro wrapper(thinking="Let me think", signature="sig", model="claude-dep", version=1) %}{{ ('{"dial_translator_reasoning_wrapper":{"version":' ~ version ~ ',"interface":"anthropicMessages","model":"' ~ model ~ '","thinking":"' ~ thinking ~ '","signature":"' ~ signature ~ '"}}') | tojson }}{% endmacro %}
+{% macro redacted(data="opaque", model="claude-dep") %}{{ ('{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"' ~ model ~ '","redacted":"' ~ data ~ '"}}') | tojson }}{% endmacro %}
+{% macro reasoning(encrypted) %}{type: reasoning, id: rs_1, summary: [{type: summary_text, text: Let me think}], encrypted_content: {{ encrypted }}}{% endmacro %}
+{% macro call() %}{type: function_call, call_id: c1, name: f, arguments: '{}'}{% endmacro %}
+{% macro output() %}{type: function_call_output, call_id: c1, output: ok}{% endmacro %}
+{% macro hi() %}{role: user, content: [{type: text, text: hi}]}{% endmacro %}
+{% macro tool_use() %}{type: tool_use, id: c1, name: f, input: {}}{% endmacro %}
+{% macro tool_result() %}{type: tool_result, tool_use_id: c1, content: ok}{% endmacro %}
+{% macro loop(items) %}input: !replace [{role: user, content: hi}, {{ items }}{{ call() }}, {{ output() }}]{% endmacro %}
+{% macro sent(blocks) %}messages: !replace [{{ hi() }}, {role: assistant, content: [{{ blocks }}{{ tool_use() }}]}, {role: user, content: [{{ tool_result() }}]}]{% endmacro %}
+{% set think = "reasoning: {effort: high}" %}
+{% set kept = "thinking: {type: adaptive, display: omitted}, output_config: {effort: high}" %}
+{% set dropped = "output_config: {effort: high}" %}
+---
+name: {{ (mode ~ ": " ~ "a thinking block of this model is replayed before the tool use") | tojson }}
+request: {json: { {{ loop(reasoning(wrapper()) ~ ", ") }} }}
+mocks: [{request: {json: { {{ sent("{type: thinking, thinking: Let me think, signature: sig}, ") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "a reasoning item with an encrypted content of another vendor is dropped") | tojson }}
+request: {json: { {{ loop(reasoning('"gAAAAABnZ3Rlc3Q="') ~ ", ") }} }}
+mocks: [{request: {json: { {{ sent("") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "a wrapper of another model is dropped") | tojson }}
+request: {json: { {{ loop(reasoning(wrapper(model="claude-other")) ~ ", ") }} }}
+mocks: [{request: {json: { {{ sent("") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "thinking stays on when the last tool call starts with its thinking block") | tojson }}
+request: {json: { {{ think }}, {{ loop(reasoning(wrapper()) ~ ", ") }} }}
+mocks: [{request: {json: { {{ kept }}, {{ sent("{type: thinking, thinking: Let me think, signature: sig}, ") }} }}}]
+expect: {json: {reasoning: {effort: high}}}
+---
+name: {{ (mode ~ ": " ~ "thinking is dropped when the last tool call has no thinking block, the effort stays") | tojson }}
+request: {json: { {{ think }}, {{ loop("") }} }}
+mocks: [{request: {json: { {{ dropped }}, {{ sent("") }} }}}]
+expect: {json: {reasoning: {effort: high}}}

@@ -104,7 +104,7 @@ class AnthropicCasesTest {
         return switch (adapter) {
             case "openai" ->
                 Routes.of(new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, clock));
-            case "vertexai" -> ModelProviders.vertexaiMount(config, prefix, client, azure, google, clock);
+            case "vertexai" -> ModelProviders.vertexaiMount(config, prefix, client, azure, google, dial, clock);
             default -> ModelProviders.bedrockMount(config, prefix, client, azure, google, aws, dial, clock);
         };
     }

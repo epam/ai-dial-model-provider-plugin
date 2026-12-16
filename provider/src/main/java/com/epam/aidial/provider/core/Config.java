@@ -36,6 +36,7 @@ public final class Config {
     private final Limits vertexai;
     private final Limits bedrock;
     private final @Nullable Map<String, String> sessionTags;
+    private final @Nullable Map<String, String> gcpLabels;
     private final Set<String> vllmDeployments;
 
     private Config(Settings settings, int port) {
@@ -59,6 +60,8 @@ public final class Config {
                 Duration.ofSeconds(Math.max(requestTimeout, 0)));
         Map<String, String> tags = settings.awsSessionTags();
         this.sessionTags = tags == null || tags.isEmpty() ? null : tags;
+        Map<String, String> labels = settings.gcpLabels();
+        this.gcpLabels = labels == null || labels.isEmpty() ? null : labels;
         this.vllmDeployments = Stream.concat(list(settings.vllmDeployments()), list(settings.qwen3AsrVllmDeployments()))
                 .collect(Collectors.toUnmodifiableSet());
     }
@@ -102,6 +105,11 @@ public final class Config {
     /** Keeps the JSON object's order. */
     public @Nullable Map<String, String> sessionTags() {
         return sessionTags;
+    }
+
+    /** Keeps the JSON object's order. */
+    public @Nullable Map<String, String> gcpLabels() {
+        return gcpLabels;
     }
 
     public Proxies proxies() {

@@ -11,11 +11,12 @@ import com.epam.aidial.provider.core.HttpServerShim;
 import com.epam.aidial.provider.core.MountRouter;
 import com.epam.aidial.provider.core.Routes;
 import com.epam.aidial.provider.credentials.AwsCredentials;
+import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.AzureTokens;
+import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.credentials.GoogleTokens;
-import com.epam.aidial.provider.credentials.SessionTags;
 import com.epam.aidial.provider.openai.OpenAiTargets;
 import com.epam.aidial.provider.openai.ResponsesRoutes;
 import com.epam.aidial.provider.translation.ApiDispatch;
@@ -39,6 +40,11 @@ public final class ModelProviders {
 
     private ModelProviders() {}
 
+    /**
+     * The user info of a session tag or a GCP label is fetched through the core of each request (see {@link DialApi}),
+     * so no DIAL_URL is needed here: a plugin's core is its host. Without a core that reaches DIAL Core, no tag or
+     * label takes its value from the user info.
+     */
     public static MountRouter createModelProvider(Vertx vertx, Config config) {
         var azure = new AzureAd(new AzureTokens(vertx), config.azureOpenAiScope());
         var google = new GoogleTokens(vertx, config);
@@ -53,7 +59,7 @@ public final class ModelProviders {
         var bedrockClient = new UpstreamClient(vertx, proxies, config.bedrock());
 
         Handler openai = openaiMount(vertx, config, "/compat/openai", openaiClient, azure, google, aws, dial, now);
-        Handler vertexai = vertexaiMount(config, "/compat/vertexai", vertexaiClient, azure, google, now);
+        Handler vertexai = vertexaiMount(config, "/compat/vertexai", vertexaiClient, azure, google, dial, now);
         Handler bedrock = bedrockMount(config, "/compat/bedrock", bedrockClient, azure, google, aws, dial, now);
 
         List<UpstreamClient> clients = List.of(openaiClient, vertexaiClient, bedrockClient);
@@ -84,9 +90,18 @@ public final class ModelProviders {
                         CoreHandler::handle, Clock.systemUTC(), OptionalInt.of(maxOutputTokens))));
     }
 
+    /**
+     * The standalone service: the user info of a session tag or a GCP label comes from DIAL Core over HTTP, so DIAL_URL
+     * is required then.
+     *
+     * @throws ConfigException when AWS_SESSION_TAGS or GCP_LABELS has a UserInfo source and DIAL_URL is unset
+     */
     public static MountRouter standalone(Vertx vertx, Config config) {
-        if (config.dialUrl() == null && SessionTags.usesUserInfo(config)) {
+        if (config.dialUrl() == null && AwsSessionTags.usesUserInfo(config)) {
             throw new ConfigException("DIAL_URL", "DIAL_URL must be set when AWS_SESSION_TAGS has a UserInfo source");
+        }
+        if (config.dialUrl() == null && GcpLabels.usesUserInfo(config)) {
+            throw new ConfigException("DIAL_URL", "DIAL_URL must be set when GCP_LABELS has a UserInfo source");
         }
         return createModelProvider(vertx, config);
     }
@@ -121,8 +136,14 @@ public final class ModelProviders {
     }
 
     public static Handler vertexaiMount(
-            Config config, String prefix, UpstreamClient client, AzureAd azure, GoogleTokenSource google, Clock now) {
-        var resolver = AnthropicTargets.vertexai(config);
+            Config config,
+            String prefix,
+            UpstreamClient client,
+            AzureAd azure,
+            GoogleTokenSource google,
+            DialApi dial,
+            Clock now) {
+        var resolver = AnthropicTargets.vertexai(config, GcpLabels.of(config, dial));
         return anthropicMount(prefix, resolver, client, azure, google, now);
     }
 
@@ -135,7 +156,7 @@ public final class ModelProviders {
             AwsCredentials aws,
             DialApi dial,
             Clock now) {
-        var resolver = AnthropicTargets.bedrock(config, aws, SessionTags.of(config, dial));
+        var resolver = AnthropicTargets.bedrock(config, aws, AwsSessionTags.of(config, dial));
         return anthropicMount(prefix, resolver, client, azure, google, now);
     }
 

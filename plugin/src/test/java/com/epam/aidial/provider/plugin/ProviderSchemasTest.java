@@ -55,7 +55,7 @@ class ProviderSchemasTest {
     @Test
     void everyVariableIsDescribed() {
         JsonNode properties = modelProvider.get("properties");
-        assertEquals(36, properties.size());
+        assertEquals(37, properties.size());
         properties.forEach(property -> assertTrue(property.hasNonNull("description"), property.toString()));
     }
 
@@ -97,6 +97,9 @@ class ProviderSchemasTest {
         JsonNode tags = properties.get("AWS_SESSION_TAGS");
         assertEquals("object", tags.get("type").asText());
         assertEquals("string", tags.get("additionalProperties").get("type").asText());
+        JsonNode labels = properties.get("GCP_LABELS");
+        assertEquals("object", labels.get("type").asText());
+        assertEquals("string", labels.get("additionalProperties").get("type").asText());
     }
 
     @Test
@@ -105,6 +108,7 @@ class ProviderSchemasTest {
                 """
                 {"adapter": "bedrock", "HTTP_MAX_CONNECTIONS": 10, "HTTP_POOL_TIMEOUT": 10, "no_proxy": "a,b",
                  "SSE_HEARTBEAT_INTERVAL": 0, "AWS_SESSION_TAGS": {"team": "UserInfo.team"},
+                 "GCP_LABELS": {"team": "UserInfo.team"},
                  "http_proxy": "http://proxy"}
                 """;
         assertEquals(List.of(), errors(modelProvider, settings));
@@ -123,6 +127,12 @@ class ProviderSchemasTest {
         assertEquals(
                 List.of("/AWS_SESSION_TAGS: string found, object expected"),
                 errors(modelProvider, "{\"adapter\": \"bedrock\", \"AWS_SESSION_TAGS\": \"{}\"}"));
+        assertEquals(
+                List.of("/GCP_LABELS/team: integer found, string expected"),
+                errors(modelProvider, "{\"adapter\": \"vertexai\", \"GCP_LABELS\": {\"team\": 1}}"));
+        assertEquals(
+                List.of("/GCP_LABELS: string found, object expected"),
+                errors(modelProvider, "{\"adapter\": \"vertexai\", \"GCP_LABELS\": \"{}\"}"));
         assertEquals(
                 List.of(
                         ": property 'SOMETHING_NEW' is not defined in the schema and the schema does not allow additional properties"),

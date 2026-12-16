@@ -50,7 +50,7 @@ A plugin entry can be the translator, with the `pluginId` **`translator`** (the 
 ```
 
 and a translator of DIAL Core's whose `baseUrl` is `dial-plugin://anthropic-to-responses` serves the
-interface of the model (see the [README](../README.md#messages-api-for-a-responses-model)). DIAL Core
+interface of the model (see the [README](../README.md#anthropic-messages-api-to-openai-responses-api)). DIAL Core
 passes the request to the plugin as it would to the service, at `/anthropic/v1/messages`; the plugin calls DIAL Core
 **in its own process**, through the host of the request (the plugin API's `HostDelegate`): no HTTP call, no key to look
 up, and the call is checked, limited and charged as the request's. The body and the headers of the call are those of the

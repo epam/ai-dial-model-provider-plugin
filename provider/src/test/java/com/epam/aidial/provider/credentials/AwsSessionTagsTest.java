@@ -34,7 +34,7 @@ import org.junit.jupiter.api.Test;
 import software.amazon.awssdk.services.sts.model.Tag;
 
 /** aws-session-tags: model and user info tags, fitted to the AWS limits. */
-class SessionTagsTest {
+class AwsSessionTagsTest {
 
     private static final String MODEL = "{\"m\":\"Bedrock.modelId\"}";
     private static final String BOTH = """
@@ -68,7 +68,7 @@ class SessionTagsTest {
 
     @Test
     void resolvePath() {
-        Map<String, Object> info = SessionTags.parseUserInfo(
+        Map<String, Object> info = TagSources.parseUserInfo(
                 """
                         {"roles":["r1","r2"],"project":"p","userClaims":{"email":["a@b.c"]},"extra":{"a":"v"}}"""
                         .getBytes(StandardCharsets.UTF_8));
@@ -91,7 +91,7 @@ class SessionTagsTest {
                         "p",
                         "extra.a",
                         "v")
-                .forEach((path, want) -> assertEquals(want, SessionTags.resolvePath(info, path), path));
+                .forEach((path, want) -> assertEquals(want, TagSources.resolvePath(info, path, "tags"), path));
         for (String path : List.of(
                 "roles.2",
                 "roles.-3",
@@ -103,17 +103,17 @@ class SessionTagsTest {
                 "nope",
                 "roles.0.x",
                 "")) {
-            assertNull(SessionTags.resolvePath(info, path), path);
+            assertNull(TagSources.resolvePath(info, path, "tags"), path);
         }
         // A project or userClaims that is null, or absent: nothing below it; the project itself is null.
         for (String user :
                 List.of("{\"roles\":[]}", """
                 {"roles":[],"project":null,"userClaims":null}""")) {
-            Map<String, Object> u = SessionTags.parseUserInfo(user.getBytes(StandardCharsets.UTF_8));
+            Map<String, Object> u = TagSources.parseUserInfo(user.getBytes(StandardCharsets.UTF_8));
             for (String path : List.of("userClaims.x", "project.x", "project.0")) {
-                assertNull(SessionTags.resolvePath(u, path), user + " " + path);
+                assertNull(TagSources.resolvePath(u, path, "tags"), user + " " + path);
             }
-            assertEquals("null", SessionTags.resolvePath(u, "project"), user);
+            assertEquals("null", TagSources.resolvePath(u, "project", "tags"), user);
         }
     }
 
@@ -122,8 +122,7 @@ class SessionTagsTest {
         assertEquals(
                 """
                         {"roles":["r1"],"project":"p","userClaims":null,"extra":1}""",
-                Json.encode(
-                        SessionTags.parseUserInfo("{\"extra\":1,\"roles\":[\"r1\"],\"project\":\"p\"}".getBytes())));
+                Json.encode(TagSources.parseUserInfo("{\"extra\":1,\"roles\":[\"r1\"],\"project\":\"p\"}".getBytes())));
         for (String bad : List.of(
                 "<html>",
                 "[]",
@@ -134,15 +133,15 @@ class SessionTagsTest {
                 "{\"roles\":[]} {}")) {
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> SessionTags.parseUserInfo(bad.getBytes(StandardCharsets.UTF_8)),
+                    () -> TagSources.parseUserInfo(bad.getBytes(StandardCharsets.UTF_8)),
                     bad);
         }
     }
 
     @Test
     void fittedToAwsLimits() {
-        String model = SessionTags.MODEL_SOURCE;
-        String project = SessionTags.PROJECT_SOURCE;
+        String model = AwsSessionTags.MODEL_SOURCE;
+        String project = AwsSessionTags.PROJECT_SOURCE;
         String longValue = "v".repeat(300);
         String k130 = "k".repeat(130);
         String k129x = "k".repeat(129) + "x";
@@ -171,15 +170,15 @@ class SessionTagsTest {
         assertEquals("Project_𝔸b: p=𝔸b", describe(fit(tag("p", project, "𝔸b"))), "characters, not UTF-16 units");
 
         // At most 50, an empty key dropped not counted.
-        var many = new ArrayList<SessionTags.Tagged>();
+        var many = new ArrayList<TagSources.Tagged>();
         for (var i = 0; i < 55; i++) {
             many.add(tag("m" + i, model, "v"));
         }
-        AwsCredentials.Session s = SessionTags.fit(many);
+        AwsCredentials.Session s = AwsSessionTags.fit(many);
         assertEquals(50, s.tags().size());
         assertEquals("m49", s.tags().get(49).key());
         many.addFirst(tag("", model, "v"));
-        assertEquals("m49", SessionTags.fit(many).tags().get(49).key());
+        assertEquals("m49", AwsSessionTags.fit(many).tags().get(49).key());
     }
 
     @Test
@@ -206,7 +205,7 @@ class SessionTagsTest {
 
     @Test
     void withoutDialCore() throws Exception {
-        var tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
+        var tags = new AwsSessionTags(sessionTags(BOTH), new DialApi(vertx));
         assertEquals(
                 "BedrockAccessSession: m=x",
                 describe(await(tags.resolve(new RequestContext(NEVER, Requests.NO_CORE), headers("ka"), "x"))),
@@ -220,7 +219,7 @@ class SessionTagsTest {
             sent.add(request);
             return Future.succeededFuture(AdapterResponse.json(200, "{\"roles\":[],\"project\":\"p\"}"));
         };
-        var tags = new SessionTags(sessionTags(BOTH), new DialApi(vertx));
+        var tags = new AwsSessionTags(sessionTags(BOTH), new DialApi(vertx));
         assertEquals(
                 "Project_p: m=x p=p",
                 describe(await(tags.resolve(new RequestContext(NEVER, recording), headers("ka"), "x"))));
@@ -252,7 +251,7 @@ class SessionTagsTest {
     }
 
     private String resolve(String tags, String apiKey, String model) throws Exception {
-        var st = new SessionTags(sessionTags(tags), new DialApi(vertx));
+        var st = new AwsSessionTags(sessionTags(tags), new DialApi(vertx));
         try {
             // the model as the routes pass it on: its text when the body's model is a string, else null
             String stringModel =
@@ -277,12 +276,12 @@ class SessionTagsTest {
         return h;
     }
 
-    private static SessionTags.Tagged tag(String key, String source, String value) {
-        return new SessionTags.Tagged(key, source, value);
+    private static TagSources.Tagged tag(String key, String source, String value) {
+        return new TagSources.Tagged(key, source, value);
     }
 
-    private static AwsCredentials.Session fit(SessionTags.Tagged... tags) {
-        return SessionTags.fit(List.of(tags));
+    private static AwsCredentials.Session fit(TagSources.Tagged... tags) {
+        return AwsSessionTags.fit(List.of(tags));
     }
 
     private static String describe(AwsCredentials.Session s) {

@@ -1,0 +1,109 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "previous_response_id null is accepted") | tojson }}
+request: {json: {previous_response_id: null}}
+---
+name: {{ (mode ~ ": " ~ "a conversation object is refused") | tojson }}
+request: {json: {conversation: {id: conv_1}}}
+mocks: []
+expect: {{ invalid("conversation is not supported: the translator keeps no state") }}
+---
+name: {{ (mode ~ ": " ~ "conversation null is accepted") | tojson }}
+request: {json: {conversation: null}}
+---
+name: {{ (mode ~ ": " ~ "a stored prompt is refused") | tojson }}
+request: {json: {prompt: {id: pmpt_1}}}
+mocks: []
+expect: {{ invalid("prompt is not supported: stored prompts are not available") }}
+---
+name: {{ (mode ~ ": " ~ "prompt null is accepted") | tojson }}
+request: {json: {prompt: null}}
+---
+name: {{ (mode ~ ": " ~ "background false is accepted") | tojson }}
+request: {json: {background: false}}
+---
+name: {{ (mode ~ ": " ~ "background null is accepted") | tojson }}
+request: {json: {background: null}}
+---
+name: {{ (mode ~ ": " ~ "an item reference in the input is refused") | tojson }}
+request: {json: {input: !replace [{type: item_reference, id: msg_1}]}}
+mocks: []
+expect: {{ invalid("input[0]: item_reference is not supported: the translator keeps no state") }}
+---
+name: {{ (mode ~ ": " ~ "top_logprobs is dropped") | tojson }}
+request: {json: {top_logprobs: 5}}
+---
+name: {{ (mode ~ ": " ~ "truncation is dropped") | tojson }}
+request: {json: {truncation: auto}}
+---
+name: {{ (mode ~ ": " ~ "context_management is dropped") | tojson }}
+request: {json: {context_management: [{type: compaction, compact_threshold: 100000}]}}
+---
+name: {{ (mode ~ ": " ~ "include of the encrypted reasoning is accepted") | tojson }}
+request: {json: {include: [reasoning.encrypted_content]}}
+---
+name: {{ (mode ~ ": " ~ "an empty include is accepted") | tojson }}
+request: {json: {include: []}}
+---
+name: {{ (mode ~ ": " ~ "include null is accepted") | tojson }}
+request: {json: {include: null}}
+---
+name: {{ (mode ~ ": " ~ "an unknown include entry is dropped") | tojson }}
+request: {json: {include: [brand.new.entry]}}
+---
+name: {{ (mode ~ ": " ~ "a mistyped model is refused") | tojson }}
+request: {json: {model: 5}}
+mocks: []
+expect: {{ invalid("model: must be a string") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped instructions is refused") | tojson }}
+request: {json: {instructions: [a]}}
+mocks: []
+expect: {{ invalid("`instructions` is invalid, received [a]") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped input is refused") | tojson }}
+request: {json: {input: 5}}
+mocks: []
+expect: {{ invalid("input: must be a string or a list of items") }}
+---
+name: {{ (mode ~ ": " ~ "an input item that is not an object is dropped, and nothing is left to send") | tojson }}
+request: {json: {input: !replace [5]}}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped parts list is refused") | tojson }}
+request: {json: {input: !replace [{role: user, content: 5}]}}
+mocks: []
+expect: {{ invalid("`responseInputMessageContentList` is not present") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped service_tier is refused") | tojson }}
+request: {json: {service_tier: 5}}
+mocks: []
+expect: {{ invalid("Value is not a String") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped user is refused") | tojson }}
+request: {json: {user: 5}}
+mocks: []
+expect: {{ invalid("`user` is invalid, received 5") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped metadata is refused") | tojson }}
+request: {json: {metadata: [a]}}
+mocks: []
+expect: {{ invalid("`metadata` is invalid, received [a]") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped include is refused") | tojson }}
+request: {json: {include: 5}}
+mocks: []
+expect: {{ invalid("`include` is invalid, received 5") }}
+---
+name: {{ (mode ~ ": " ~ "an empty body is refused") | tojson }}
+request: {body: '', json: !delete }
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: '^The request body is not valid JSON: '}, type: invalid_request_error, param: null, code: null}}}
+{% for label, body in [("an array", "[]"), ("a string", '"hi"'), ("a number", "5"), ("null", "null")] %}
+---
+name: {{ (mode ~ ": " ~ "a body that is " ~ label ~ " is refused") | tojson }}
+request: {body: {{ body | tojson }}, json: !delete }
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: '^The request body is not valid JSON: '}, type: invalid_request_error, param: null, code: null}}}
+{% endfor %}

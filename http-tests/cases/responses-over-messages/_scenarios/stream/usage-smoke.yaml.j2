@@ -1,0 +1,4 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "cache counters, thinking tokens and the output tokens of message_delta make the usage of the final event",
+    s.start(usage={"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 5, "cache_creation_input_tokens": 2}) ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish("end_turn", {"output_tokens": 42, "output_tokens_details": {"thinking_tokens": 9}}),
+    {"type": "last_value", "path": "response.usage", "equals": {"input_tokens": 17, "input_tokens_details": {"cached_tokens": 5, "cache_write_tokens": 2}, "output_tokens": 42, "output_tokens_details": {"reasoning_tokens": 9}, "total_tokens": 59}}) }}

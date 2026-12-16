@@ -1,0 +1,25 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro on(title, m, req, mock, echo="", max_tokens=100, sent_max=0) %}
+---
+name: {{ (mode ~ ": " ~ title) | tojson }}
+request: {headers: {X-DIAL-DEPLOYMENT-ID: {{ m | tojson }}}, json: {model: {{ m | tojson }}, max_output_tokens: {{ max_tokens }}, {{ req }}}}
+mocks: [{request: {json: {model: {{ m | tojson }}, max_tokens: {{ sent_max or max_tokens }}, {{ mock }}}}}]
+expect: {json: {model: {{ m | tojson }}, max_output_tokens: {{ max_tokens }}{% if echo %}, {{ echo }}{% endif %}}}
+{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "reasoning effort minimal is low") | tojson }}
+request: {json: {reasoning: {effort: minimal}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: omitted}, output_config: {effort: low}}}}]
+expect: {json: {reasoning: {effort: minimal}}}
+---
+name: {{ (mode ~ ": " ~ "reasoning effort none disables thinking") | tojson }}
+request: {json: {reasoning: {effort: none}}}
+mocks: [{request: {json: {thinking: {type: disabled}}}}]
+expect: {json: {reasoning: {effort: none}}}
+---
+name: {{ (mode ~ ": " ~ "reasoning with null members sends no thinking") | tojson }}
+request: {json: {reasoning: {effort: null, summary: null}}}
+expect: {json: {reasoning: {effort: null, summary: null}}}
+{{ on("an adaptive-only model cannot be told not to think: neither thinking nor effort is sent", "claude-sonnet-5-5", "reasoning: {effort: none}", "{}"[1:-1] ~ "cache_control: {type: ephemeral}", "reasoning: {effort: none}") }}
+{{ on("a budget model asked for a summary only thinks with the medium budget, summarized", "claude-sonnet-4-5", "reasoning: {summary: detailed}", "thinking: {type: enabled, budget_tokens: 8192, display: summarized}", "reasoning: {summary: detailed}", 64000) }}
+{{ on("the budget stays below max_output_tokens", "claude-sonnet-4-5", "reasoning: {effort: high}", "thinking: {type: enabled, budget_tokens: 4999, display: omitted}", "reasoning: {effort: high}", 5000) }}

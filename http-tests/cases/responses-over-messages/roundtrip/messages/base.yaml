@@ -1,0 +1,83 @@
+# The round trip of a client that speaks Messages to an upstream that speaks Messages: the request goes through
+# MessagesOverResponses and then ResponsesOverMessages (the Responses API in between is never on the wire), the answer
+# comes back through both. The default exchange: "hi" asked, "Hello" answered, both in the form the translators emit
+# (the request carries the top-level cache_control and stream they always write, the answer the explicit nulls of the
+# Messages Message), so that a case states one request and one answer, and both hops must leave them as they are.
+server: {stubs: {now_seconds: 1000}}
+options: {json_member_order: any}
+request:
+  method: POST
+  path: /anthropic/v1/messages
+  headers:
+    Content-Type: application/json
+    X-Upstream-Endpoint: ${mocks.upstream.url}/anthropic/v1/messages
+    X-Upstream-Key: k
+    X-DIAL-DEPLOYMENT-ID: claude-dep
+  json:
+    model: claude-x
+    max_tokens: 100
+    messages: [{role: user, content: [{type: text, text: hi}]}]
+    cache_control: {type: ephemeral}
+    stream: false
+mocks:
+- server: upstream
+  request:
+    method: POST
+    path: /anthropic/v1/messages
+    headers: {x-api-key: k, authorization: {$absent: true}}
+    json:
+      model: claude-x
+      max_tokens: 100
+      messages: [{role: user, content: [{type: text, text: hi}]}]
+      cache_control: {type: ephemeral}
+      stream: false
+  response:
+    status: 200
+    headers: {Content-Type: application/json}
+    json:
+      id: msg_1
+      type: message
+      role: assistant
+      model: claude-dep
+      content: [{type: text, text: Hello, citations: null}]
+      stop_reason: end_turn
+      stop_sequence: null
+      container: null
+      diagnostics: null
+      stop_details: null
+      usage:
+        input_tokens: 10
+        output_tokens: 2
+        cache_creation_input_tokens: 0
+        cache_read_input_tokens: 0
+        cache_creation: null
+        inference_geo: null
+        output_tokens_details: {thinking_tokens: 0}
+        server_tool_use: null
+        service_tier: null
+        speed: null
+expect:
+  status: 200
+  headers: {content-type: application/json}
+  json:
+    id: msg_1
+    type: message
+    role: assistant
+    model: claude-dep
+    content: [{type: text, text: Hello, citations: null}]
+    stop_reason: end_turn
+    stop_sequence: null
+    container: null
+    diagnostics: null
+    stop_details: null
+    usage:
+      input_tokens: 10
+      output_tokens: 2
+      cache_creation_input_tokens: 0
+      cache_read_input_tokens: 0
+      cache_creation: null
+      inference_geo: null
+      output_tokens_details: {thinking_tokens: 0}
+      server_tool_use: null
+      service_tier: null
+      speed: null

@@ -1,0 +1,116 @@
+{# One case of the round trip of a client that speaks Responses (see responses/base.yaml): `req` and `ans` are what the
+   client sends and what the upstream answers; both must come back the same. The Response echoes the request (its
+   instructions, tools, limits, ...), so the answer says what the request says: the members of `ans` are set on the
+   default answer after the echo of `req`. `sent` and `got` change what the upstream receives and what the client gets,
+   for the cases that pin a difference; the names in the `_without` lists are removed. #}
+{% set request = {"model": "claude-x", "max_output_tokens": 100, "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]}], "store": false, "include": ["reasoning.encrypted_content"], "stream": false} %}
+{% set base_usage = {"input_tokens": 10, "input_tokens_details": {"cache_write_tokens": 0, "cached_tokens": 0}, "output_tokens": 2, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 12} %}
+{% set answer = {"id": "msg_1", "object": "response", "created_at": 1000.0, "status": "completed", "error": none, "incomplete_details": none, "instructions": none, "max_output_tokens": 100, "metadata": none, "model": "claude-dep", "output": [{"type": "message", "id": "msg_1_0", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Hello", "annotations": []}]}], "parallel_tool_calls": true, "temperature": none, "tool_choice": "auto", "tools": [], "top_p": none, "access_programs": none, "usage": base_usage} %}
+{% set echoed = ["instructions", "max_output_tokens", "metadata", "parallel_tool_calls", "temperature", "tool_choice", "tools", "top_p", "reasoning", "text", "user"] %}
+
+{% macro case(name, req={}, req_without=[], ans={}, ans_without=[], sent={}, sent_without=[], got={}, got_without=[]) %}
+{% set x = dict(request) %}
+{% set _ = x.update(req) %}
+{% for k in req_without %}{% set _ = x.pop(k) %}{% endfor %}
+{% set y = dict(answer) %}
+{% for k in echoed %}{% if k in x %}{% set _ = y.update({k: x[k]}) %}{% endif %}{% endfor %}
+{% set _ = y.update(ans) %}
+{% for k in ans_without %}{% set _ = y.pop(k) %}{% endfor %}
+{% set x2 = dict(x) %}
+{% set _ = x2.update(sent) %}
+{% for k in sent_without %}{% set _ = x2.pop(k) %}{% endfor %}
+{% set y2 = dict(y) %}
+{% set _ = y2.update(got) %}
+{% for k in got_without %}{% set _ = y2.pop(k) %}{% endfor %}
+---
+name: {{ ("roundtrip responses: " ~ name) | tojson }}
+request: {json: !replace {{ x | tojson }}}
+mocks:
+- request: {json: !replace {{ x2 | tojson }}}
+  response: {json: !replace {{ y | tojson }}}
+expect: {json: !replace {{ y2 | tojson }}}
+{% endmacro %}
+
+{# The events of a Responses stream, as the translators write them: `items` says what is streamed (`status` failed, with an `error`, ends the stream with no usage; a "message" of the
+   text `parts` it is streamed in, a "function_call" of `call_id`, `name` and the `args` fragments, a "reasoning" of the
+   `summary` fragments and its `encrypted_content`), the macro numbers the events and writes the items the way the
+   final event repeats them. With `got`, the reasoning items carry their `encrypted_content_got` instead (what comes
+   out of the other translator). #}
+{% macro events(items, usage, status, details, x, got, error=none) %}
+{% set ns = namespace(seq=0, evs=[], done=[], steps=[]) %}
+{% set response = dict(answer) %}
+{% for k in echoed %}{% if k in x %}{% set _ = response.update({k: x[k]}) %}{% endif %}{% endfor %}
+{% set _ = response.pop("usage") %}
+{% set _ = response.update({"output": [], "status": "in_progress"}) %}
+{% for type in ["response.created", "response.in_progress"] %}
+{% set ns.evs = ns.evs + [{"event": type, "json": {"type": type, "sequence_number": ns.seq, "response": response}}] %}
+{% set ns.seq = ns.seq + 1 %}
+{% endfor %}
+{% for item in items %}
+{% set i = loop.index0 %}
+{% if item.kind == "message" %}
+{% set id = "msg_1_" ~ i %}
+{% set text = item.parts | join %}
+{% set done = {"type": "message", "id": id, "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": text, "annotations": []}]} %}
+{% set ns.steps = [
+  {"type": "response.output_item.added", "output_index": i, "item": {"type": "message", "id": id, "role": "assistant", "status": "in_progress", "content": []}},
+  {"type": "response.content_part.added", "item_id": id, "output_index": i, "content_index": 0, "part": {"type": "output_text", "text": "", "annotations": []}}] %}
+{% for p in item.parts %}{% set ns.steps = ns.steps + [{"type": "response.output_text.delta", "item_id": id, "output_index": i, "content_index": 0, "delta": p, "logprobs": []}] %}{% endfor %}
+{% set ns.steps = ns.steps + [
+  {"type": "response.output_text.done", "item_id": id, "output_index": i, "content_index": 0, "text": text, "logprobs": []},
+  {"type": "response.content_part.done", "item_id": id, "output_index": i, "content_index": 0, "part": {"type": "output_text", "text": text, "annotations": []}},
+  {"type": "response.output_item.done", "output_index": i, "item": done}] %}
+{% elif item.kind == "function_call" %}
+{% set id = "fc_1_" ~ i %}
+{% set arguments = item.args | join or "{}" %}
+{% set done = {"type": "function_call", "id": id, "call_id": item.call_id, "name": item.name, "arguments": arguments, "status": "completed"} %}
+{% set ns.steps = [{"type": "response.output_item.added", "output_index": i, "item": {"type": "function_call", "id": id, "call_id": item.call_id, "name": item.name, "arguments": "", "status": "in_progress"}}] %}
+{% for p in item.args %}{% set ns.steps = ns.steps + [{"type": "response.function_call_arguments.delta", "item_id": id, "output_index": i, "delta": p}] %}{% endfor %}
+{% set ns.steps = ns.steps + [
+  {"type": "response.function_call_arguments.done", "item_id": id, "output_index": i, "arguments": arguments},
+  {"type": "response.output_item.done", "output_index": i, "item": done}] %}
+{% else %}
+{% set id = "rs_1_" ~ i %}
+{% set text = item.summary | join %}
+{% set done = {"type": "reasoning", "id": id, "summary": [{"type": "summary_text", "text": text}], "encrypted_content": item.encrypted_content_got if got else item.encrypted_content, "status": "completed"} %}
+{% set ns.steps = [
+  {"type": "response.output_item.added", "output_index": i, "item": {"type": "reasoning", "id": id, "summary": [], "status": "in_progress"}},
+  {"type": "response.reasoning_summary_part.added", "item_id": id, "output_index": i, "summary_index": 0, "part": {"type": "summary_text", "text": ""}}] %}
+{% for p in item.summary %}{% set ns.steps = ns.steps + [{"type": "response.reasoning_summary_text.delta", "item_id": id, "output_index": i, "summary_index": 0, "delta": p}] %}{% endfor %}
+{% set ns.steps = ns.steps + [
+  {"type": "response.reasoning_summary_text.done", "item_id": id, "output_index": i, "summary_index": 0, "text": text},
+  {"type": "response.reasoning_summary_part.done", "item_id": id, "output_index": i, "summary_index": 0, "part": {"type": "summary_text", "text": text}},
+  {"type": "response.output_item.done", "output_index": i, "item": done}] %}
+{% endif %}
+{% set ns.done = ns.done + [done] %}
+{% for step in ns.steps %}
+{% set _ = step.update({"sequence_number": ns.seq}) %}
+{% set ns.seq = ns.seq + 1 %}
+{% set ns.evs = ns.evs + [{"event": step.type, "json": step}] %}
+{% endfor %}
+{% endfor %}
+{% set final = dict(response) %}
+{% set _ = final.update({"output": ns.done, "status": status, "usage": usage, "incomplete_details": details}) %}
+{% if status == "failed" %}{% set _ = final.pop("usage") %}{% set _ = final.update({"error": error}) %}{% endif %}
+{% set type = "response." ~ status %}
+{% set ns.evs = ns.evs + [{"event": type, "json": {"type": type, "sequence_number": ns.seq, "response": final}}] %}
+{% for e in ns.evs %}{{ e | tojson }}{% if not loop.last %},{% endif %}{% endfor %}
+{% endmacro %}
+
+{# A case whose answer is a stream of `items`; `got_items` are those that come out, when they are not the same. #}
+{% macro stream_case(name, items, req={}, usage=base_usage, status="completed", details=none, got_items=none, error=none, got_error=none) %}
+{% set x = dict(request) %}
+{% set _ = x.update({"stream": true}) %}
+{% set _ = x.update(req) %}
+---
+name: {{ ("roundtrip responses: " ~ (("lossy: stream: " ~ name[7:]) if name.startswith("lossy: ") else ("stream: " ~ name))) | tojson }}
+request: {json: !replace {{ x | tojson }}}
+mocks:
+- request: {json: !replace {{ x | tojson }}}
+  response:
+    headers: {Content-Type: text/event-stream}
+    sse: {events: !replace [{{ events(items, usage, status, details, x, false, error) }}]}
+expect:
+  headers: {content-type: {$regex: "^text/event-stream"}}
+  sse: {events: {% if got_items is none and got_error is none %}!ref mocks.0.response.sse.events{% else %}!replace [{{ events(got_items, usage, status, details, x, true, got_error) }}]{% endif %}}
+{% endmacro %}

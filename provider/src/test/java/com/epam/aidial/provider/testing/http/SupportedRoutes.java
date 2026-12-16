@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -23,14 +24,22 @@ public final class SupportedRoutes {
      */
     public enum Runner {
         /**
+         * {@code RoundTripCasesTest}: the cases below {@code responses-over-messages/roundtrip}, which send a request
+         * through both translators.
+         */
+        ROUNDTRIP(SupportedRoutes::isRoundTrip),
+        /**
          * {@code PluginCasesTest} (the plugin module): the cases of the suite {@code translate} that are of the mode
          * {@code plugin}, the translator served as a plugin of DIAL Core.
          */
         PLUGIN(c -> SupportedRoutes.isTranslate(c) && SupportedRoutes.isPluginMode(c)),
         /** {@code MessagesToResponsesCasesTest}: the suite {@code translate}, but for its mode {@code plugin}. */
         TRANSLATE(c -> SupportedRoutes.isTranslate(c) && !SupportedRoutes.isPluginMode(c)),
-        /** {@code OpenAiResponsesCasesTest}: the cases to a Responses route. */
-        RESPONSES(SupportedRoutes::isResponses),
+        /**
+         * {@code OpenAiResponsesCasesTest}: the cases to a Responses route of the openai mount. The Responses API of
+         * the vertexai and bedrock mounts is translated, and run by {@code AnthropicCasesTest}.
+         */
+        RESPONSES(c -> SupportedRoutes.isResponses(c) && SupportedRoutes.isOpenAiMount(c)),
         /**
          * {@code AnthropicCasesTest}: any other case, such as the {@code 404} of a route the service does not serve.
          */
@@ -56,6 +65,10 @@ public final class SupportedRoutes {
                 .matches();
     }
 
+    private static boolean isOpenAiMount(HttpTestCase c) {
+        return suiteOf(c).filter(suite -> suite.startsWith("openai-")).isPresent();
+    }
+
     public static Runner runnerOf(HttpTestCase testCase) {
         return Stream.of(Runner.values())
                 .filter(r -> r.accepts.test(testCase))
@@ -78,14 +91,28 @@ public final class SupportedRoutes {
         return suites;
     }
 
+    /** The suites of the translators, in both directions: each has the modes adapter, service and plugin. */
+    public static final Set<String> TRANSLATE_SUITES = Set.of("translate", "responses-over-messages");
+
     private static boolean isTranslate(HttpTestCase c) {
-        return suiteOf(c).filter("translate"::equals).isPresent();
+        return suiteOf(c).filter(TRANSLATE_SUITES::contains).isPresent();
+    }
+
+    private static boolean isRoundTrip(HttpTestCase c) {
+        Path file = c.file();
+        for (int i = 0; i < file.getNameCount() - 1; i++) {
+            if (file.getName(i).toString().equals("responses-over-messages")
+                    && file.getName(i + 1).toString().equals("roundtrip")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean isPluginMode(HttpTestCase c) {
         Path file = c.file();
         for (int i = file.getNameCount() - 3; i >= 0; i--) {
-            if (file.getName(i).toString().equals("translate")) {
+            if (TRANSLATE_SUITES.contains(file.getName(i).toString())) {
                 return file.getName(i + 1).toString().equals("plugin");
             }
         }

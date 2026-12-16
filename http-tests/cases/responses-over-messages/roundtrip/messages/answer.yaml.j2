@@ -1,0 +1,25 @@
+{% import "responses-over-messages/roundtrip/_lib/messages.j2" as c %}
+{% set text = {"type": "text", "text": "Hello", "citations": none} %}
+{% set call_paris = {"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {"city": "Paris"}, "caller": {"type": "direct"}} %}
+{% set call_rome = {"type": "tool_use", "id": "toolu_2", "name": "get_weather", "input": {"city": "Rome"}, "caller": {"type": "direct"}} %}
+{% set usage = {"input_tokens": 10, "output_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "cache_creation": none, "inference_geo": none, "output_tokens_details": {"thinking_tokens": 0}, "server_tool_use": none, "service_tier": none, "speed": none} %}
+{{ c.case("answer: an answer") }}
+{{ c.case("answer: the id of the message", ans={"id": "msg_01XFDUDYJgAACzvnptvVoYEL"}) }}
+{{ c.case("answer: a text of several lines", ans={"content": [dict(text, text="a\n\nb \"c\" é")]}) }}
+{{ c.case("answer: several text blocks", ans={"content": [dict(text, text="a"), dict(text, text="b")]}) }}
+{{ c.case("answer: an empty text", ans={"content": [dict(text, text="")]}) }}
+{{ c.case("answer: a tool call", ans={"content": [call_paris], "stop_reason": "tool_use"}) }}
+{{ c.case("answer: a text and a tool call", ans={"content": [text, call_paris], "stop_reason": "tool_use"}) }}
+{{ c.case("answer: parallel tool calls", ans={"content": [call_paris, call_rome], "stop_reason": "tool_use"}) }}
+{{ c.case("answer: a tool call with no input", ans={"content": [dict(call_paris, input={})], "stop_reason": "tool_use"}) }}
+{{ c.case("answer: a tool call with a nested input", ans={"content": [dict(call_paris, input={"city": {"name": "Paris", "tags": ["a", "b"], "n": 1.5, "ok": true, "none": none}})], "stop_reason": "tool_use"}) }}
+{{ c.case("answer: a tool call between texts", ans={"content": [dict(text, text="a"), call_paris, dict(text, text="b")], "stop_reason": "tool_use"}) }}
+{{ c.case("answer: stop_reason end_turn", ans={"stop_reason": "end_turn"}) }}
+{{ c.case("answer: stop_reason max_tokens", ans={"stop_reason": "max_tokens"}) }}
+{{ c.case("answer: stop_reason refusal", ans={"stop_reason": "refusal"}) }}
+{{ c.case("answer: usage", ans={"usage": dict(usage, input_tokens=18, output_tokens=7)}) }}
+{{ c.case("answer: usage with cache reads", ans={"usage": dict(usage, input_tokens=10, cache_read_input_tokens=5)}) }}
+{{ c.case("answer: usage with cache writes", ans={"usage": dict(usage, input_tokens=10, cache_creation_input_tokens=3)}) }}
+{{ c.case("answer: usage with cache reads and writes", ans={"usage": dict(usage, input_tokens=10, output_tokens=7, cache_creation_input_tokens=3, cache_read_input_tokens=5)}) }}
+{{ c.case("answer: usage with thinking tokens", ans={"usage": dict(usage, output_tokens=7, output_tokens_details={"thinking_tokens": 4})}) }}
+{{ c.case("answer: usage of zeros", ans={"usage": dict(usage, input_tokens=0, output_tokens=0)}) }}

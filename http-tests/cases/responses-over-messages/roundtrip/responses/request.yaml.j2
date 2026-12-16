@@ -1,0 +1,50 @@
+{% import "responses-over-messages/roundtrip/_lib/responses.j2" as c %}
+{% set user = {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "hi"}]} %}
+{% set png = {"type": "input_image", "image_url": "data:image/png;base64,QUJD", "detail": "auto"} %}
+{% set schema = {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]} %}
+{% set weather = {"type": "function", "name": "get_weather", "description": "The weather of a city", "parameters": schema, "strict": false} %}
+{% set empty_schema = {"type": "object", "properties": {}} %}
+{% set call_paris = {"type": "function_call", "call_id": "toolu_1", "name": "get_weather", "arguments": "{\"city\":\"Paris\"}"} %}
+{% set call_rome = {"type": "function_call", "call_id": "toolu_2", "name": "get_weather", "arguments": "{\"city\":\"Rome\"}"} %}
+{% set web = {"type": "web_search"} %}
+{{ c.case("request: text") }}
+{{ c.case("request: instructions", req={"instructions": "Be brief"}) }}
+{{ c.case("request: several texts in a turn", req={"input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "a"}, {"type": "input_text", "text": "b"}]}]}) }}
+{{ c.case("request: a conversation", req={"input": [user, {"type": "message", "role": "assistant", "content": "Hello"}, {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "more"}]}]}) }}
+{{ c.case("request: a prefill", req={"input": [user, {"type": "message", "role": "assistant", "content": "He"}]}) }}
+{{ c.case("request: temperature and top_p", req={"temperature": 0.5, "top_p": 0.75}) }}
+{{ c.case("request: user", req={"user": "u1"}) }}
+{{ c.case("request: service_tier auto", req={"service_tier": "auto"}) }}
+{{ c.case("request: service_tier default", req={"service_tier": "default"}) }}
+{{ c.case("request: max_output_tokens", req={"max_output_tokens": 4096}) }}
+{{ c.case("request: an image of base64", req={"input": [{"type": "message", "role": "user", "content": [png, {"type": "input_text", "text": "what?"}]}]}) }}
+{{ c.case("request: an image of a url", req={"input": [{"type": "message", "role": "user", "content": [{"type": "input_image", "image_url": "https://x/y.png", "detail": "auto"}]}]}) }}
+{{ c.case("request: a file of base64 with a name", req={"input": [{"type": "message", "role": "user", "content": [{"type": "input_file", "filename": "doc.pdf", "file_data": "data:application/pdf;base64,QUJD"}]}]}) }}
+{{ c.case("request: a file of a url", req={"input": [{"type": "message", "role": "user", "content": [{"type": "input_file", "file_url": "https://x/y.pdf"}]}]}) }}
+{{ c.case("request: a function call and its output", req={"input": [user, call_paris, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}]}) }}
+{{ c.case("request: a text before a function call", req={"input": [user, {"type": "message", "role": "assistant", "content": "Let me look"}, call_paris, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}]}) }}
+{{ c.case("request: a function call of numbers, unicode and an empty object", req={"input": [user, dict(call_paris, arguments="{\"n\":1.0,\"big\":12345678901234,\"s\":\"\u00e9\ud83d\ude00\\n\",\"e\":{}}"), {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}]}) }}
+{{ c.case("request: a function call with no arguments", req={"input": [user, dict(call_paris, arguments="{}"), {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}]}) }}
+{{ c.case("request: parallel function calls and their outputs", req={"input": [user, call_paris, call_rome, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}, {"type": "function_call_output", "call_id": "toolu_2", "output": "rain"}]}) }}
+{{ c.case("request: a function output with an image", req={"input": [user, call_paris, {"type": "function_call_output", "call_id": "toolu_1", "output": [{"type": "input_text", "text": "sunny"}, png]}]}) }}
+{{ c.case("request: a text after the function outputs", req={"input": [user, call_paris, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}, {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "thanks"}]}]}) }}
+{{ c.case("request: a function", req={"tools": [weather]}) }}
+{{ c.case("request: a function with no description and an empty schema", req={"tools": [{"type": "function", "name": "ping", "parameters": empty_schema, "strict": false}]}) }}
+{{ c.case("request: two functions", req={"tools": [weather, {"type": "function", "name": "ping", "parameters": empty_schema, "strict": false}]}) }}
+{{ c.case("request: tool_choice auto", req={"tools": [weather], "tool_choice": "auto"}) }}
+{{ c.case("request: tool_choice required", req={"tools": [weather], "tool_choice": "required"}) }}
+{{ c.case("request: tool_choice a function", req={"tools": [weather], "tool_choice": {"type": "function", "name": "get_weather"}}) }}
+{{ c.case("request: tool_choice none", req={"tools": [weather], "tool_choice": "none"}) }}
+{{ c.case("request: parallel_tool_calls false with auto", req={"tools": [weather], "tool_choice": "auto", "parallel_tool_calls": false}) }}
+{{ c.case("request: parallel_tool_calls false with required", req={"tools": [weather], "tool_choice": "required", "parallel_tool_calls": false}) }}
+{{ c.case("request: a web search tool", req={"tools": [web]}) }}
+{{ c.case("request: a web search tool with domains, a limit and a location", req={"tools": [{"type": "web_search", "filters": {"allowed_domains": ["a.com", "b.org"]}, "user_location": {"type": "approximate", "city": "Paris", "country": "FR", "region": none, "timezone": none}}], "max_tool_calls": 3}) }}
+{{ c.case("request: a web search tool next to a function", req={"tools": [weather, web]}) }}
+{% for effort in ["low", "medium", "high", "xhigh", "max"] %}
+{{ c.case("request: reasoning, effort " ~ effort, req={"reasoning": {"effort": effort, "summary": "auto"}}) }}
+{% endfor %}
+{{ c.case("request: reasoning with no effort", req={"reasoning": {"summary": "auto"}}) }}
+{{ c.case("request: reasoning with no summary", req={"reasoning": {"effort": "high"}}) }}
+{{ c.case("request: reasoning none", req={"reasoning": {"effort": "none"}}) }}
+{{ c.case("request: structured output", req={"text": {"format": {"type": "json_schema", "name": "response", "schema": schema, "strict": true}}}) }}
+{{ c.case("request: everything at once", req={"instructions": "Be brief", "user": "u1", "tools": [weather, web], "tool_choice": "auto", "parallel_tool_calls": false, "max_tool_calls": 2, "reasoning": {"effort": "medium", "summary": "auto"}, "text": {"format": {"type": "json_schema", "name": "response", "schema": schema, "strict": true}}, "input": [user, {"type": "message", "role": "assistant", "content": "Let me look"}, call_paris, call_rome, {"type": "function_call_output", "call_id": "toolu_1", "output": "sunny"}, {"type": "function_call_output", "call_id": "toolu_2", "output": [{"type": "input_text", "text": "rain"}, png]}, {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "thanks"}]}]}) }}

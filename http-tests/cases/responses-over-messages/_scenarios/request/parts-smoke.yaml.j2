@@ -1,0 +1,39 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro user(parts) %}input: !replace [{role: user, content: {{ parts }}}]{% endmacro %}
+{% macro sent(blocks) %}messages: !replace [{role: user, content: {{ blocks }}}]{% endmacro %}
+{% macro files_unsupported() %}{{ invalid("Files uploaded via OpenAI Files API aren't supported.") }}{% endmacro %}
+{% macro tool_turn(output) %}input: !replace [{role: user, content: hi}, {type: function_call, call_id: c1, name: f, arguments: '{}'}, {type: function_call_output, call_id: c1, output: {{ output }}}]{% endmacro %}
+{% macro tool_sent(content) %}messages: !replace [{role: user, content: [{type: text, text: hi}]}, {role: assistant, content: [{type: tool_use, id: c1, name: f, input: {}}]}, {role: user, content: [{type: tool_result, tool_use_id: c1, content: {{ content }}}]}]{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "an image data URL is a base64 image") | tojson }}
+request: {json: { {{ user("[{type: input_text, text: look}, {type: input_image, detail: auto, image_url: 'data:image/png;base64,iVBORw0KGgo='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: text, text: look}, {type: image, source: {type: base64, media_type: image/png, data: iVBORw0KGgo=}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an https image URL is a URL image") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto, image_url: 'https://example.com/a.png'}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: image, source: {type: url, url: 'https://example.com/a.png'}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an image of the Files API is refused") | tojson }}
+request: {json: { {{ user("[{type: input_image, detail: auto, file_id: file-1}]") }} }}
+mocks: []
+expect: {{ files_unsupported() }}
+---
+name: {{ (mode ~ ": " ~ "a PDF data URL is a base64 document with the filename as its title") | tojson }}
+request: {json: { {{ user("[{type: input_file, filename: a.pdf, file_data: 'data:application/pdf;base64,JVBERi0='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, title: a.pdf, source: {type: base64, media_type: application/pdf, data: JVBERi0=}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "a text file is a document of its decoded text") | tojson }}
+request: {json: { {{ user("[{type: input_file, filename: a.txt, file_data: 'data:text/plain;base64,aGVsbG8='}]") }} }}
+mocks: [{request: {json: { {{ sent("[{type: document, title: a.txt, source: {type: text, media_type: text/plain, data: hello}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an audio part is dropped") | tojson }}
+request: {json: { {{ user("[{type: input_audio, input_audio: {data: AAAA, format: wav}}, {type: input_text, text: hi}]") }} }}
+---
+name: {{ (mode ~ ": " ~ "an output of a text and an image is text and image blocks") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_text, text: chart}, {type: input_image, detail: auto, image_url: 'data:image/png;base64,AAAA'}]") }} }}
+mocks: [{request: {json: { {{ tool_sent("[{type: text, text: chart}, {type: image, source: {type: base64, media_type: image/png, data: AAAA}}]") }} }}}]
+---
+name: {{ (mode ~ ": " ~ "an output of an image of the Files API is refused") | tojson }}
+request: {json: { {{ tool_turn("[{type: input_image, detail: auto, file_id: file-1}]") }} }}
+mocks: []
+expect: {{ files_unsupported() }}

@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -84,9 +85,12 @@ class MessagesToResponsesCasesTest {
                 new UpstreamClient(vertx, config.proxies(), Limits.uncapped(Duration.ofSeconds(30))),
                 UpstreamClient::close);
         Handler core = new DialCoreHttp(dialCore, config.dialUrl());
+        Clock clock = Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC);
         Handler service = new MountRouter(Map.of(
                 ModelProviders.MESSAGES_TO_RESPONSES_PREFIX,
-                MessagesOverResponses.withCoreUpstream(CoreHandler::handle)));
+                MessagesOverResponses.withCoreUpstream(CoreHandler::handle),
+                ModelProviders.RESPONSES_TO_MESSAGES_PREFIX,
+                ResponsesOverMessages.withCoreUpstream(CoreHandler::handle, clock, OptionalInt.empty())));
         Handler openai = ModelProviders.openaiMount(
                 vertx,
                 config,
@@ -96,8 +100,8 @@ class MessagesToResponsesCasesTest {
                 aborted -> Future.failedFuture("no Google token in these cases"),
                 aws,
                 dial,
-                Clock.fixed(Instant.ofEpochSecond(now), ZoneOffset.UTC));
-        return request -> request.path().startsWith(ModelProviders.MESSAGES_TO_RESPONSES_PREFIX + "/")
+                clock);
+        return request -> isService(request.path())
                 ? service.handle(new AdapterRequest(
                         request.method(),
                         request.path(),
@@ -107,5 +111,10 @@ class MessagesToResponsesCasesTest {
                         request.aborted(),
                         core))
                 : openai.handle(request);
+    }
+
+    private static boolean isService(String path) {
+        return path.startsWith(ModelProviders.MESSAGES_TO_RESPONSES_PREFIX + "/")
+                || path.startsWith(ModelProviders.RESPONSES_TO_MESSAGES_PREFIX + "/");
     }
 }

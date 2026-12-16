@@ -1,0 +1,17 @@
+# The tool uses of the answer: function calls. The cases of every mode.
+---
+name: {{ (mode ~ ": " ~ "answer, a tool use is a function call with the input as compact JSON") | tojson }}
+mocks: [{response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_01A, name: get_weather, input: {city: Paris, days: 3}}]}}}]
+expect: {json: {output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_01A, name: get_weather, arguments: '{"city":"Paris","days":3}', status: completed}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, the name of a tool the client gave an illegal name comes back as it was") | tojson }}
+request:
+  json:
+    tools: [{type: function, name: get.weather, parameters: {type: object, properties: {}}}]
+mocks:
+- request: {json: {$partial: {stream: false}}}
+  response: {json: {stop_reason: tool_use, content: !replace [{type: tool_use, id: toolu_1, name: get_weather_f65d4328, input: {}}]}}
+expect:
+  json:
+    tools: !replace [{type: function, name: get.weather, parameters: {type: object, properties: {}}}]
+    output: !replace [{type: function_call, id: fc_1_0, call_id: toolu_1, name: get.weather, arguments: '{}', status: completed}]

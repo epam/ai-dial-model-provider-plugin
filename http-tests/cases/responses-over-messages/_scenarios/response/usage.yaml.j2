@@ -1,0 +1,83 @@
+# The tokens of the answer: the cache, the thinking, and every counter that may be missing or wrong.
+{% macro fails() %}expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}{% endmacro %}
+{% macro usage(input, cached, written, output, reasoning) %}usage: !replace {input_tokens: {{ input }}, input_tokens_details: {cached_tokens: {{ cached }}, cache_write_tokens: {{ written }}}, output_tokens: {{ output }}, output_tokens_details: {reasoning_tokens: {{ reasoning }}}, total_tokens: {{ input + output }}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with only cache reads") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 2, output_tokens: 1, cache_read_input_tokens: 100}}}}]
+expect: {json: { {{ usage(102, 100, 0, 1, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with only cache writes") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 2, output_tokens: 1, cache_creation_input_tokens: 50}}}}]
+expect: {json: { {{ usage(52, 0, 50, 1, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with the cache counters null has zeros for them") | tojson }}
+mocks: [{response: {json: {usage: !replace {input_tokens: 4, output_tokens: 6, cache_read_input_tokens: null, cache_creation_input_tokens: null}}}}]
+expect: {json: { {{ usage(4, 0, 0, 6, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with the cache counters zero") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 4, output_tokens: 6, cache_read_input_tokens: 0, cache_creation_input_tokens: 0}}}}]
+expect: {json: { {{ usage(4, 0, 0, 6, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with a cache creation breakdown and no total is read from the counters") | tojson }}
+mocks:
+- response:
+    json:
+      usage:
+        input_tokens: 4
+        output_tokens: 6
+        cache_creation_input_tokens: 10
+        cache_creation: {ephemeral_5m_input_tokens: 6, ephemeral_1h_input_tokens: 4}
+expect: {json: { {{ usage(14, 0, 10, 6, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with the thinking tokens null has zero reasoning tokens") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 4, output_tokens: 6, output_tokens_details: null}}}}]
+expect: {json: { {{ usage(4, 0, 0, 6, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with output tokens details but no thinking tokens has zero reasoning tokens") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 4, output_tokens: 6, output_tokens_details: {}}}}}]
+expect: {json: { {{ usage(4, 0, 0, 6, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, all the counters at once") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 20, cache_creation_input_tokens: 30, output_tokens_details: {thinking_tokens: 25}}}}}]
+expect: {json: {usage: !replace {input_tokens: 150, input_tokens_details: {cached_tokens: 20, cache_write_tokens: 30}, output_tokens: 50, output_tokens_details: {reasoning_tokens: 25}, total_tokens: 200}}}
+---
+name: {{ (mode ~ ": " ~ "answer, counters that need more than 32 bits") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 3000000000, output_tokens: 2000000000}}}}]
+expect: {json: { {{ usage(3000000000, 0, 0, 2000000000, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, no tokens at all") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 0, output_tokens: 0}}}}]
+expect: {json: { {{ usage(0, 0, 0, 0, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, no usage in the message is no tokens") | tojson }}
+mocks: [{response: {json: {usage: !delete }}}]
+expect: {json: { {{ usage(0, 0, 0, 0, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage null is no tokens") | tojson }}
+mocks: [{response: {json: {usage: null}}}]
+expect: {json: { {{ usage(0, 0, 0, 0, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, an empty usage is no tokens") | tojson }}
+mocks: [{response: {json: {usage: !replace {}}}}]
+expect: {json: { {{ usage(0, 0, 0, 0, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage without the input tokens counts them as zero") | tojson }}
+mocks: [{response: {json: {usage: !replace {output_tokens: 6}}}}]
+expect: {json: { {{ usage(0, 0, 0, 6, 0) }} }}
+---
+name: {{ (mode ~ ": " ~ "answer, usage without the output tokens counts them as zero") | tojson }}
+mocks: [{response: {json: {usage: !replace {input_tokens: 6}}}}]
+expect: {json: { {{ usage(6, 0, 0, 0, 0) }} }}
+{% for member, value in [
+  ("input_tokens", "'ten'"), ("output_tokens", "'two'"), ("input_tokens", "[1]"),
+  ("cache_read_input_tokens", "'many'"), ("cache_creation_input_tokens", "'many'"), ("input_tokens", "1.5"),
+] %}
+---
+name: {{ (mode ~ ": " ~ "answer, usage with " ~ member ~ " of the wrong type " ~ value ~ " is not a Message: 500") | tojson }}
+mocks: [{response: {json: {usage: {{ "{" }}{{ member }}: {{ value }}{{ "}" }}}}}]
+{{ fails() }}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "answer, thinking tokens of the wrong type are not a Message: 500") | tojson }}
+mocks: [{response: {json: {usage: {input_tokens: 4, output_tokens: 6, output_tokens_details: {thinking_tokens: many}}}}}]
+{{ fails() }}

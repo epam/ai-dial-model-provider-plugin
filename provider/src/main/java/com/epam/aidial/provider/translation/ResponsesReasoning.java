@@ -5,6 +5,7 @@ import com.anthropic.models.beta.messages.BetaThinkingConfigParam;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.openai.errors.OpenAIInvalidDataException;
+import com.openai.models.Reasoning;
 import com.openai.models.ReasoningEffort;
 import java.util.List;
 import java.util.Optional;
@@ -13,17 +14,17 @@ final class ResponsesReasoning {
 
     private ResponsesReasoning() {}
 
-    static Optional<com.openai.models.Reasoning> toResponses(MessageCreateParams.Body request) {
+    static Optional<Reasoning> toResponses(MessageCreateParams.Body request) {
         Optional<BetaThinkingConfigParam> thinking = request.thinking();
         Optional<ReasoningEffort> effort = responsesEffort(request, thinking);
-        com.openai.models.Reasoning.Builder reasoning = com.openai.models.Reasoning.builder();
+        Reasoning.Builder reasoning = Reasoning.builder();
         effort.ifPresent(reasoning::effort);
         // Unlike Anthropic, the Responses API returns no reasoning text unless asked for a summary
         boolean summary = thinking.isPresent()
                 && !effort.equals(Optional.of(ReasoningEffort.NONE))
                 && !displayOmitted(thinking.get());
         if (summary) {
-            reasoning.summary(com.openai.models.Reasoning.Summary.AUTO);
+            reasoning.summary(Reasoning.Summary.AUTO);
         }
         return effort.isPresent() || summary ? Optional.of(reasoning.build()) : Optional.empty();
     }
@@ -42,7 +43,11 @@ final class ResponsesReasoning {
         }
         Optional<String> effort = messagesSystemTurnEffort(request).filter(e -> !e.isEmpty());
         if (effort.isEmpty()) {
-            effort = MessagesJson.effort(request).filter(e -> !e.isEmpty());
+            // asString, not the enum: an effort of a newer API has no constant in it, but the string is kept
+            effort = request.outputConfig()
+                    .flatMap(config -> config.effort())
+                    .map(e -> e.asString())
+                    .filter(e -> !e.isEmpty());
         }
         return effort.map(ResponsesReasoning::knownResponsesEffort);
     }

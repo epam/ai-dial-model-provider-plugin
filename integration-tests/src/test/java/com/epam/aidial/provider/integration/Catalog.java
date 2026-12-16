@@ -11,10 +11,13 @@ import java.util.Map;
  *
  * <p>Claude is reached on Bedrock with both clients (invoke-model, {@code legacy}, and {@code mantle}), on Vertex AI,
  * and on Azure AI Foundry; GPT through the Responses API on Bedrock Mantle and Azure OpenAI, and through the Messages
- * API too, which the service translates to the Responses API of the same upstream. Azure goes twice, by API key and by
- * {@code DefaultAzureCredential}, which on a developer machine falls back to {@code az login}. GPT on Vertex AI goes
- * through the openai mount with the GCP vendor, which builds the URL of the Responses API from the region and the
- * project and authorizes with the Application Default Credentials; the model has to be enabled in the project.
+ * API too, which the service translates to the Responses API of the same upstream. Claude on Azure AI Foundry is also
+ * reached through the Responses API, which the service translates to the Messages API of the same upstream. Azure goes
+ * twice, by API key and by {@code DefaultAzureCredential}, which on a developer machine falls back to {@code az login}.
+ * Claude on Bedrock and on Vertex AI is reached through the Responses API too, which the Bedrock and Vertex AI mounts
+ * translate to the Messages API of the same upstream. GPT on Vertex AI goes through the openai mount with the GCP
+ * vendor, which builds the URL of the Responses API from the region and the project and authorizes with the
+ * Application Default Credentials; the model has to be enabled in the project.
  */
 final class Catalog {
 
@@ -51,37 +54,42 @@ final class Catalog {
     private static List<Deployment> aws() {
         String region = Env.require("AWS_DEFAULT_REGION");
         var out = new ArrayList<Deployment>();
-        BEDROCK_INVOKE_CLAUDE.forEach(model -> out.add(claudeOnBedrock("legacy", region, model)));
-        BEDROCK_MANTLE_CLAUDE.forEach(model -> out.add(claudeOnBedrock("mantle", region, model)));
+        BEDROCK_INVOKE_CLAUDE.forEach(model -> claudeOnBedrock(out, "legacy", region, model));
+        BEDROCK_MANTLE_CLAUDE.forEach(model -> claudeOnBedrock(out, "mantle", region, model));
         // No key and no extra data: the AWS profile of the settings signs the call.
         String mantle = "https://bedrock-mantle.%s.api.aws/v1/responses".formatted(region);
         Map<String, String> mantleHeaders = Map.of("X-Upstream-Endpoint", mantle);
         BEDROCK_MANTLE_GPT.forEach(model -> {
-            out.add(responses(Cloud.AWS, "mantle", model, mantleHeaders));
+            out.add(responses(Cloud.AWS, "mantle", "openai", model, mantleHeaders));
             out.add(messagesOverResponses(Cloud.AWS, "mantle", model, mantleHeaders));
         });
         return out;
     }
 
-    private static Deployment claudeOnBedrock(String client, String region, String model) {
+    private static void claudeOnBedrock(List<Deployment> out, String client, String region, String model) {
         String extra = """
                 {"region": "%s", "claude_client": "%s"}""".formatted(region, client);
-        return messages(Cloud.AWS, client, "bedrock", model, Map.of("X-Upstream-Extra-Data", extra));
+        Map<String, String> headers = Map.of("X-Upstream-Extra-Data", extra);
+        out.add(messages(Cloud.AWS, client, "bedrock", model, headers));
+        out.add(responsesOverMessages(Cloud.AWS, client, "bedrock", model, headers));
     }
 
     private static List<Deployment> gcp() {
         String extra = """
                 {"region": "%s", "project": "%s"}"""
                 .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
+        Map<String, String> claudeHeaders = Map.of("X-Upstream-Extra-Data", extra);
         var out = new ArrayList<Deployment>();
-        VERTEX_CLAUDE.forEach(model ->
-                out.add(messages(Cloud.GCP, "adc", "vertexai", model, Map.of("X-Upstream-Extra-Data", extra))));
+        VERTEX_CLAUDE.forEach(model -> {
+            out.add(messages(Cloud.GCP, "adc", "vertexai", model, claudeHeaders));
+            out.add(responsesOverMessages(Cloud.GCP, "adc", "vertexai", model, claudeHeaders));
+        });
         String gptExtra = """
                 {"vendor": "gcp", "region": "%s", "project": "%s"}"""
                 .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
         Map<String, String> gptHeaders = Map.of("X-Upstream-Extra-Data", gptExtra);
         VERTEX_GPT.forEach(model -> {
-            out.add(responses(Cloud.GCP, "adc", model, gptHeaders));
+            out.add(responses(Cloud.GCP, "adc", "openai", model, gptHeaders));
             out.add(messagesOverResponses(Cloud.GCP, "adc", model, gptHeaders));
         });
         return out;
@@ -95,10 +103,11 @@ final class Catalog {
             for (var model : AZURE_CLAUDE) {
                 Map<String, String> headers = azureHeaders(azure.resource() + "/anthropic/v1/messages", auth);
                 out.add(messages(Cloud.AZURE, auth.getKey(), "openai", model, headers));
+                out.add(responsesOverMessages(Cloud.AZURE, auth.getKey(), "openai", model, headers));
             }
             for (var model : AZURE_GPT) {
                 Map<String, String> headers = azureHeaders(azure.resource() + "/openai/v1/responses", auth);
-                out.add(responses(Cloud.AZURE, auth.getKey(), model, headers));
+                out.add(responses(Cloud.AZURE, auth.getKey(), "openai", model, headers));
                 out.add(messagesOverResponses(Cloud.AZURE, auth.getKey(), model, headers));
             }
         }
@@ -119,18 +128,22 @@ final class Catalog {
         return new Deployment(cloud, Api.MESSAGES, via, model, "/compat/" + mount + "/anthropic/v1/messages", h);
     }
 
-    /**
-     * The Messages API of a model that has the Responses API only: the openai mount translates it when the endpoint
-     * is a Responses one. The translation names the deployment in the answer, as DIAL Core tells it to in {@code
-     * X-DIAL-DEPLOYMENT-ID}.
-     */
     private static Deployment messagesOverResponses(Cloud cloud, String via, String model, Map<String, String> h) {
         var headers = new LinkedHashMap<String, String>(h);
         headers.put("X-DIAL-DEPLOYMENT-ID", model);
         return messages(cloud, via + " (translated)", "openai", model, headers);
     }
 
-    private static Deployment responses(Cloud cloud, String via, String model, Map<String, String> headers) {
-        return new Deployment(cloud, Api.RESPONSES, via, model, "/compat/openai/openai/v1/responses", headers);
+    private static Deployment responsesOverMessages(
+            Cloud cloud, String via, String mount, String model, Map<String, String> h) {
+        var headers = new LinkedHashMap<String, String>(h);
+        headers.put("X-DIAL-DEPLOYMENT-ID", model);
+        return responses(cloud, via + " (translated)", mount, model, headers);
+    }
+
+    /** The Responses API of a mount (openai, which passes it through, or vertexai or bedrock, which translate it). */
+    private static Deployment responses(
+            Cloud cloud, String via, String mount, String model, Map<String, String> headers) {
+        return new Deployment(cloud, Api.RESPONSES, via, model, "/compat/" + mount + "/openai/v1/responses", headers);
     }
 }

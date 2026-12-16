@@ -1,0 +1,102 @@
+# The thinking of the answer: what each shape of thinking block becomes.
+{% macro wrapped(thinking, signature) %}'{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"claude-dep","thinking":"{{ thinking }}","signature":"{{ signature }}"}}'{% endmacro %}
+{% macro fails() %}expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "answer, thinking with an empty text has no summary") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: thinking, thinking: '', signature: sig1}]}}}]
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [], encrypted_content: {{ wrapped("", "sig1") }}, status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, thinking with an empty signature is still carried") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: thinking, thinking: Hmm, signature: ''}]}}}]
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [{type: summary_text, text: Hmm}], encrypted_content: {{ wrapped("Hmm", "") }}, status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, the wrapper names the deployment, not the model of the request or of the message") | tojson }}
+mocks: [{response: {json: {model: claude-opus-9, content: !replace [{type: thinking, thinking: Hmm, signature: s}]}}}]
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [{type: summary_text, text: Hmm}], encrypted_content: {{ wrapped("Hmm", "s") }}, status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, the wrapper escapes the quotes and line breaks of the thinking") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: thinking, thinking: "say \"hi\"\nbye", signature: s}]}}}]
+expect:
+  json:
+    output: !replace
+    - type: reasoning
+      id: rs_1_0
+      summary: [{type: summary_text, text: "say \"hi\"\nbye"}]
+      encrypted_content: '{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"claude-dep","thinking":"say \"hi\"\nbye","signature":"s"}}'
+      status: completed
+---
+name: {{ (mode ~ ": " ~ "answer, two thinking blocks are two reasoning items") | tojson }}
+mocks:
+- response:
+    json:
+      content: !replace
+      - {type: thinking, thinking: First, signature: s1}
+      - {type: thinking, thinking: Second, signature: s2}
+      - {type: text, text: Done}
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [{type: summary_text, text: First}], encrypted_content: {{ wrapped("First", "s1") }}, status: completed}
+    - {type: reasoning, id: rs_1_1, summary: [{type: summary_text, text: Second}], encrypted_content: {{ wrapped("Second", "s2") }}, status: completed}
+    - {type: message, id: msg_1_2, role: assistant, status: completed, content: [{type: output_text, text: Done, annotations: []}]}
+---
+name: {{ (mode ~ ": " ~ "answer, thinking and redacted thinking side by side") | tojson }}
+mocks:
+- response:
+    json:
+      content: !replace
+      - {type: redacted_thinking, data: opaque1}
+      - {type: thinking, thinking: Visible, signature: s2}
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [], encrypted_content: '{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"claude-dep","redacted":"opaque1"}}', status: completed}
+    - {type: reasoning, id: rs_1_1, summary: [{type: summary_text, text: Visible}], encrypted_content: {{ wrapped("Visible", "s2") }}, status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, a redacted thinking block with empty data is still carried") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: redacted_thinking, data: ''}]}}}]
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [], encrypted_content: '{"dial_translator_reasoning_wrapper":{"version":1,"interface":"anthropicMessages","model":"claude-dep","redacted":""}}', status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, thinking, text and a tool use in the order of the blocks") | tojson }}
+mocks:
+- response:
+    json:
+      content: !replace
+      - {type: thinking, thinking: T, signature: s}
+      - {type: text, text: Checking}
+      - {type: tool_use, id: toolu_2, name: look, input: {}}
+      stop_reason: tool_use
+expect:
+  json:
+    output: !replace
+    - {type: reasoning, id: rs_1_0, summary: [{type: summary_text, text: T}], encrypted_content: {{ wrapped("T", "s") }}, status: completed}
+    - {type: message, id: msg_1_1, role: assistant, status: completed, content: [{type: output_text, text: Checking, annotations: []}]}
+    - {type: function_call, id: fc_1_2, call_id: toolu_2, name: look, arguments: '{}', status: completed}
+---
+name: {{ (mode ~ ": " ~ "answer, a thinking block without a signature is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: thinking, thinking: Hmm}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a thinking block without a text is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: thinking, signature: s}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a thinking block with a text that is not a string is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: thinking, thinking: 5, signature: s}]}}}]
+{{ fails() }}
+---
+name: {{ (mode ~ ": " ~ "answer, a redacted thinking block without data is not a Message: 500") | tojson }}
+mocks: [{response: {json: {content: !replace [{type: redacted_thinking}]}}}]
+{{ fails() }}

@@ -1,0 +1,6 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+---
+name: {{ (mode ~ ": " ~ "a text stream in two deltas is the whole Responses stream") | tojson }}
+---
+name: {{ (mode ~ ": " ~ "text deltas of the stream add up to the text of the message") | tojson }}
+expect: {sse: {events: !delete , aggregate: [{type: concat, path: delta, equals: Hello}]}}

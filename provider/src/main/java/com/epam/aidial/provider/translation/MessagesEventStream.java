@@ -10,7 +10,6 @@ import com.anthropic.models.messages.RawMessageDeltaEvent;
 import com.anthropic.models.messages.RawMessageStartEvent;
 import com.anthropic.models.messages.RawMessageStopEvent;
 import com.anthropic.models.messages.RawMessageStreamEvent;
-import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.Usage;
 import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.models.responses.Response;
@@ -52,7 +51,7 @@ import org.slf4j.LoggerFactory;
  * <p>A failure of the stream (an event that is not one, an error event, an end without the final event) is an {@code
  * error} event, the response being 200 already.
  */
-final class MessagesEventStream {
+final class MessagesEventStream implements EventTranslator {
 
     private static final Logger log = LoggerFactory.getLogger(MessagesEventStream.class);
 
@@ -79,14 +78,16 @@ final class MessagesEventStream {
         this.names = names;
     }
 
-    List<String> onHeartbeat() {
+    @Override
+    public List<String> onHeartbeat() {
         if (!terminated) {
             out.add(sse("ping", Map.of("type", "ping")));
         }
         return drain();
     }
 
-    List<String> onData(String data) {
+    @Override
+    public List<String> onData(String data) {
         if (terminated) {
             return List.of();
         }
@@ -103,7 +104,8 @@ final class MessagesEventStream {
         return drain();
     }
 
-    List<String> onEnd() {
+    @Override
+    public List<String> onEnd() {
         if (!terminated) {
             log.warn("The Responses API stream ended without a final event");
             error(502, "The Responses API stream ended before the response completed");
@@ -111,7 +113,8 @@ final class MessagesEventStream {
         return drain();
     }
 
-    List<String> onFailure(Throwable cause) {
+    @Override
+    public List<String> onFailure(Throwable cause) {
         if (!terminated) {
             log.error("The Responses API stream failed", cause);
             error(500, "Internal server error");
@@ -399,8 +402,7 @@ final class MessagesEventStream {
         }
         closeBlock();
         terminated = true;
-        StopReason stopReason =
-                MessagesAnswer.stopReason(MessagesAnswer.incompleteReason(response), hasToolCall, isRefusal);
+        var stopReason = StopReasons.toMessages(response, hasToolCall, isRefusal);
         out.add(sse(RawMessageStreamEvent.ofMessageDelta(RawMessageDeltaEvent.builder()
                 .delta(RawMessageDeltaEvent.Delta.builder()
                         .container(Optional.empty())

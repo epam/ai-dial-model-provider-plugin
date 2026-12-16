@@ -1,0 +1,6 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "a tool call streams its argument deltas and is a function_call item",
+    s.start() ~ ", " ~ s.tool_use(0, ["", "{\"city\":", "\"Oslo\"}"]) ~ ", " ~ s.finish("tool_use"),
+    {"type": "collect", "path": "item", "equals": [
+      {"id": "fc_1_0", "type": "function_call", "call_id": "toolu_1", "name": "get_weather", "arguments": "", "status": "in_progress"},
+      {"id": "fc_1_0", "type": "function_call", "call_id": "toolu_1", "name": "get_weather", "arguments": "{\"city\":\"Oslo\"}", "status": "completed"}]}) }}

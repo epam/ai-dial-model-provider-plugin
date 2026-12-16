@@ -1,0 +1,12 @@
+{# The upstream's stamp: the Messages route of the adapter stamps the last block of its request itself (the expiry is its clock's, 1000 + 300); the other modes get the stamp from the mock DIAL Core, which also says which expiry. #}
+{% macro expire() %}{{ "1300" if mode == "adapter" else "4242" }}{% endmacro %}
+{% macro stamp(path) %}
+  response: {headers: {X-Dial-Cache-Breakpoint-Path: {{ path | tojson }}, X-Dial-Cache-Expire-At: {{ expire() | tojson }}}}
+{%- endmacro %}
+{% macro stamped_mock(path) %}
+mocks:
+- request: {json: {$partial: {cache_control: {type: ephemeral}}}}
+{% if mode != "adapter" %}
+{{ stamp(path) }}
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,40 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set started = 'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-x","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":10,"output_tokens":1}}}\n\n' %}
+{% set stopped = 'event: message_stop\ndata: {"type":"message_stop"}\n\n' %}
+{% set whole = s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish() %}
+---
+name: {{ (mode ~ ": " ~ "an upstream that ends its lines with CRLF is read as one that ends them with LF") | tojson }}
+mocks: [{response: {sse: {line_ending: "\r\n"}}}]
+---
+name: {{ (mode ~ ": " ~ "an upstream that ends its lines with CR is read as one that ends them with LF") | tojson }}
+mocks: [{response: {sse: {line_ending: "\r"}}}]
+---
+name: {{ (mode ~ ": " ~ "the id and retry fields of the upstream's events say nothing") | tojson }}
+mocks: [{response: {sse: {events: [{id: "7", retry: 100}, {id: "8"}, {}, {}, {}, {}, {}]}}}]
+{{ s.case(mode, "the event names of the upstream say nothing: the type in the data decides",
+    whole | replace('{"event": "', '{"event": "x_'),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "the event of an upstream with no event name is read by the type in its data",
+    whole | replace('{"event": "message_start", ', '{') | replace('{"event": "content_block_delta", ', '{'),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a [DONE] after message_stop is ignored",
+    whole ~ ', {"data": "[DONE]"}',
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case_body(mode, "the data of an event of several lines is one JSON text: a ping written in two lines is a ping",
+    s.start() ~ ', {"data": "{\\"type\\":\\n\\"ping\\"}"}, ' ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    "(?s)^event: response\\.created\\n" ~ s.line ~ "event: response\\.in_progress\\n" ~ s.line ~ ": ping\\n\\nevent: response\\.output_item\\.added\\n") }}
+{{ s.case(mode, "a text delta larger than a transport chunk arrives whole",
+    s.start() ~ ", " ~ s.text(0, ["x" * 100000]) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output.0.content.0.text", "equals": "x" * 100000}) }}
+---
+name: {{ (mode ~ ": " ~ "a stream written by hand, with LF only and no event names is read") | tojson }}
+mocks: [{response: {body: {{ (started ~ 'data: {"type":"ping"}\n\n' ~ stopped) | tojson }}}}]
+expect: {sse: {events: !delete , aggregate: [{type: types, equals: [response.created, response.in_progress, response.completed]}]}}
+---
+name: {{ (mode ~ ": " ~ "a message_stop with no empty line after it is an incomplete event: the stream ends without it") | tojson }}
+mocks: [{response: {body: {{ (started ~ stopped | trim) | tojson }}}}]
+expect: {sse: {events: !delete , aggregate: [{type: types, equals: [response.created, response.in_progress, response.failed]}]}}
+---
+name: {{ (mode ~ ": " ~ "a stream whose last line is cut in the middle ends without message_stop") | tojson }}
+mocks: [{response: {body: {{ (started ~ 'event: message_stop\ndata: {"type":"mess') | tojson }}}}]
+expect: {sse: {events: !delete , aggregate: [{type: types, equals: [response.created, response.in_progress, response.failed]}]}}

@@ -1,0 +1,211 @@
+---
+name: "adapter: input_tokens: the default exchange counts exactly the translated request"
+mocks:
+- request:
+    json: !replace {model: claude-x, messages: [{role: user, content: [{type: text, text: hi}]}]}
+
+---
+name: "adapter: input_tokens: the unversioned base is the same"
+request: {path: /openai/responses/input_tokens}
+
+---
+name: "adapter: input_tokens: no cache_control is sent"
+mocks: [{request: {json: {$partial: {cache_control: {$absent: true}}}}}]
+
+---
+name: "adapter: input_tokens: max_output_tokens is not needed, and when sent it is not sent on"
+request: {json: {max_output_tokens: 50}}
+mocks: [{request: {json: {$partial: {max_tokens: {$absent: true}}}}}]
+
+---
+name: "adapter: input_tokens: stream of the request is not sent on"
+request: {json: {stream: true}}
+mocks: [{request: {json: {$partial: {stream: {$absent: true}}}}}]
+
+---
+name: "adapter: input_tokens: temperature of the request is not sent on"
+request: {json: {temperature: 0.5}}
+mocks: [{request: {json: {$partial: {temperature: {$absent: true}}}}}]
+
+---
+name: "adapter: input_tokens: metadata of the request is not sent on"
+request: {json: {metadata: {a: b}}}
+mocks: [{request: {json: {$partial: {metadata: {$absent: true}}}}}]
+
+---
+name: "adapter: input_tokens: instructions are the system prompt"
+request: {json: {instructions: Be brief}}
+mocks: [{request: {json: {$partial: {system: Be brief}}}}]
+
+---
+name: "adapter: input_tokens: a developer message is the system prompt"
+request: {json: {input: [{role: developer, content: Be brief}, {role: user, content: hi}]}}
+mocks: [{request: {json: {$partial: {system: Be brief}}}}]
+
+---
+name: "adapter: input_tokens: a conversation is the messages"
+request: {json: {input: [{role: user, content: a}, {role: assistant, content: b}, {role: user, content: c}]}}
+mocks:
+- request:
+    json:
+      $partial:
+        messages:
+        - {role: user, content: [{type: text, text: a}]}
+        - {role: assistant, content: [{type: text, text: b}]}
+        - {role: user, content: [{type: text, text: c}]}
+
+---
+name: "adapter: input_tokens: tools and their choice are counted"
+request: {json: {tools: [{type: function, name: f, description: d, parameters: {type: object, properties: {x: {type: string}}}}], tool_choice: required}}
+mocks:
+- request:
+    json:
+      $partial:
+        tools: [{name: f, description: d, input_schema: {type: object, properties: {x: {type: string}}}}]
+        tool_choice: {type: any}
+
+---
+name: "adapter: input_tokens: a tool call and its output are counted"
+request: {json: {input: [{role: user, content: hi}, {type: function_call, call_id: c1, name: f, arguments: '{}'}, {type: function_call_output, call_id: c1, output: ok}]}}
+mocks:
+- request:
+    json:
+      $partial:
+        messages:
+        - {role: user, content: [{type: text, text: hi}]}
+        - {role: assistant, content: [{type: tool_use, id: c1, name: f, input: {}}]}
+        - {role: user, content: [{type: tool_result, tool_use_id: c1, content: ok}]}
+
+---
+name: "adapter: input_tokens: reasoning is counted as thinking and output_config"
+request: {json: {reasoning: {effort: medium}}}
+mocks: [{request: {json: {$partial: {thinking: {type: adaptive, display: omitted}, output_config: {effort: medium}}}}}]
+
+---
+name: "adapter: input_tokens: a max_output_tokens that is small does not stop the thinking from being counted"
+request: {json: {max_output_tokens: 10, reasoning: {effort: low}}}
+mocks: [{request: {json: {$partial: {thinking: {type: adaptive, display: omitted}, output_config: {effort: low}}}}}]
+
+---
+name: "adapter: input_tokens: the count is passed as it is, a large one too"
+mocks: [{response: {json: !replace {input_tokens: 5000000000}}}]
+expect: {json: !replace {object: response.input_tokens, input_tokens: 5000000000}}
+
+---
+name: "adapter: input_tokens: an error of the upstream, 400, is the OpenAI error"
+mocks:
+- response:
+    status: 400
+    json: !replace {type: error, error: {type: some_type, message: message of 400}}
+expect:
+  status: 400
+  json: !replace {error: {message: message of 400, type: invalid_request_error, param: null, code: null}}
+
+---
+name: "adapter: input_tokens: an error of the upstream, 401, is the OpenAI error"
+mocks:
+- response:
+    status: 401
+    json: !replace {type: error, error: {type: some_type, message: message of 401}}
+expect:
+  status: 401
+  json: !replace {error: {message: message of 401, type: authentication_error, param: null, code: invalid_api_key}}
+
+---
+name: "adapter: input_tokens: an error of the upstream, 429, is the OpenAI error"
+mocks:
+- response:
+    status: 429
+    headers: {Retry-After: '7'}
+    json: !replace {type: error, error: {type: some_type, message: message of 429}}
+expect:
+  status: 429
+  headers: {retry-after: '7'}
+  json: !replace {error: {message: message of 429, type: rate_limit_error, param: null, code: rate_limit_exceeded}}
+
+---
+name: "adapter: input_tokens: an error of the upstream, 529, is the OpenAI error"
+mocks:
+- response:
+    status: 529
+    json: !replace {type: error, error: {type: some_type, message: message of 529}}
+expect:
+  status: 529
+  json: !replace {error: {message: message of 529, type: server_error, param: null, code: null}}
+
+---
+name: "adapter: input_tokens: a prompt that is too long is a context length error"
+mocks:
+- response:
+    status: 400
+    json: !replace {type: error, error: {type: invalid_request_error, message: 'prompt is too long: 9 tokens > 1 maximum'}}
+expect:
+  status: 400
+  json: !replace {error: {message: 'prompt is too long: 9 tokens > 1 maximum', type: invalid_request_error, param: null, code: context_length_exceeded}}
+
+---
+name: "adapter: input_tokens: an error of the upstream that is not JSON is the message"
+mocks: [{response: {status: 502, headers: {Content-Type: text/plain}, body: bad gateway, json: !delete }}]
+expect: {status: 502, json: !replace {error: {message: bad gateway, type: server_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: an error of the upstream without a body has the default message"
+mocks: [{response: {status: 500, body: '', json: !delete }}]
+expect: {status: 500, json: !replace {error: {message: The Messages API handler answered 500, type: server_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: an answer that is not JSON is a 500"
+mocks: [{response: {headers: {Content-Type: text/plain}, body: nope, json: !delete }}]
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: an empty answer is a 500"
+mocks: [{response: {body: '', json: !delete }}]
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: an answer without a count is a 500"
+mocks: [{response: {json: !replace {type: message}}}]
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: an answer whose count is null is a 500"
+mocks: [{response: {json: !replace {input_tokens: null}}}]
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: a request that is not JSON is a 400"
+request: {json: !delete , body: '{"model":'}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: '^The request body is not valid JSON: '}, type: invalid_request_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: a model that is missing is a 400"
+request: {json: !replace {input: hi}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: 'model: Field required', type: invalid_request_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: a model of the wrong type is a 400"
+request: {json: !replace {model: 5, input: hi}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: 'model: must be a string', type: invalid_request_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: an input that is missing is a 400"
+request: {json: !replace {model: claude-x}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$type: string}, type: invalid_request_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: a previous_response_id is a 400"
+request: {json: {previous_response_id: resp_1}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$type: string}, type: invalid_request_error, param: null, code: null}}}
+
+---
+name: "adapter: input_tokens: a tool the Messages API has no counterpart of is a 400"
+request: {json: {tools: [{type: image_generation}]}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: 'image_generation'}, type: invalid_request_error, param: null, code: null}}}
+

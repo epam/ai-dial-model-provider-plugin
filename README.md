@@ -33,9 +33,10 @@ Which model and API each cloud serves (a cell links to its configuration):
 | Alibaba Cloud | — | [✅ Qwen](#openai) | [✅ translated](#auto-translation) |
 
 Requests go upstream as they are. Only the model name in the URL, the provider's version field, the credentials and
-unsupported beta flags change. The one exception: a model that only speaks the OpenAI Responses API can also be called
-with the Anthropic Messages API, which the plugin
-[translates](#anthropic-messages-api-to-openai-responses-api).
+unsupported beta flags change. The one exception: a model that only speaks one of the two APIs can also be called with
+the other, which the plugin translates: the Anthropic Messages API for a
+[Responses model](#anthropic-messages-api-to-openai-responses-api), the OpenAI Responses API for a
+[Messages model](#openai-responses-api-to-anthropic-messages-api).
 
 > [!WARNING]
 > Preview. Not yet proven in production. Settings, packaging and DIAL Core's plugin API may change between releases.
@@ -50,6 +51,7 @@ with the Anthropic Messages API, which the plugin
     - [Shared settings](#shared-settings)
   - [Translators](#translators)
     - [Anthropic Messages API to OpenAI Responses API](#anthropic-messages-api-to-openai-responses-api)
+    - [OpenAI Responses API to Anthropic Messages API](#openai-responses-api-to-anthropic-messages-api)
 - [Deployment](#deployment)
   - [Image](#image)
   - [Plugin entries](#plugin-entries)
@@ -570,8 +572,8 @@ chain, whatever the `extraData` says.
 
 </details>
 
-A model whose upstream speaks only the Responses API can serve the Messages API too: see
-[translators](#anthropic-messages-api-to-openai-responses-api).
+A model whose upstream speaks only the Responses API can serve the Messages API too, and one whose upstream speaks only
+the Messages API can serve the Responses API: see [translators](#translators).
 
 ##### GPT on Vertex AI
 
@@ -729,7 +731,7 @@ How settings are read:
 ### Translators
 
 An entry of the `translator` plugin converts the requests of a DIAL Core translator to another API and calls DIAL Core
-back, in its own process, for the deployment's own API. It has one setting, the `direction` of the translation.
+back, in its own process, for the deployment's own API. Its `direction` setting says which translation it does.
 
 #### Anthropic Messages API to OpenAI Responses API
 
@@ -783,7 +785,7 @@ the `openai` entry and the upstream gives it the Responses URL:
 DIAL Core's own _translator_ contract: the model's Messages interface is a translator, and the Responses call goes to
 DIAL Core itself (the model is the deployment `out`). Three pieces:
 
-1. The plugin entry, with the one `direction` there is:
+1. The plugin entry, with the `direction` `anthropicMessagesToOpenaiResponses`:
 
    <details>
    <summary>DIAL Core config: translator plugin entry (Messages API to Responses API)</summary>
@@ -863,6 +865,93 @@ DIAL Core itself (the model is the deployment `out`). Three pieces:
 The standalone service serves the same at `POST /openaiResponses/anthropic/v1/messages`, as a translator whose `baseUrl`
 is `<this service>/openaiResponses`; it calls `<DIAL_URL>openai/v1/responses` with the caller's key.
 
+#### OpenAI Responses API to Anthropic Messages API
+
+The other way round: a model whose upstream speaks only the Anthropic Messages API (Claude on Azure AI Foundry or on the
+Anthropic API) can be called with the OpenAI Responses API, so that a client such as Codex or the OpenAI SDKs works with
+it. The request, the answer and the stream are translated. Nothing is stored: a response cannot be retrieved or
+continued (`previous_response_id`). Only function tools and the web search are translated, the other tools of the
+Responses API are a `400`. What is translated, how thinking is carried between turns, and every failure are in
+[docs/responses-to-messages-translation.md](docs/responses-to-messages-translation.md).
+
+##### Auto translation
+
+There is nothing to declare. The `openai` adapter looks at the `endpoint` of the upstream's `openaiResponses`
+interface on each Responses request: one with `/v1/messages` in it is translated, one ending in `/responses` is passed
+through. The `vertexai` and `bedrock` adapters, whose upstream always speaks the Messages API, translate every
+Responses request. So a Messages deployment serves the Responses API as well, once its `openaiResponses` interface
+points at the `openai` entry and the upstream gives it the Messages URL:
+
+<details>
+<summary>DIAL Core config: Claude on Azure AI Foundry, Messages API + Responses API (translated by the plugin), API key</summary>
+
+```json
+{
+  "models": {
+    "claude-sonnet-foundry": {
+      "type": "chat",
+      "displayName": "Claude Sonnet (Azure AI Foundry)",
+      "overrideName": "claude-sonnet-5-5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "anthropicMessages": {},
+        "openaiResponses": {}
+      },
+      "upstreams": [
+        {
+          "id": "foundry",
+          "interfaces": {
+            "anthropicMessages": { "endpoint": "https://contoso.services.ai.azure.com/anthropic/v1/messages" },
+            "openaiResponses": { "endpoint": "https://contoso.services.ai.azure.com/anthropic/v1/messages" }
+          },
+          "key": "<Azure AI Foundry API key>"
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+##### Manual translation
+
+DIAL Core's own _translator_ contract: the model's Responses interface is a translator, and the Messages call goes to
+DIAL Core itself (the model is the deployment `out`). The pieces are those of the
+[Messages translation](#manual-translation), with the `direction` `openaiResponsesToAnthropicMessages` and one more
+setting, **`MAX_OUTPUT_TOKENS`, required**: the `max_tokens` of a request that sets no `max_output_tokens` (Anthropic
+requires one).
+
+<details>
+<summary>DIAL Core config: translator plugin entry and translator (Responses API to Messages API)</summary>
+
+```json
+{
+  "plugins": {
+    "responses-to-anthropic": {
+      "pluginId": "translator",
+      "settings": { "direction": "openaiResponsesToAnthropicMessages", "MAX_OUTPUT_TOKENS": 32000 }
+    }
+  },
+  "translators": {
+    "openaiResponsesToAnthropicMessages": {
+      "in": "openaiResponses",
+      "out": "anthropicMessages",
+      "baseUrl": "dial-plugin://responses-to-anthropic"
+    }
+  }
+}
+```
+
+</details>
+
+The model's `openaiResponses` interface is `{ "mode": "translator", "translator": "openaiResponsesToAnthropicMessages" }`,
+beside its pass-through `anthropicMessages` interface.
+
+The standalone service serves the same at `POST /anthropicMessages/openai/v1/responses`, as a translator whose `baseUrl`
+is `<this service>/anthropicMessages`; it calls `<DIAL_URL>anthropic/v1/messages` with the caller's key, and has no
+default for `max_output_tokens`.
+
 ## Deployment
 
 Needs a DIAL Core version with the
@@ -924,10 +1013,14 @@ core:
 - A missing or wrong upstream setting (endpoint, key) answers `502`.
 - Upstream calls are not retried. Redirects are not followed.
 - The Messages API for a Responses model: `count_tokens` is `404`; `cache_control` is ignored (no `prompt_cache_key` is
-  sent: only DIAL Core's cache affinity headers are carried over); `top_k`, `stop_sequences` and a few more parameters
+  sent: only DIAL Core's cache affinity headers are carried over); `stop_sequences` and a few more parameters
   are dropped; a web search's `blocked_domains` is dropped, so the search is not restricted; a `thinking` block that
   this plugin did not sign (another model's, or without its signature) is dropped with its text. See the
   [translation docs](docs/messages-to-responses-translation.md).
+- The Responses API for a Messages model: nothing is stored (no `previous_response_id`, no retrieval); only function
+  tools and the web search are translated (any other tool is a `400`); a `reasoning` item that this plugin did not wrap
+  is dropped with its summary; prompt caching is always requested. See the
+  [translation docs](docs/responses-to-messages-translation.md).
 
 ## Development
 
@@ -978,7 +1071,9 @@ Paths served. Everything else answers `404 {"detail":"Not Found"}`:
 | `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages` | Messages API, streamed or whole |
 | `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages/count_tokens` | Token counts (`404` on Bedrock invoke-model) |
 | `POST /compat/openai/openai/v1/responses` | Responses API: create, streamed or whole |
+| `POST /compat/{vertexai,bedrock}/openai/v1/responses` | Responses API over their Messages API |
 | `POST /openaiResponses/anthropic/v1/messages` | Messages API over DIAL Core's Responses API |
+| `POST /anthropicMessages/openai/v1/responses` | Responses API over DIAL Core's Messages API |
 | `POST …/responses/input_tokens` | Input token count |
 | `GET`, `DELETE …/responses/{id}`, `POST …/responses/{id}/cancel` | Retrieve, delete, cancel |
 | `GET /health` | Health check |

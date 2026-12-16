@@ -1,0 +1,43 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro unsupported(type) %}{{ invalid("Tool of type " ~ type ~ " is not supported: the Messages API has no counterpart of it.") }}{% endmacro %}
+{% macro fn(name="f", extra="") %}{type: function, name: {{ name | tojson }}, parameters: {type: object, properties: {a: {type: string}}, required: [a]}, strict: false{{ extra }}}{% endmacro %}
+{% macro tool(name="f") %}{name: {{ name | tojson }}, input_schema: {type: object, properties: {a: {type: string}}, required: [a]}}{% endmacro %}
+{% macro search(extra="") %}{type: web_search_20250305, name: web_search{{ extra }}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "a function is a custom tool") | tojson }}
+request: {json: {tools: [{{ fn("f", ", description: Look up") }}]}}
+mocks: [{request: {json: {tools: [{{ tool("f")[:-1] }}, description: Look up}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a function with null parameters has an empty object schema") | tojson }}
+request: {json: {tools: [{type: function, name: f, parameters: null, strict: false}]}}
+mocks: [{request: {json: {tools: [{name: f, input_schema: {type: object, properties: {}}}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "a tool of a namespace is a function of the flattened name") | tojson }}
+request:
+  json:
+    tools:
+    - type: namespace
+      name: crm
+      description: Customers
+      tools:
+      - {{ fn("lookup") }}
+      - {{ fn("update") }}
+mocks: [{request: {json: {tools: [{{ tool("crm__lookup") }}, {{ tool("crm__update") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "the allowed domains of a web search are kept") | tojson }}
+request: {json: {tools: [{type: web_search, filters: {allowed_domains: [example.com, example.org]}}]}}
+mocks: [{request: {json: {tools: [{{ search(", allowed_domains: [example.com, example.org]") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "max_tool_calls is the max_uses of the only web search") | tojson }}
+request: {json: {max_tool_calls: 3, tools: [{type: web_search}]}}
+mocks: [{request: {json: {tools: [{{ search(", max_uses: 3") }}]}}}]
+expect: {json: {tools: !ref request.json.tools}}
+---
+name: {{ (mode ~ ": " ~ "an unsupported tool among supported ones is refused") | tojson }}
+request: {json: {tools: [{{ fn("a") }}, {type: file_search, vector_store_ids: [vs_1]}, {type: web_search}]}}
+mocks: []
+expect: {{ unsupported("file_search") }}

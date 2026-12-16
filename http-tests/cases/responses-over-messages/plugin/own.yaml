@@ -1,0 +1,21 @@
+# What only the plugin does: it calls DIAL Core through its host, and answers the paths DIAL Core calls it at.
+---
+name: "plugin: a host that cannot call is a 502 in the OpenAI error body"
+server: {env: {DIAL_URL: 'http://127.0.0.1:1'}}
+mocks: []
+expect: {status: 502, json: !replace {error: {message: Failed to reach DIAL Core, type: server_error, param: null, code: null}}}
+---
+name: "plugin: input_tokens is not served"
+request: {path: /openai/v1/responses/input_tokens}
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+---
+name: "plugin: an unknown path is an unknown endpoint"
+request: {path: /openai/v1/chat/completions}
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+---
+name: "plugin: the Messages API path is not served by the Responses translator"
+request: {path: /anthropic/v1/messages}
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}

@@ -1,0 +1,26 @@
+{% set errors = [[400, "invalid_request_error"], [401, "authentication_error"], [403, "permission_error"], [404, "not_found_error"], [413, "request_too_large"], [429, "rate_limit_error"], [500, "api_error"], [529, "overloaded_error"]] %}
+{% for status, type in errors %}
+{% set too_big = status == 413 %}
+{% for streamed in [false, true] %}
+---
+name: {{ ("roundtrip messages: an error " ~ status ~ (" of a stream" if streamed else "") ~ (" comes back as a prompt that is too long" if too_big else " comes back the same")) | tojson }}
+request: {json: {stream: {{ streamed | tojson }}}}
+mocks:
+- request: {json: {stream: {{ streamed | tojson }}}}
+  response:
+    status: {{ status }}
+    headers: {Content-Type: application/json, Retry-After: "7"}
+    json: !replace {type: error, error: {type: {{ type }}, message: The message of the upstream}}
+expect:
+  status: {{ 400 if too_big else status }}
+  headers: {content-type: application/json, retry-after: "7"}
+  json: !replace {type: error, error: {type: {{ "invalid_request_error" if too_big else type }}, message: {{ ("prompt is too long: The message of the upstream" if too_big else "The message of the upstream") | tojson }}}}
+{% endfor %}
+{% endfor %}
+---
+name: "roundtrip messages: the headers of the upstream come back"
+mocks:
+- response:
+    headers: {Content-Type: application/json, request-id: req_1, anthropic-ratelimit-requests-remaining: "9"}
+expect:
+  headers: {request-id: req_1, anthropic-ratelimit-requests-remaining: "9"}

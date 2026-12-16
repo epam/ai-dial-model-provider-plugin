@@ -1,0 +1,62 @@
+{% import "responses-over-messages/_scenarios/cache/_macros.j2" as c with context %}
+# The upstream names where its cache ends anywhere in the Messages body (its tools, its system, a block of a message),
+# which only the mock DIAL Core of the service and plugin modes can say: the Messages route of the adapter always stamps
+# the last block of its request. Each case: the Responses request, the Messages path the upstream stamps, and the path
+# in the Responses body the client gets, or none (the path names nothing of the request: nothing is told, expiry
+# included).
+{% set text = {"type": "message", "role": "user", "content": "hi"} %}
+{% set call = {"type": "function_call", "call_id": "c1", "name": "f", "arguments": "{}"} %}
+{% set output = {"type": "function_call_output", "call_id": "c1", "output": "ok"} %}
+{% set fn = {"type": "function", "name": "f", "parameters": {"type": "object", "properties": {}}} %}
+{% set cases = [
+  ["system[0] is the instructions", {"instructions": "Be brief"}, "prefix.body.system[0]", "prefix.body.instructions[0]"],
+  ["system[1] is the leading system message after the instructions", {"instructions": "Be brief", "input": [{"role": "system", "content": "s"}, text]}, "prefix.body.system[1]", "prefix.body.input[0]"],
+  ["system[0] is the leading system message without instructions", {"input": [{"role": "system", "content": "s"}, text]}, "prefix.body.system[0]", "prefix.body.input[0]"],
+  ["a later developer message is the second block of the user turn", {"input": [text, {"role": "developer", "content": "s"}]}, "prefix.body.messages[0].content[1]", "prefix.body.input[1]"],
+  ["tools[0]", {"tools": [fn]}, "prefix.body.tools[0]", "prefix.body.tools[0]"],
+  ["tools[1] of two", {"tools": [fn, dict(fn, name="g")]}, "prefix.body.tools[1]", "prefix.body.tools[1]"],
+  ["tools[2] with a second web search dropped ahead is the tool 3 of the request", {"tools": [fn, {"type": "web_search"}, {"type": "web_search"}, dict(fn, name="g")]}, "prefix.body.tools[2]", "prefix.body.tools[3]"],
+  ["tools[1] before a dropped web search is the tool 1", {"tools": [fn, {"type": "web_search"}, {"type": "web_search"}, dict(fn, name="g")]}, "prefix.body.tools[1]", "prefix.body.tools[1]"],
+  ["tools[1] of a namespace flattened to two functions is the tool 0", {"tools": [{"type": "namespace", "name": "ns", "description": "d", "tools": [fn, dict(fn, name="g")]}, dict(fn, name="h")]}, "prefix.body.tools[1]", "prefix.body.tools[0]"],
+  ["tools[2] after a namespace flattened to two functions is the tool 1", {"tools": [{"type": "namespace", "name": "ns", "description": "d", "tools": [fn, dict(fn, name="g")]}, dict(fn, name="h")]}, "prefix.body.tools[2]", "prefix.body.tools[1]"],
+  ["a block of the first of three parts", {"input": [{"role": "user", "content": [{"type": "input_text", "text": "a"}, {"type": "input_text", "text": "b"}, {"type": "input_text", "text": "c"}]}, {"role": "assistant", "content": "x"}]}, "prefix.body.messages[0].content[1]", "prefix.body.input[0]"],
+  ["a block of a message that is not the last", {"input": [{"role": "user", "content": "a"}, {"role": "assistant", "content": "b"}, {"role": "user", "content": "c"}]}, "prefix.body.messages[1].content[0]", "prefix.body.input[1]"],
+  ["a tool result goes first in its turn", {"input": [text, call, {"role": "user", "content": "go"}, output]}, "prefix.body.messages[2].content[0]", "prefix.body.input[3]"],
+  ["a path that is not an item the request has: no message", {}, "prefix.body.messages[9].content[0]", None],
+  ["a path of a tool the request has not (no tools)", {}, "prefix.body.tools[0]", None],
+  ["a path of a tool the request has not (beyond them)", {"tools": [fn]}, "prefix.body.tools[1]", None],
+  ["a path of a system block the request has not (no system)", {}, "prefix.body.system[0]", None],
+  ["a path of the Responses body is no path of the Messages body", {}, "prefix.body.input[0]", None],
+  ["a path that is none", {}, "garbage", None],
+] %}
+{% for name, request, path, expected in cases %}
+---
+name: {{ (mode ~ ": stamped " ~ path ~ ", " ~ name) | tojson }}
+request:
+  headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.input[0]'}
+  json: {{ request | tojson }}
+{{ c.stamped_mock(path) }}
+{% if expected %}
+expect: {headers: {x-dial-cache-breakpoint-path: {{ expected | tojson }}, x-dial-cache-expire-at: {{ c.expire() | tojson }}}, json: !delete }
+{% else %}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}, json: !delete }
+{% endif %}
+{% endfor %}
+---
+name: {{ (mode ~ ": a stamp without an expiry is told without one") | tojson }}
+request: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.input[0]'}}
+mocks:
+- response: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.messages[0].content[0]'}}
+expect: {headers: {x-dial-cache-breakpoint-path: 'prefix.body.input[0]', x-dial-cache-expire-at: {$absent: true}}}
+---
+name: {{ (mode ~ ": an expiry without a stamp is not told") | tojson }}
+request: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.input[0]'}}
+mocks:
+- response: {headers: {X-Dial-Cache-Expire-At: '4242'}}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}
+---
+name: {{ (mode ~ ": the expiry of the upstream is told as it is") | tojson }}
+request: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.input[0]'}}
+mocks:
+- response: {headers: {X-Dial-Cache-Breakpoint-Path: 'prefix.body.messages[0].content[0]', X-Dial-Cache-Expire-At: '1700000000'}}
+expect: {headers: {x-dial-cache-breakpoint-path: 'prefix.body.input[0]', x-dial-cache-expire-at: '1700000000'}}

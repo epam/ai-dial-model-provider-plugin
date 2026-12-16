@@ -1,0 +1,32 @@
+# What every stream case inherits: the plainest stream, "Hello" in two deltas, as the Messages stream of the upstream
+# and the Responses stream the client gets. A case changes the upstream's events and the events the client gets.
+request: {json: {stream: true}}
+mocks:
+- request: {json: {stream: true}}
+  response:
+    status: 200
+    headers: {Content-Type: text/event-stream}
+    sse:
+      events:
+      - {event: message_start, json: {type: message_start, message: {id: msg_1, type: message, role: assistant, model: claude-x, content: [], stop_reason: null, stop_sequence: null, usage: {input_tokens: 10, output_tokens: 1}}}}
+      - {event: content_block_start, json: {type: content_block_start, index: 0, content_block: {type: text, text: ''}}}
+      - {event: content_block_delta, json: {type: content_block_delta, index: 0, delta: {type: text_delta, text: Hel}}}
+      - {event: content_block_delta, json: {type: content_block_delta, index: 0, delta: {type: text_delta, text: lo}}}
+      - {event: content_block_stop, json: {type: content_block_stop, index: 0}}
+      - {event: message_delta, json: {type: message_delta, delta: {stop_reason: end_turn, stop_sequence: null}, usage: {output_tokens: 2}}}
+      - {event: message_stop, json: {type: message_stop}}
+expect:
+  status: 200
+  headers: {content-type: {$regex: '^text/event-stream'}}
+  sse:
+    events:
+    - {event: response.created, json: {type: response.created, sequence_number: 0, response: {id: msg_1, object: response, created_at: {$type: number}, error: null, incomplete_details: null, instructions: null, max_output_tokens: 100, metadata: null, model: claude-dep, parallel_tool_calls: true, temperature: null, tool_choice: auto, tools: [], top_p: null, access_programs: null, status: in_progress, output: []}}}
+    - {event: response.in_progress, json: {type: response.in_progress, sequence_number: 1, response: {id: msg_1, object: response, created_at: {$type: number}, error: null, incomplete_details: null, instructions: null, max_output_tokens: 100, metadata: null, model: claude-dep, parallel_tool_calls: true, temperature: null, tool_choice: auto, tools: [], top_p: null, access_programs: null, status: in_progress, output: []}}}
+    - {event: response.output_item.added, json: {type: response.output_item.added, sequence_number: 2, output_index: 0, item: {id: msg_1_0, type: message, role: assistant, status: in_progress, content: []}}}
+    - {event: response.content_part.added, json: {type: response.content_part.added, sequence_number: 3, item_id: msg_1_0, output_index: 0, content_index: 0, part: {type: output_text, text: '', annotations: []}}}
+    - {event: response.output_text.delta, json: {type: response.output_text.delta, sequence_number: 4, item_id: msg_1_0, output_index: 0, content_index: 0, delta: Hel, logprobs: []}}
+    - {event: response.output_text.delta, json: {type: response.output_text.delta, sequence_number: 5, item_id: msg_1_0, output_index: 0, content_index: 0, delta: lo, logprobs: []}}
+    - {event: response.output_text.done, json: {type: response.output_text.done, sequence_number: 6, item_id: msg_1_0, output_index: 0, content_index: 0, text: Hello, logprobs: []}}
+    - {event: response.content_part.done, json: {type: response.content_part.done, sequence_number: 7, item_id: msg_1_0, output_index: 0, content_index: 0, part: {type: output_text, text: Hello, annotations: []}}}
+    - {event: response.output_item.done, json: {type: response.output_item.done, sequence_number: 8, output_index: 0, item: {id: msg_1_0, type: message, role: assistant, status: completed, content: [{type: output_text, text: Hello, annotations: []}]}}}
+    - {event: response.completed, json: {type: response.completed, sequence_number: 9, response: {id: msg_1, object: response, created_at: {$type: number}, error: null, incomplete_details: null, instructions: null, max_output_tokens: 100, metadata: null, model: claude-dep, parallel_tool_calls: true, temperature: null, tool_choice: auto, tools: [], top_p: null, access_programs: null, status: completed, output: [{id: msg_1_0, type: message, role: assistant, status: completed, content: [{type: output_text, text: Hello, annotations: []}]}], usage: {input_tokens: 10, input_tokens_details: {cached_tokens: 0, cache_write_tokens: 0}, output_tokens: 2, output_tokens_details: {reasoning_tokens: 0}, total_tokens: 12}}}}

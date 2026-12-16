@@ -1,0 +1,160 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set a = s.text(0, ["partial"]) %}
+{% set internal = "Internal server error" %}
+{% for type, code in [["rate_limit_error", "rate_limit_exceeded"], ["invalid_request_error", "invalid_request_error"], ["overloaded_error", "server_error"], ["api_error", "server_error"], ["timeout_error", "server_error"], ["authentication_error", "server_error"], ["something_new", "server_error"]] %}
+---
+name: {{ (mode ~ ": " ~ "an error event of type " ~ type ~ " is a failed response with the code " ~ code) | tojson }}
+mocks: [{response: {sse: {events: !replace [{{ s.start() }}, {{ a }}, {{ s.error(type, "oops") }}]}}}]
+expect: {sse: {events: !delete , aggregate: [{{ s.last_failed(code, "oops") }}]}}
+{% endfor %}
+{{ s.case(mode, "an error event is one failed response, nothing is said after it",
+    s.start() ~ ", " ~ s.error() ~ ", " ~ a ~ ", " ~ s.finish() ~ ", " ~ s.error("api_error", "again"),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "an error event after a text is a failed response with what was said, the item done",
+    s.start() ~ ", " ~ a ~ ", " ~ s.error(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.failed"]}) }}
+{{ s.case(mode, "a failed response holds the partial output",
+    s.start() ~ ", " ~ a ~ ", " ~ s.error(),
+    {"type": "last_value", "path": "response.output.0.content.0.text", "equals": "partial"}) }}
+{{ s.case(mode, "an error event in the middle of a text leaves its item as it was, in progress",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "cut"}) ~ ", " ~ s.error(),
+    {"type": "last_value", "path": "response.output.0.status", "equals": "in_progress"}) }}
+{{ s.case(mode, "an error event with no message has a message of its own",
+    s.start() ~ ", " ~ s.ev("error", {"type": "error", "error": {"type": "api_error"}}),
+    {"type": "last_event", "equals": {"event": "response.failed", "json": {"$partial": {"response": {"$partial": {"error": {"code": "server_error", "message": "The Messages API has failed"}}}}}}}) }}
+{{ s.case(mode, "an error event with no error is a server error with a message of its own",
+    s.start() ~ ", " ~ s.ev("error", {"type": "error"}),
+    {"type": "last_event", "equals": {"event": "response.failed", "json": {"$partial": {"response": {"$partial": {"error": {"code": "server_error", "message": "The Messages API has failed"}}}}}}}) }}
+{{ s.case(mode, "an error event before message_start is a failed response after response.created",
+    s.error("rate_limit_error", "slow down"),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "an error event before message_start still has its code",
+    s.error("rate_limit_error", "slow down"),
+    s.last_failed("rate_limit_exceeded", "slow down")) }}
+{{ s.case(mode, "a stream that ends without message_stop says one failure and no completion",
+    s.start() ~ ", " ~ a ~ ", " ~ s.message_delta(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.failed"]}) }}
+{{ s.case(mode, "a stream with no events at all is a failed response after response.created",
+    "",
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "a stream of a ping only is a failed response after response.created",
+    s.ping(),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "a failed response before message_start has an id of its own",
+    "",
+    {"type": "last_value", "path": "response.id", "equals": {"$type": "string"}}) }}
+{{ s.case(mode, "an event with no type is a failed response",
+    s.start() ~ ", " ~ '{"json": {"index": 0}}' ~ ", " ~ a ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "an event with an empty data is a failed response",
+    s.start() ~ ", " ~ '{"event": "content_block_start", "data": ""}' ~ ", " ~ a ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "an event whose data is a JSON array is a failed response",
+    s.start() ~ ", " ~ '{"data": "[]"}' ~ ", " ~ a ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "an event whose data is JSON null is a failed response",
+    s.start() ~ ", " ~ '{"data": "null"}' ~ ", " ~ a ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "an event whose type is not a text is a failed response",
+    s.start() ~ ", " ~ '{"json": {"type": 5}}' ~ ", " ~ a ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "nothing is said after a malformed event",
+    s.start() ~ ", " ~ '{"data": "not json"}' ~ ", " ~ a ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "a malformed event before message_start is a failed response after response.created",
+    '{"data": "not json"}' ~ ", " ~ s.start() ~ ", " ~ a ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "a malformed event never tells its cause to the client",
+    s.start() ~ ", " ~ '{"data": "secret detail, not json"}',
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "an unknown event type is skipped",
+    s.start() ~ ", " ~ s.ev("something_new", {"type": "something_new", "x": 1}) ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "an unknown event type before message_start is skipped",
+    s.ev("something_new", {"type": "something_new"}) ~ ", " ~ s.start() ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "an unknown delta type is skipped",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "something_delta", "x": 1}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "Hello"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "concat", "path": "delta", "equals": "Hello"}) }}
+{{ s.case(mode, "an unknown content block is dropped, with no gap in the output indices",
+    s.start() ~ ", " ~ s.block(0, {"type": "mcp_tool_use", "id": "m", "name": "n", "server_name": "s", "input": {}}) ~ ", " ~ s.delta(0, {"type": "input_json_delta", "partial_json": "{}"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.text(1, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["msg_1_0", "msg_1_0"]}) }}
+{{ s.case(mode, "events after message_stop are ignored",
+    s.start() ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish() ~ ", " ~ s.text(1, ["more"]) ~ ", " ~ s.message_stop() ~ ", " ~ s.error(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a malformed event after message_stop is ignored",
+    s.start() ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish() ~ ", " ~ '{"data": "not json"}',
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a second message_start is ignored",
+    s.start() ~ ", " ~ s.start(id="msg_2") ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "response.id", "equals": ["msg_1", "msg_1", "msg_1"]}) }}
+{{ s.case(mode, "a content block before message_start is dropped",
+    s.text(0, ["lost"]) ~ ", " ~ s.start() ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "concat", "path": "delta", "equals": "Hello"}) }}
+{{ s.case(mode, "message_stop before message_start is a failed response because nothing completed",
+    s.message_stop(),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "a stop of a block that was never opened is ignored",
+    s.start() ~ ", " ~ s.stop(4) ~ ", " ~ s.text(0, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a mistyped consumed field is a failed response: the index of a delta",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.ev("content_block_delta", {"type": "content_block_delta", "index": "zero", "delta": {"type": "text_delta", "text": "x"}}) ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "a mistyped consumed field is a failed response: the text of a delta",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": 5}) ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "a content block that is no object is an unknown block: dropped",
+    s.start() ~ ", " ~ s.ev("content_block_start", {"type": "content_block_start", "index": 0, "content_block": "text"}) ~ ", " ~ s.text(1, ["Hello"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a content_block_start with no content block is a failed response",
+    s.start() ~ ", " ~ s.ev("content_block_start", {"type": "content_block_start", "index": 0}) ~ ", " ~ s.finish(),
+    s.last_failed("server_error", internal)) }}
+{{ s.case(mode, "a mistyped consumed field is a failed response: the usage of the final events, with exactly one terminal event",
+    s.start() ~ ", " ~ s.text(0, ["x"]) ~ ", " ~ s.finish("end_turn", {"output_tokens": 1, "input_tokens": "many"}),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.failed"]}) }}
+{{ s.case(mode, "a mistyped id of message_start is a failed response after response.created",
+    s.start(id=5) ~ ", " ~ s.text(0, ["x"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + ["response.failed"]}) }}
+{{ s.case(mode, "a mistyped stop reason is a failed response",
+    s.start() ~ ", " ~ s.text(0, ["x"]) ~ ", " ~ s.finish(5),
+    s.last_failed("server_error", internal)) }}
+{% macro refused(title, status, body, expected, headers={}) %}
+---
+name: {{ (mode ~ ": " ~ title) | tojson }}
+mocks: [{response: {status: {{ status }}, headers: {{ dict({"Content-Type": "application/json"}, **headers) | tojson }}, json: !replace {{ body | tojson }}, sse: !delete }}]
+expect:
+  status: {{ status }}
+  headers: {content-type: application/json}
+  json: !replace {{ expected | tojson }}
+  sse: !delete
+{% endmacro %}
+{{ refused("an upstream answering a stream request with 429 gets the error of the Responses API, with its Retry-After", 429,
+    {"type": "error", "error": {"type": "rate_limit_error", "message": "slow down"}},
+    {"error": {"message": "slow down", "type": "rate_limit_error", "param": none, "code": "rate_limit_exceeded"}}, {"Retry-After": "3"}) }}
+{{ refused("an upstream answering a stream request with 400 gets an invalid request error", 400,
+    {"type": "error", "error": {"type": "invalid_request_error", "message": "bad"}},
+    {"error": {"message": "bad", "type": "invalid_request_error", "param": none, "code": none}}) }}
+{{ refused("an upstream answering a stream request that the prompt is too long gets the code context_length_exceeded", 400,
+    {"type": "error", "error": {"type": "invalid_request_error", "message": "prompt is too long: 300000 tokens > 200000 maximum"}},
+    {"error": {"message": "prompt is too long: 300000 tokens > 200000 maximum", "type": "invalid_request_error", "param": none, "code": "context_length_exceeded"}}) }}
+{{ refused("an upstream answering a stream request with 401 gets an authentication error", 401,
+    {"type": "error", "error": {"type": "authentication_error", "message": "no key"}},
+    {"error": {"message": "no key", "type": "authentication_error", "param": none, "code": "invalid_api_key"}}) }}
+{{ refused("an upstream answering a stream request with 500 gets a server error", 500,
+    {"type": "error", "error": {"type": "api_error", "message": "boom"}},
+    {"error": {"message": "boom", "type": "server_error", "param": none, "code": none}}) }}
+{{ refused("an upstream answering a stream request with 529 gets a server error", 529,
+    {"type": "error", "error": {"type": "overloaded_error", "message": "busy"}},
+    {"error": {"message": "busy", "type": "server_error", "param": none, "code": none}}) }}
+---
+name: {{ (mode ~ ": " ~ "an upstream answering a stream request with an error that is not JSON gets its text as the message") | tojson }}
+mocks: [{response: {status: 502, headers: {Content-Type: text/plain}, body: bad gateway, sse: !delete }}]
+expect:
+  status: 502
+  headers: {content-type: application/json}
+  json: !replace {error: {message: bad gateway, type: server_error, param: null, code: null}}
+  sse: !delete
+---
+name: {{ (mode ~ ": " ~ "an upstream that answers a stream request with 200 and no events gets a failed response") | tojson }}
+mocks: [{response: {headers: {Content-Type: application/json}, json: !replace {type: message}, sse: !delete }}]
+expect: {sse: {events: !delete , aggregate: [{type: types, equals: [response.created, response.in_progress, response.failed]}]}}

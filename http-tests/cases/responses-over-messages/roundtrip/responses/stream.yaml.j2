@@ -1,0 +1,20 @@
+{% import "responses-over-messages/roundtrip/_lib/responses.j2" as c %}
+{% set usage = {"input_tokens": 10, "input_tokens_details": {"cache_write_tokens": 0, "cached_tokens": 0}, "output_tokens": 2, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 12} %}
+{% set call_paris = {"kind": "function_call", "call_id": "toolu_1", "name": "get_weather", "args": ["{\"city\"", ": \"Paris\"}"]} %}
+{% set call_rome = {"kind": "function_call", "call_id": "toolu_2", "name": "get_weather", "args": ["{\"city\": \"Rome\"}"]} %}
+{{ c.stream_case("a text", [{"kind": "message", "parts": ["Hel", "lo"]}]) }}
+{{ c.stream_case("a text of one delta", [{"kind": "message", "parts": ["Hello"]}]) }}
+{{ c.stream_case("a text of several lines", [{"kind": "message", "parts": ["a\n\nb", " \"c\" é"]}]) }}
+{{ c.stream_case("a function call", [call_paris]) }}
+{{ c.stream_case("a text and a function call", [{"kind": "message", "parts": ["Let me look"]}, call_paris]) }}
+{{ c.stream_case("parallel function calls", [call_paris, call_rome]) }}
+{{ c.stream_case("a function call with no arguments", [{"kind": "function_call", "call_id": "toolu_1", "name": "get_weather", "args": ["{}"]}]) }}
+{{ c.stream_case("a function call between texts", [{"kind": "message", "parts": ["a"]}, call_paris, {"kind": "message", "parts": ["b"]}]) }}
+{{ c.stream_case("incomplete by max_output_tokens", [{"kind": "message", "parts": ["Hel"]}], status="incomplete", details={"reason": "max_output_tokens"}) }}
+{{ c.stream_case("incomplete by content_filter", [{"kind": "message", "parts": ["No"]}], status="incomplete", details={"reason": "content_filter"}) }}
+{{ c.stream_case("the usage of the end", [{"kind": "message", "parts": ["Hello"]}], usage={"input_tokens": 1000, "input_tokens_details": {"cache_write_tokens": 0, "cached_tokens": 0}, "output_tokens": 77, "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 1077}) }}
+{{ c.stream_case("the cache and reasoning usage of the end", [{"kind": "message", "parts": ["Hello"]}], usage={"input_tokens": 18, "input_tokens_details": {"cache_write_tokens": 3, "cached_tokens": 5}, "output_tokens": 77, "output_tokens_details": {"reasoning_tokens": 40}, "total_tokens": 95}) }}
+{{ c.stream_case("with instructions, tools and reasoning in the request", [{"kind": "message", "parts": ["Hello"]}], req={"instructions": "Be brief", "tools": [{"type": "function", "name": "get_weather", "description": "d", "parameters": {"type": "object", "properties": {}}, "strict": false}], "tool_choice": "auto", "reasoning": {"effort": "high", "summary": "auto"}}) }}
+{% for code in ["server_error", "rate_limit_exceeded", "invalid_request_error"] %}
+{{ c.stream_case("a failure " ~ code, [], status="failed", error={"code": code, "message": "The message of the upstream"}) }}
+{% endfor %}

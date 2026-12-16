@@ -1,0 +1,17 @@
+# What the response says of the request, and of the model. The cases of every mode.
+{% macro fails() %}expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the instructions") | tojson }}
+request: {json: {instructions: Be brief}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {instructions: Be brief}}
+---
+name: {{ (mode ~ ": " ~ "answer, the model of the response is the deployment's, not the request's") | tojson }}
+request: {headers: {X-DIAL-OVERRIDE-NAME: other}, json: {model: another-model}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {model: claude-dep}}
+---
+name: {{ (mode ~ ": " ~ "answer, a request without the deployment header is a failure of the caller and calls nothing") | tojson }}
+request: {headers: {X-DIAL-DEPLOYMENT-ID: !delete }}
+mocks: []
+{{ fails() }}

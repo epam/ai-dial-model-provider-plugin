@@ -1,0 +1,29 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "previous_response_id is refused") | tojson }}
+request: {json: {previous_response_id: resp_1}}
+mocks: []
+expect: {{ invalid("previous_response_id is not supported: the translator keeps no state") }}
+---
+name: {{ (mode ~ ": " ~ "conversation is refused") | tojson }}
+request: {json: {conversation: conv_1}}
+mocks: []
+expect: {{ invalid("conversation is not supported: the translator keeps no state") }}
+---
+name: {{ (mode ~ ": " ~ "background is refused") | tojson }}
+request: {json: {background: true}}
+mocks: []
+expect: {{ invalid("background responses are not supported") }}
+---
+name: {{ (mode ~ ": " ~ "include entries are dropped") | tojson }}
+request: {json: {include: [message.output_text.logprobs, web_search_call.action.sources, file_search_call.results]}}
+---
+name: {{ (mode ~ ": " ~ "a mistyped stream is refused") | tojson }}
+request: {json: {stream: maybe}}
+mocks: []
+expect: {{ invalid("stream: must be a boolean") }}
+---
+name: {{ (mode ~ ": " ~ "a body that is not JSON is refused") | tojson }}
+request: {body: '{"model": "claude-x", "input": ', json: !delete }
+mocks: []
+expect: {status: 400, json: !replace {error: {message: {$regex: '^The request body is not valid JSON: '}, type: invalid_request_error, param: null, code: null}}}

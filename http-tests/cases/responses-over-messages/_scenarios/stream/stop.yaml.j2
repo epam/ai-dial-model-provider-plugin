@@ -1,0 +1,30 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set a = s.text(0, ["Hello"]) %}
+{% for reason in ["end_turn", "stop_sequence", "tool_use", "something_new"] %}
+{{ s.case(mode, "stop reason " ~ reason ~ " is a completed response",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish(reason),
+    {"type": "last_event", "equals": {"event": "response.completed", "json": {"$partial": {"response": {"$partial": {"status": "completed", "incomplete_details": none}}}}}}) }}
+{% endfor %}
+{% for reason, why in [["max_tokens", "max_output_tokens"], ["model_context_window_exceeded", "max_output_tokens"], ["pause_turn", "max_output_tokens"], ["refusal", "content_filter"]] %}
+{{ s.case(mode, "stop reason " ~ reason ~ " is an incomplete response because of " ~ why,
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish(reason),
+    {"type": "last_event", "equals": {"event": "response.incomplete", "json": {"$partial": {"type": "response.incomplete", "response": {"$partial": {"status": "incomplete", "incomplete_details": {"reason": why}}}}}}}) }}
+{% endfor %}
+{{ s.case(mode, "a null stop reason is a completed response",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish(none),
+    {"type": "last_event", "equals": {"event": "response.completed", "json": {"$partial": {"response": {"$partial": {"status": "completed", "incomplete_details": none}}}}}}) }}
+{{ s.case(mode, "a message with no message_delta is a completed response",
+    s.start() ~ ", " ~ a ~ ", " ~ s.message_stop(),
+    {"type": "last_event", "equals": {"event": "response.completed", "json": {"$partial": {"response": {"$partial": {"status": "completed"}}}}}}) }}
+{{ s.case(mode, "the stop reason of an earlier message_delta stays when a later one has none",
+    s.start() ~ ", " ~ a ~ ", " ~ s.message_delta("max_tokens") ~ ", " ~ s.message_delta(none, {"output_tokens": 3}) ~ ", " ~ s.message_stop(),
+    {"type": "last_event", "equals": {"event": "response.incomplete", "json": {"$partial": {"response": {"$partial": {"incomplete_details": {"reason": "max_output_tokens"}}}}}}}) }}
+{{ s.case(mode, "an incomplete response keeps what was said",
+    s.start() ~ ", " ~ a ~ ", " ~ s.finish("max_tokens"),
+    {"type": "last_value", "path": "response.output.0.content.0.text", "equals": "Hello"}) }}
+{{ s.case(mode, "a response cut in the middle of a block is incomplete with the block done",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "Hel"}) ~ ", " ~ s.finish("max_tokens"),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.incomplete"]}) }}
+{{ s.case(mode, "a response cut in the middle of tool arguments is incomplete with the arguments as far as they came",
+    s.start() ~ ", " ~ s.block(0, {"type": "tool_use", "id": "toolu_1", "name": "get_weather", "input": {}}) ~ ", " ~ s.delta(0, {"type": "input_json_delta", "partial_json": "{\"city\":"}) ~ ", " ~ s.finish("max_tokens"),
+    {"type": "last_value", "path": "response.output.0.arguments", "equals": "{\"city\":"}) }}

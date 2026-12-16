@@ -1,0 +1,32 @@
+# What only the service does: it needs DIAL_URL to call DIAL Core back over HTTP, and serves the paths DIAL Core calls it
+# at, below /anthropicMessages.
+---
+name: "service: without DIAL_URL the call fails with the generic 500, and nothing is called"
+server: {env: {DIAL_URL: !delete }}
+mocks: []
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+---
+name: "service: DIAL Core that cannot be reached is a 502 in the OpenAI error body"
+server: {env: {DIAL_URL: 'http://127.0.0.1:1'}}
+mocks: []
+expect: {status: 502, json: !replace {error: {message: Failed to reach DIAL Core, type: server_error, param: null, code: null}}}
+---
+name: "service: input_tokens is not served"
+request: {path: /anthropicMessages/openai/v1/responses/input_tokens}
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+---
+name: "service: an unknown path below the prefix is an unknown endpoint"
+request: {path: /anthropicMessages/openai/v1/chat/completions}
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+---
+name: "service: the Messages API path is not served by the Responses translator"
+request: {path: /anthropicMessages/anthropic/v1/messages}
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+---
+name: "service: the Messages to Responses prefix does not serve the Responses API"
+request: {path: /openaiResponses/openai/v1/responses}
+mocks: []
+expect: {status: 404, json: !replace {type: error, error: {type: not_found_error, message: Endpoint not supported}}}

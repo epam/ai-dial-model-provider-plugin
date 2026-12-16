@@ -1,0 +1,38 @@
+{% set root = {"adapter": "/openai", "service": "/anthropicMessages/openai", "plugin": "/openai"}[mode] %}
+# The Responses API of a Messages API model keeps no state: a response cannot be retrieved, deleted or cancelled, so
+# nothing is asked of the upstream, in either base.
+{% for base in ["/v1/responses", "/responses"] %}
+{% for method, suffix in [["GET", ""], ["DELETE", ""], ["POST", "/cancel"]] %}
+---
+name: {{ (mode ~ ": " ~ method ~ " " ~ base ~ "/resp_1" ~ suffix ~ " is a response that is not kept") | tojson }}
+request: {method: {{ method }}, path: {{ (root ~ base ~ "/resp_1" ~ suffix) | tojson }}, json: !delete }
+mocks: []
+expect:
+  status: 404
+  json: !replace {error: {message: "Response with id 'resp_1' not found: the translator keeps no state", type: not_found_error, param: null, code: null}}
+{% endfor %}
+{% endfor %}
+---
+name: {{ (mode ~ ": the id of a response that is not kept is named as received") | tojson }}
+request: {method: GET, path: {{ (root ~ "/v1/responses/resp_dial_2") | tojson }}, json: !delete }
+mocks: []
+expect: {status: 404, json: !replace {error: {message: "Response with id 'resp_dial_2' not found: the translator keeps no state", type: not_found_error, param: null, code: null}}}
+{% for method, suffix in [["GET", "/cancel"], ["DELETE", "/cancel"], ["GET", "/resp_1/events"]] %}
+---
+name: {{ (mode ~ ": " ~ method ~ " /v1/responses" ~ ("" if suffix.startswith("/resp_1") else "/resp_1") ~ suffix ~ " is not an operation of a response") | tojson }}
+request: {method: {{ method }}, path: {{ (root ~ "/v1/responses" ~ ("" if suffix.startswith("/resp_1") else "/resp_1") ~ suffix) | tojson }}, json: !delete }
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+{% endfor %}
+{% for method in ["GET", "DELETE"] %}
+---
+name: {{ (mode ~ ": " ~ method ~ " on the create path is not supported") | tojson }}
+request: {method: {{ method }}, json: !delete }
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": a GET of input_tokens is not supported") | tojson }}
+request: {method: GET, path: {{ (root ~ "/v1/responses/input_tokens") | tojson }}, json: !delete }
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}

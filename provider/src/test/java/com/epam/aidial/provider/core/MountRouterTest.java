@@ -138,7 +138,7 @@ class MountRouterTest {
     }
 
     @Test
-    void onlyTheAnthropicPassthroughIsServed() throws Exception {
+    void onlyTheMessagesAndResponsesApisAreServed() throws Exception {
         var vertx = Vertx.vertx();
         try {
             MountRouter served = ModelProviders.createModelProvider(vertx, Config.from(Map.of()));
@@ -154,14 +154,17 @@ class MountRouterTest {
                         "/openai/deployments/gpt-4/chat/completions",
                         "/openai/deployments/gpt-4/embeddings",
                         "/openai/deployments/gpt-4/tokenize",
-                        "/openai/v1/responses/x/cancel/y",
-                        "/openai/v1/responses/input_tokens/x",
                         "/openai/models",
                         "/chat/completions")) {
                     AdapterResponse r =
                             await(served.handle(request(HttpMethod.POST, "/compat/" + adapter + path, null)));
                     assertEquals(404, r.status(), adapter + path);
                     assertEquals("{\"detail\":\"Not Found\"}", body(r), adapter + path);
+                }
+                for (String path : List.of("/openai/v1/responses/x/cancel/y", "/openai/v1/responses/input_tokens/x")) {
+                    AdapterResponse r =
+                            await(served.handle(request(HttpMethod.POST, "/compat/" + adapter + path, null)));
+                    assertEquals(404, r.status(), adapter + path);
                 }
             }
             for (String path :
@@ -170,7 +173,7 @@ class MountRouterTest {
                     String adapter = each.value();
                     AdapterResponse r =
                             await(served.handle(request(HttpMethod.POST, "/compat/" + adapter + path, null)));
-                    assertEquals(adapter.equals("openai") ? 502 : 404, r.status(), adapter + path);
+                    assertEquals(adapter.equals("openai") ? 502 : 400, r.status(), adapter + path);
                 }
             }
             AdapterResponse dial = await(served.handle(

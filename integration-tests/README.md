@@ -20,15 +20,17 @@ Every model of `Catalog`, through the API of the cloud, as DIAL Core would call 
 | Cloud | API | Models | Ways |
 | ----- | --- | ------ | ---- |
 | AWS | Anthropic Messages | Claude | invoke-model (`legacy`) and `mantle` clients, the AWS profile |
+| AWS | OpenAI Responses, translated | Claude | invoke-model (`legacy`) and `mantle` clients, the AWS profile: the service translates the request to the Messages API |
 | AWS | OpenAI Responses | GPT | Bedrock Mantle, the AWS profile |
 | AWS | Anthropic Messages, translated | GPT | Bedrock Mantle, the AWS profile: the service translates the request to the Responses API |
 | GCP | Anthropic Messages | Claude | Vertex AI (global endpoint), Application Default Credentials |
+| GCP | OpenAI Responses, translated | Claude | Vertex AI (global endpoint), Application Default Credentials: translated to the Messages API |
 | Azure | Anthropic Messages | Claude | AI Foundry, by API key and by `DefaultAzureCredential` |
 | Azure | OpenAI Responses | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential` |
 | Azure | Anthropic Messages, translated | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential`: translated to the Responses API |
+| Azure | OpenAI Responses, translated | Claude | AI Foundry, by API key and by `DefaultAzureCredential`: translated to the Messages API |
 
-Vertex AI has no Responses API in the service. On a developer machine `DefaultAzureCredential` falls back to the
-credentials of `az login`.
+Vertex AI has no Responses API of its own. On a developer machine `DefaultAzureCredential` falls back to the credentials of `az login`.
 
 Two tests for each, in `CloudIntegrationTest`, run by one class per cloud:
 

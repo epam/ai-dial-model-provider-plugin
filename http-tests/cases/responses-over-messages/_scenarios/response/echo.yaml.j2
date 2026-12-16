@@ -1,0 +1,111 @@
+# What the response says of the request: the members it echoes, each as the client sent it, and the defaults.
+{% macro fails() %}expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}{% endmacro %}
+{% macro function(name) %}{type: function, name: {{ name }}, description: Does {{ name }}, parameters: {type: object, properties: {q: {type: string}}, required: [q]}, strict: false}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the tools as the client sent them") | tojson }}
+request: {json: {tools: [{{ function("a") }}, {{ function("b") }}]}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {tools: !replace [{{ function("a") }}, {{ function("b") }}]}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes a web search tool as the client sent it") | tojson }}
+request: {json: {tools: [{type: web_search, search_context_size: low, filters: {allowed_domains: [example.com]}}]}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {tools: !replace [{type: web_search, search_context_size: low, filters: {allowed_domains: [example.com]}}]}}
+{% for choice in ["required", "{type: function, name: a}"] %}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the tool choice " ~ choice) | tojson }}
+request: {json: {tools: [{{ function("a") }}], tool_choice: {{ choice }}}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {tools: !replace [{{ function("a") }}], tool_choice: {{ choice }}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the parallel tool calls setting") | tojson }}
+request: {json: {tools: [{{ function("a") }}], parallel_tool_calls: false}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {tools: !replace [{{ function("a") }}], parallel_tool_calls: false}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the sampling parameters") | tojson }}
+request: {json: {temperature: 0.5, top_p: 0.9}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {temperature: 0.5, top_p: 0.9}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the limit of the output tokens") | tojson }}
+request: {json: {max_output_tokens: 256}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {max_output_tokens: 256}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the metadata though the upstream has none") | tojson }}
+request: {json: {metadata: {k: v, trace: '42'}}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {metadata: {k: v, trace: '42'}}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the reasoning") | tojson }}
+request: {json: {reasoning: {effort: low, summary: auto}}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {reasoning: {effort: low, summary: auto}}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the text format") | tojson }}
+request: {json: {text: {format: {type: text}}}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {text: {format: {type: text}}}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes a structured output format") | tojson }}
+request: {json: {text: {format: {type: json_schema, name: answer, strict: true, schema: {type: object, properties: {a: {type: string}}, required: [a], additionalProperties: false}}}}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {text: {format: {type: json_schema, name: answer, strict: true, schema: {type: object, properties: {a: {type: string}}, required: [a], additionalProperties: false}}}}}
+---
+name: {{ (mode ~ ": " ~ "answer, the response echoes the user") | tojson }}
+request: {json: {user: user-1}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {user: user-1}}
+---
+name: {{ (mode ~ ": " ~ "answer, what the request does not send is the default") | tojson }}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect:
+  json: !replace
+    $partial:
+      instructions: null
+      tools: []
+      tool_choice: auto
+      parallel_tool_calls: true
+      temperature: null
+      top_p: null
+      metadata: null
+      reasoning: {$absent: true}
+      text: {$absent: true}
+      user: {$absent: true}
+---
+name: {{ (mode ~ ": " ~ "answer, members sent as null are the defaults") | tojson }}
+request: {json: {instructions: null, tools: null, tool_choice: null, parallel_tool_calls: null, temperature: null, top_p: null, metadata: null, reasoning: null, text: null, user: null}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect:
+  json: !replace
+    $partial:
+      instructions: null
+      tools: []
+      tool_choice: auto
+      parallel_tool_calls: true
+      temperature: null
+      top_p: null
+      metadata: null
+      reasoning: {$absent: true}
+      text: {$absent: true}
+      user: {$absent: true}
+---
+name: {{ (mode ~ ": " ~ "answer, the model of the response is the deployment's even when the message names another") | tojson }}
+mocks: [{response: {json: {model: claude-opus-9}}}]
+expect: {json: {model: claude-dep}}
+---
+name: {{ (mode ~ ": " ~ "answer, the model of the response is the deployment's, though the request names an OpenAI model") | tojson }}
+request: {json: {model: gpt-5}}
+mocks: [{request: {json: {$partial: {stream: false}}}}]
+expect: {json: {model: claude-dep}}
+---
+name: {{ (mode ~ ": " ~ "answer, the model of the response ignores a name given by X-DIAL-OVERRIDE-NAME") | tojson }}
+request: {headers: {X-DIAL-OVERRIDE-NAME: shown-name}}
+expect: {json: {model: claude-dep}}
+---
+name: {{ (mode ~ ": " ~ "answer, a request with an empty deployment header is a failure of the caller and calls nothing") | tojson }}
+request: {headers: {X-DIAL-DEPLOYMENT-ID: ''}}
+mocks: []
+{{ fails() }}

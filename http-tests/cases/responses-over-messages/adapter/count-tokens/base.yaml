@@ -1,0 +1,15 @@
+# What every case here inherits (on top of the adapter's base): input_tokens of a Messages API model, which the adapter
+# counts with count_tokens. The request needs no max_output_tokens and no deployment header; what is sent is the request
+# translated, less its limits and sampling.
+request:
+  path: /openai/v1/responses/input_tokens
+  headers: {X-DIAL-DEPLOYMENT-ID: !delete }
+  json: !replace {model: claude-x, input: hi}
+mocks:
+- request: !replace
+    method: POST
+    path: /anthropic/v1/messages/count_tokens
+    headers: {x-api-key: k, authorization: {$absent: true}, content-type: application/json}
+    json: {$partial: {model: claude-x, messages: [{role: user, content: [{type: text, text: hi}]}]}}
+  response: {status: 200, headers: {Content-Type: application/json}, json: !replace {input_tokens: 42}}
+expect: {status: 200, json: !replace {object: response.input_tokens, input_tokens: 42}}

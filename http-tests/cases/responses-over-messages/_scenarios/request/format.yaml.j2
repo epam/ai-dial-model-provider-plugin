@@ -1,0 +1,69 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% set schema = "{type: object, properties: {answer: {type: string}}, required: [answer], additionalProperties: false}" %}
+---
+name: {{ (mode ~ ": " ~ "a json_schema format with only a name and a schema is the output format") | tojson }}
+request: {json: {text: {format: {type: json_schema, name: out, schema: {{ schema }}}}}}
+mocks: [{request: {json: {output_config: {format: {type: json_schema, schema: {{ schema }}}}}}}]
+expect: {json: {text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "a json_schema format and an effort share the output config") | tojson }}
+request: {json: {reasoning: {effort: low}, text: {format: {type: json_schema, name: out, schema: {{ schema }}}}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: omitted}, output_config: {effort: low, format: {type: json_schema, schema: {{ schema }}}}}}}]
+expect: {json: {reasoning: {effort: low}, text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "a json_schema format of a schema with nested keywords keeps them") | tojson }}
+request:
+  json:
+    text:
+      format:
+        type: json_schema
+        name: out
+        schema:
+          type: object
+          properties:
+            items: {type: array, items: {type: object, properties: {n: {type: integer}}}}
+            kind: {enum: [a, b]}
+          required: [items]
+mocks:
+- request:
+    json:
+      output_config:
+        format:
+          type: json_schema
+          schema:
+            type: object
+            properties:
+              items: {type: array, items: {type: object, properties: {n: {type: integer}}}}
+              kind: {enum: [a, b]}
+            required: [items]
+expect: {json: {text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "a json_schema format without a schema is refused") | tojson }}
+request: {json: {text: {format: {type: json_schema, name: out}}}}
+mocks: []
+expect: {{ invalid("`schema` is not set") }}
+---
+name: {{ (mode ~ ": " ~ "a text format is not sent") | tojson }}
+request: {json: {text: {format: {type: text}}}}
+expect: {json: {text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "a text config without a format is not sent") | tojson }}
+request: {json: {text: {}}}
+expect: {json: {text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "text null is not sent") | tojson }}
+request: {json: {text: null}}
+---
+name: {{ (mode ~ ": " ~ "a format of an unknown type is not sent") | tojson }}
+request: {json: {text: {format: {type: brand_new}}}}
+expect: {json: {text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "the verbosity of the text is not sent") | tojson }}
+request: {json: {text: {verbosity: low}}}
+expect: {json: {text: !ref request.json.text}}
+---
+name: {{ (mode ~ ": " ~ "a text config that is not an object is refused") | tojson }}
+request: {json: {text: plain}}
+mocks: []
+expect: {{ invalid("`text` is invalid, received plain") }}
+

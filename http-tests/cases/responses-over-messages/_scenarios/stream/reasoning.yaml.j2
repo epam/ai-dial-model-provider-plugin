@@ -1,0 +1,50 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "a thinking block is one reasoning item with a summary part: the types of its events",
+    s.start() ~ ", " ~ s.thinking(0, ["hm", "m"]) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.thinking_open + [s.thinking_delta_type, s.thinking_delta_type] + s.thinking_close + ["response.completed"]}) }}
+{{ s.case(mode, "thinking deltas are summary text deltas",
+    s.start() ~ ", " ~ s.thinking(0, ["hm", "m"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "delta", "equals": ["hm", "m"]}) }}
+{{ s.case(mode, "the summary text done is all the thinking",
+    s.start() ~ ", " ~ s.thinking(0, ["hm", "m"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "text", "equals": ["hmm"]}) }}
+{{ s.case(mode, "a signature delta says nothing until the item is done",
+    s.start() ~ ", " ~ s.block(0, {"type": "thinking", "thinking": "", "signature": ""}) ~ ", " ~ s.delta(0, {"type": "signature_delta", "signature": "S1"}) ~ ", " ~ s.delta(0, {"type": "signature_delta", "signature": "S2"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.thinking_open + s.thinking_close + ["response.completed"]}) }}
+{{ s.case(mode, "the signature deltas add up to the signature in the wrapper",
+    s.start() ~ ", " ~ s.block(0, {"type": "thinking", "thinking": "", "signature": ""}) ~ ", " ~ s.delta(0, {"type": "thinking_delta", "thinking": "t"}) ~ ", " ~ s.delta(0, {"type": "signature_delta", "signature": "S1"}) ~ ", " ~ s.delta(0, {"type": "signature_delta", "signature": "S2"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.encrypted_content", "equals": [
+      {"$json": {"dial_translator_reasoning_wrapper": {"version": 1, "interface": "anthropicMessages", "model": "claude-dep", "thinking": "t", "signature": "S1S2"}}}]}) }}
+{{ s.case(mode, "thinking without a signature has no wrapper",
+    s.start() ~ ", " ~ s.thinking(0, ["hm"], "") ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.encrypted_content", "equals": []}) }}
+{{ s.case(mode, "empty thinking with a signature is a reasoning item with no summary and a wrapper",
+    s.start() ~ ", " ~ s.thinking(0, []) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output", "equals": [
+      {"id": "rs_1_0", "type": "reasoning", "status": "completed", "summary": [],
+       "encrypted_content": {"$json": {"dial_translator_reasoning_wrapper": {"version": 1, "interface": "anthropicMessages", "model": "claude-dep", "thinking": "", "signature": "SIG"}}}}]}) }}
+{{ s.case(mode, "empty thinking with no signature is an item with no summary and no wrapper",
+    s.start() ~ ", " ~ s.thinking(0, [], "") ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output", "equals": [{"id": "rs_1_0", "type": "reasoning", "status": "completed", "summary": []}]}) }}
+{{ s.case(mode, "the thinking a block starts with is said as a delta",
+    s.start() ~ ", " ~ s.block(0, {"type": "thinking", "thinking": "so", "signature": ""}) ~ ", " ~ s.delta(0, {"type": "thinking_delta", "thinking": "!"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "delta", "equals": ["so", "!"]}) }}
+{{ s.case(mode, "redacted thinking is added and done at once",
+    s.start() ~ ", " ~ s.block(0, {"type": "redacted_thinking", "data": "DATA"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + ["response.output_item.added", "response.output_item.done", "response.completed"]}) }}
+{{ s.case(mode, "redacted thinking carries its data in a wrapper, only in the done item",
+    s.start() ~ ", " ~ s.block(0, {"type": "redacted_thinking", "data": "DATA"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.encrypted_content", "equals": [
+      {"$json": {"dial_translator_reasoning_wrapper": {"version": 1, "interface": "anthropicMessages", "model": "claude-dep", "redacted": "DATA"}}}]}) }}
+{{ s.case(mode, "redacted thinking with no stop is still done",
+    s.start() ~ ", " ~ s.block(0, {"type": "redacted_thinking", "data": "DATA"}) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + ["response.output_item.added", "response.output_item.done", "response.completed"]}) }}
+{{ s.case(mode, "thinking then text are the items rs and msg of the next indices",
+    s.start() ~ ", " ~ s.thinking(0, ["hm"]) ~ ", " ~ s.text(1, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["rs_1_0", "rs_1_0", "msg_1_1", "msg_1_1"]}) }}
+{{ s.case(mode, "two thinking blocks are two reasoning items",
+    s.start() ~ ", " ~ s.thinking(0, ["a"]) ~ ", " ~ s.thinking(1, ["b"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["rs_1_0", "rs_1_0", "rs_1_1", "rs_1_1"]}) }}
+{{ s.case(mode, "a thinking delta of a text block is ignored",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "thinking_delta", "thinking": "x"}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "a"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "delta", "equals": ["a"]}) }}

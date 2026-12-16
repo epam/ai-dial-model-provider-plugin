@@ -1,0 +1,45 @@
+# Why the answer ended: the status and the reason it is incomplete, one case for each stop reason.
+{% for reason in ["end_turn", "stop_sequence", "tool_use"] %}
+---
+name: {{ (mode ~ ": " ~ "answer, stop reason " ~ reason ~ " is completed") | tojson }}
+mocks: [{response: {json: {stop_reason: {{ reason }}}}}]
+expect: {json: {status: completed, incomplete_details: null}}
+{% endfor %}
+{% for reason in ["pause_turn", "model_context_window_exceeded"] %}
+---
+name: {{ (mode ~ ": " ~ "answer, stop reason " ~ reason ~ " is incomplete for the output limit") | tojson }}
+mocks: [{response: {json: {stop_reason: {{ reason }}}}}]
+expect: {json: {status: incomplete, incomplete_details: {reason: max_output_tokens}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "answer, a stop sequence is not told to the client") | tojson }}
+mocks: [{response: {json: {stop_reason: stop_sequence, stop_sequence: END}}}]
+expect: {json: {status: completed, incomplete_details: null}}
+---
+name: {{ (mode ~ ": " ~ "answer, no stop reason is completed") | tojson }}
+mocks: [{response: {json: {stop_reason: null}}}]
+expect: {json: {status: completed, incomplete_details: null}}
+---
+name: {{ (mode ~ ": " ~ "answer, a missing stop reason is completed") | tojson }}
+mocks: [{response: {json: {stop_reason: !delete }}}]
+expect: {json: {status: completed, incomplete_details: null}}
+---
+name: {{ (mode ~ ": " ~ "answer, a stop reason that is not a string is completed") | tojson }}
+mocks: [{response: {json: {stop_reason: 5}}}]
+expect: {json: {status: completed, incomplete_details: null}}
+---
+name: {{ (mode ~ ": " ~ "answer, the text of an answer cut by the limit is kept") | tojson }}
+mocks: [{response: {json: {stop_reason: max_tokens, content: !replace [{type: text, text: Half of a sen}]}}}]
+expect:
+  json:
+    status: incomplete
+    incomplete_details: {reason: max_output_tokens}
+    output: !replace [{type: message, id: msg_1_0, role: assistant, status: completed, content: [{type: output_text, text: Half of a sen, annotations: []}]}]
+---
+name: {{ (mode ~ ": " ~ "answer, a refused answer has its text kept") | tojson }}
+mocks: [{response: {json: {stop_reason: refusal, content: !replace [{type: text, text: I cannot help with that}]}}}]
+expect:
+  json:
+    status: incomplete
+    incomplete_details: {reason: content_filter}
+    output: !replace [{type: message, id: msg_1_0, role: assistant, status: completed, content: [{type: output_text, text: I cannot help with that, annotations: []}]}]

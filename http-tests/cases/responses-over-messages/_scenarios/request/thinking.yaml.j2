@@ -1,0 +1,75 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro on(title, m, req, mock, echo="", max_tokens=100, sent_max=0) %}
+---
+name: {{ (mode ~ ": " ~ title) | tojson }}
+request: {headers: {X-DIAL-DEPLOYMENT-ID: {{ m | tojson }}}, json: {model: {{ m | tojson }}, max_output_tokens: {{ max_tokens }}, {{ req }}}}
+mocks: [{request: {json: {model: {{ m | tojson }}, max_tokens: {{ sent_max or max_tokens }}, {{ mock }}}}}]
+expect: {json: {model: {{ m | tojson }}, max_output_tokens: {{ max_tokens }}{% if echo %}, {{ echo }}{% endif %}}}
+{% endmacro %}
+{% for effort in ["low", "medium", "high", "xhigh", "max"] %}
+---
+name: {{ (mode ~ ": " ~ "reasoning effort " ~ effort ~ " is adaptive thinking of that effort, without a display") | tojson }}
+request: {json: {reasoning: {effort: {{ effort }}}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: omitted}, output_config: {effort: {{ effort }}}}}}]
+expect: {json: {reasoning: {effort: {{ effort }}}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "reasoning effort none wins over a summary") | tojson }}
+request: {json: {reasoning: {effort: none, summary: auto}}}
+mocks: [{request: {json: {thinking: {type: disabled}}}}]
+expect: {json: {reasoning: {effort: none, summary: auto}}}
+{% for summary in ["auto", "concise", "detailed"] %}
+---
+name: {{ (mode ~ ": " ~ "reasoning summary " ~ summary ~ " asks for summarized thinking and no effort") | tojson }}
+request: {json: {reasoning: {summary: {{ summary }}}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: summarized}}}}]
+expect: {json: {reasoning: {summary: {{ summary }}}}}
+---
+name: {{ (mode ~ ": " ~ "reasoning effort with the summary " ~ summary ~ " is summarized thinking of that effort") | tojson }}
+request: {json: {reasoning: {effort: high, summary: {{ summary }}}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: summarized}, output_config: {effort: high}}}}]
+expect: {json: {reasoning: {effort: high, summary: {{ summary }}}}}
+{% endfor %}
+---
+name: {{ (mode ~ ": " ~ "the deprecated generate_summary asks for summarized thinking") | tojson }}
+request: {json: {reasoning: {effort: low, generate_summary: concise}}}
+mocks: [{request: {json: {thinking: {type: adaptive, display: summarized}, output_config: {effort: low}}}}]
+expect: {json: {reasoning: {effort: low, generate_summary: concise}}}
+---
+name: {{ (mode ~ ": " ~ "an empty reasoning sends no thinking") | tojson }}
+request: {json: {reasoning: {}}}
+expect: {json: {reasoning: {}}}
+---
+name: {{ (mode ~ ": " ~ "reasoning null sends no thinking") | tojson }}
+request: {json: {reasoning: null}}
+---
+name: {{ (mode ~ ": " ~ "an unknown effort is refused") | tojson }}
+request: {json: {reasoning: {effort: extreme}}}
+mocks: []
+expect: {{ invalid("Cannot convert OpenAI Responses API reasoning effort extreme to an Anthropic Messages API effort") }}
+---
+name: {{ (mode ~ ": " ~ "a reasoning that is not an object is refused") | tojson }}
+request: {json: {reasoning: high}}
+mocks: []
+expect: {{ invalid("`reasoning` is invalid, received high") }}
+---
+name: {{ (mode ~ ": " ~ "a mistyped effort is refused") | tojson }}
+request: {json: {reasoning: {effort: 5}}}
+mocks: []
+expect: {{ invalid("Value is not a String") }}
+{{ on("an adaptive-only model thinks with the effort asked", "claude-sonnet-5-5", "reasoning: {effort: high}", "thinking: {type: adaptive, display: omitted}, output_config: {effort: high}", "reasoning: {effort: high}") }}
+{{ on("an adaptive-only model asked for a summary only gets summarized thinking", "claude-opus-5-5", "reasoning: {summary: auto}", "thinking: {type: adaptive, display: summarized}", "reasoning: {summary: auto}") }}
+{{ on("a model with adaptive thinking and effort can be told not to think", "claude-sonnet-4-6", "reasoning: {effort: none}", "thinking: {type: disabled}", "reasoning: {effort: none}") }}
+{{ on("a model with adaptive thinking and effort thinks with the effort asked", "claude-opus-4-6", "reasoning: {effort: max}", "thinking: {type: adaptive, display: omitted}, output_config: {effort: max}", "reasoning: {effort: max}") }}
+{% for effort, budget in [("minimal", 2048), ("low", 2048), ("medium", 8192), ("high", 16384), ("xhigh", 32768), ("max", 49152)] %}
+{{ on("a budget model asked for the effort " ~ effort ~ " thinks with a budget of " ~ budget, "claude-sonnet-4-5", "reasoning: {effort: " ~ effort ~ "}", "thinking: {type: enabled, budget_tokens: " ~ budget ~ ", display: omitted}", "reasoning: {effort: " ~ effort ~ "}", 64000) }}
+{% endfor %}
+{{ on("a budget model asked for an effort and a summary thinks with a summarized budget", "claude-sonnet-4-5", "reasoning: {effort: low, summary: auto}", "thinking: {type: enabled, budget_tokens: 2048, display: summarized}", "reasoning: {effort: low, summary: auto}", 64000) }}
+{{ on("a budget model can be told not to think", "claude-sonnet-4-5", "reasoning: {effort: none}", "thinking: {type: disabled}", "reasoning: {effort: none}", 64000) }}
+{{ on("a budget model asked for nothing is not asked to think", "claude-sonnet-4-5", "reasoning: {}", "cache_control: {type: ephemeral}", "reasoning: {}", 64000) }}
+{{ on("the budget of the smallest max_output_tokens that leaves room is the minimal one", "claude-sonnet-4-5", "reasoning: {effort: low}", "thinking: {type: enabled, budget_tokens: 1024, display: omitted}", "reasoning: {effort: low}", 1025) }}
+{{ on("a max_output_tokens of 1024 leaves no room for a budget, so thinking is not sent", "claude-sonnet-4-5", "reasoning: {effort: low}", "cache_control: {type: ephemeral}", "reasoning: {effort: low}", 1024) }}
+{{ on("a max_output_tokens of 100 leaves no room for a budget, so thinking is not sent", "claude-sonnet-4-5", "reasoning: {effort: high, summary: auto}", "cache_control: {type: ephemeral}", "reasoning: {effort: high, summary: auto}", 100) }}
+{{ on("a max_output_tokens of 1024 does not stop a model that thinks adaptively", "claude-sonnet-4-6", "reasoning: {effort: low}", "thinking: {type: adaptive, display: omitted}, output_config: {effort: low}", "reasoning: {effort: low}", 1024) }}
+{{ on("a disabled thinking needs no room for a budget", "claude-sonnet-4-5", "reasoning: {effort: none}", "thinking: {type: disabled}", "reasoning: {effort: none}", 1024) }}
+{{ on("an older opus thinks with a budget below its ceiling", "claude-opus-4-1", "reasoning: {effort: max}", "thinking: {type: enabled, budget_tokens: 31999, display: omitted}", "reasoning: {effort: max}", 128000, 32000) }}

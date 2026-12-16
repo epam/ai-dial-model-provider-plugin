@@ -5,17 +5,32 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.anthropic.core.ObjectMappers;
 import com.anthropic.errors.AnthropicInvalidDataException;
 import com.anthropic.models.beta.messages.BetaContentBlockParam;
 import com.anthropic.models.beta.messages.BetaToolUnion;
 import com.anthropic.models.beta.messages.MessageCreateParams;
 import com.epam.aidial.provider.api.InvalidRequestException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /** What the SDK's typed access does and does not give, as the translator relies on it. */
 class MessagesJsonTest {
+
+    private static final JsonMapper MAPPER = ObjectMappers.jsonMapper();
+
+    private static Map<String, Object> toMap(Object model) {
+        return MAPPER.convertValue(model, new TypeReference<>() {});
+    }
+
+    private static Optional<String> effort(MessageCreateParams.Body request) {
+        return request.outputConfig().flatMap(c -> c.effort()).map(e -> e.asString());
+    }
 
     private static MessageCreateParams.Body request(String json) {
         return MessagesJson.parseRequest(json.getBytes(StandardCharsets.UTF_8));
@@ -74,7 +89,7 @@ class MessagesJsonTest {
                         MessagesToolKind.OTHER),
                 tools.stream().map(MessagesToolKind::of).toList());
         assertTrue(tools.get(4).isBetaTool(), "the model itself takes the unknown tool for a custom one");
-        assertEquals(java.util.Map.of("type", "brand_new_tool_2030", "name", "zzz"), MessagesJson.toMap(tools.get(4)));
+        assertEquals(Map.of("type", "brand_new_tool_2030", "name", "zzz"), toMap(tools.get(4)));
     }
 
     @Test
@@ -101,15 +116,13 @@ class MessagesJsonTest {
 
     @Test
     void effortKeepsStringOfValueEnumLacks() {
-        assertEquals(java.util.Optional.empty(), MessagesJson.effort(request("{\"model\":\"m\"}")));
+        assertEquals(Optional.empty(), effort(request("{\"model\":\"m\"}")));
         assertEquals(
                 "xhigh",
-                MessagesJson.effort(request("{\"output_config\":{\"effort\":\"xhigh\"}}"))
-                        .orElseThrow());
+                effort(request("{\"output_config\":{\"effort\":\"xhigh\"}}")).orElseThrow());
         assertEquals(
                 "ultra",
-                MessagesJson.effort(request("{\"output_config\":{\"effort\":\"ultra\"}}"))
-                        .orElseThrow());
+                effort(request("{\"output_config\":{\"effort\":\"ultra\"}}")).orElseThrow());
     }
 
     @Test

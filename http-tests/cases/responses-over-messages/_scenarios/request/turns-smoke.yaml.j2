@@ -1,0 +1,123 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+{% macro call(id, name="f", args="{}") %}{type: function_call, call_id: {{ id | tojson }}, name: {{ name | tojson }}, arguments: {{ args | tojson }}}{% endmacro %}
+{% macro output(id, text="ok") %}{type: function_call_output, call_id: {{ id | tojson }}, output: {{ text | tojson }}}{% endmacro %}
+{% macro use(id, name="f", input="{}") %}{type: tool_use, id: {{ id | tojson }}, name: {{ name | tojson }}, input: {{ input }}}{% endmacro %}
+{% macro result(id, content="ok") %}{type: tool_result, tool_use_id: {{ id | tojson }}, content: {{ content }}}{% endmacro %}
+{% macro hi() %}{role: user, content: [{type: text, text: hi}]}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "a function call and its output") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {type: function_call, call_id: c1, name: f, arguments: '{"a":1}'}
+    - {type: function_call_output, call_id: c1, output: ok}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{{ use("c1", input='{a: 1}') }}]}
+      - {role: user, content: [{{ result("c1") }}]}
+---
+name: {{ (mode ~ ": " ~ "the arguments are an object, whatever their formatting") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {{ call("c1", args='{ "a" : {"b": [1, 2]}, "c": "x" }') }}
+    - {{ output("c1") }}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{{ use("c1", input='{a: {b: [1, 2]}, c: x}') }}]}
+      - {role: user, content: [{{ result("c1") }}]}
+---
+name: {{ (mode ~ ": " ~ "parallel function calls are one assistant turn and their outputs one user turn") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {{ call("c1", "f") }}
+    - {{ call("c2", "g") }}
+    - {{ output("c1", "one") }}
+    - {{ output("c2", "two") }}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{{ use("c1", "f") }}, {{ use("c2", "g") }}]}
+      - {role: user, content: [{{ result("c1", "one") }}, {{ result("c2", "two") }}]}
+---
+name: {{ (mode ~ ": " ~ "user text after an output is in the same turn, after the results") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {{ call("c1") }}
+    - {{ output("c1") }}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{{ use("c1") }}]}
+      - {role: user, content: [{{ result("c1") }}, {type: text, text: more}]}
+---
+name: {{ (mode ~ ": " ~ "an output without its call is refused") | tojson }}
+request:
+  json:
+    input: !replace [{role: user, content: hi}, {{ output("c9") }}]
+mocks: []
+expect: {{ invalid("No tool call found for function call output with call_id c9") }}
+---
+name: {{ (mode ~ ": " ~ "a call without its output is refused") | tojson }}
+request:
+  json:
+    input: !replace [{role: user, content: hi}, {{ call("c1") }}]
+mocks: []
+expect: {{ invalid("No tool output found for function call c1") }}
+---
+name: {{ (mode ~ ": " ~ "an output that is an empty list is the text (no output)") | tojson }}
+request:
+  json:
+    input: !replace [{role: user, content: hi}, {{ call("c1") }}, {type: function_call_output, call_id: c1, output: []}]
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{{ use("c1") }}]}
+      - {role: user, content: [{{ result("c1", "(no output)") }}]}
+---
+name: {{ (mode ~ ": " ~ "a function call with a name of illegal characters is a tool use of its alias") | tojson }}
+request:
+  json:
+    input: !replace [{role: user, content: hi}, {{ call("c1", "get weather") }}, {{ output("c1") }}]
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{{ use("c1", "get_weather_dce3870e") }}]}
+      - {role: user, content: [{{ result("c1") }}]}
+---
+name: {{ (mode ~ ": " ~ "web search calls of the history are dropped") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {type: web_search_call, id: ws_1, status: completed, action: {type: search, query: q}}
+    - {role: assistant, content: Found it}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {{ hi() }}
+      - {role: assistant, content: [{type: text, text: Found it}]}
+      - {role: user, content: [{type: text, text: more}]}

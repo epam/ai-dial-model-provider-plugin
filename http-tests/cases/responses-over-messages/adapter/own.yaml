@@ -1,0 +1,23 @@
+# What only the adapter mode says: the Messages route of the mount is between the translator and its upstream, so the
+# upstream's own headers and the failures of that route are in play.
+---
+name: "adapter: an upstream that cannot be reached is the generic 500 of the Messages route, in the OpenAI error body"
+request: {headers: {X-Upstream-Endpoint: 'http://127.0.0.1:1/anthropic/v1/messages'}}
+mocks: []
+expect: {status: 500, json: !replace {error: {message: Internal server error, type: server_error, param: null, code: null}}}
+---
+name: "adapter: no upstream key is the 502 of the Messages route, in the OpenAI error body"
+request: {headers: {X-Upstream-Key: !delete }}
+mocks: []
+expect: {status: 502, json: !replace {error: {message: X-UPSTREAM-KEY header is missing in the request., type: server_error, param: null, code: null}}}
+---
+name: "adapter: the anthropic-* headers of the client reach the upstream"
+request: {headers: {Anthropic-Version: '2023-01-01', Anthropic-Beta: 'beta-1'}}
+mocks: [{request: {headers: {anthropic-version: '2023-01-01', anthropic-beta: 'beta-1'}}}]
+---
+name: "adapter: the Messages route's default anthropic-version reaches the upstream"
+mocks: [{request: {headers: {anthropic-version: '2023-06-01'}}}]
+---
+name: "adapter: the headers of the Responses API do not reach the upstream as they are"
+request: {headers: {OpenAI-Beta: 'responses=v2', x-stainless-lang: python}}
+mocks: [{request: {headers: {openai-beta: {$absent: true}, x-stainless-lang: {$absent: true}}}}]

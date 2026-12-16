@@ -1,0 +1,5 @@
+# The headers of the upstream's answer. The cases of every mode.
+---
+name: {{ (mode ~ ": " ~ "answer, a rate limit header of the upstream goes on, the framing of its body does not") | tojson }}
+mocks: [{response: {headers: {anthropic-ratelimit-requests-remaining: '49', Content-Encoding: identity, Content-Language: en}}}]
+expect: {headers: {anthropic-ratelimit-requests-remaining: '49', content-language: {$absent: true}}}

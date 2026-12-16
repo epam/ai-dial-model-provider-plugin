@@ -4,21 +4,15 @@ import com.anthropic.core.JsonValue;
 import com.anthropic.models.messages.ContentBlock;
 import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.Model;
-import com.anthropic.models.messages.OutputTokensDetails;
-import com.anthropic.models.messages.ServerToolUsage;
-import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.Usage;
-import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.models.responses.Response;
 import com.openai.models.responses.ResponseFunctionToolCall;
-import com.openai.models.responses.ResponseFunctionWebSearch;
 import com.openai.models.responses.ResponseOutputItem;
 import com.openai.models.responses.ResponseOutputMessage;
 import com.openai.models.responses.ResponseOutputRefusal;
 import com.openai.models.responses.ResponseOutputText;
 import com.openai.models.responses.ResponseReasoningItem;
 import com.openai.models.responses.ResponseStatus;
-import com.openai.models.responses.ResponseUsage;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -62,7 +56,7 @@ final class MessagesAnswer {
         }
         return messageBuilder(response.id(), model)
                 .content(content)
-                .stopReason(stopReason(incompleteReason(response), items.hasToolCall, items.isRefusal))
+                .stopReason(StopReasons.toMessages(response, items.hasToolCall, items.isRefusal))
                 .usage(usage(response))
                 .build();
     }
@@ -76,27 +70,6 @@ final class MessagesAnswer {
                 .diagnostics(Optional.empty())
                 .stopDetails(Optional.empty())
                 .stopSequence(Optional.empty());
-    }
-
-    static Optional<Response.IncompleteDetails.Reason> incompleteReason(Response response) {
-        return response.incompleteDetails().flatMap(details -> details.reason());
-    }
-
-    /** What the answer was cut by, if it was; else what it holds: a tool call, a refusal, or neither. */
-    static StopReason stopReason(
-            Optional<Response.IncompleteDetails.Reason> incompleteReason, boolean hasToolCall, boolean isRefusal) {
-        Response.IncompleteDetails.Reason.Value reason =
-                incompleteReason.map(Response.IncompleteDetails.Reason::value).orElse(null);
-        if (reason == Response.IncompleteDetails.Reason.Value.MAX_OUTPUT_TOKENS) {
-            return StopReason.MAX_TOKENS;
-        }
-        if (reason == Response.IncompleteDetails.Reason.Value.CONTENT_FILTER) {
-            return StopReason.REFUSAL;
-        }
-        if (hasToolCall) {
-            return StopReason.TOOL_USE;
-        }
-        return isRefusal ? StopReason.REFUSAL : StopReason.END_TURN;
     }
 
     /**
@@ -241,82 +214,12 @@ final class MessagesAnswer {
                 .orElseGet(() -> new ResponseFailedException(500, "", "The Responses API response has failed"));
     }
 
-    /**
-     * The tokens, as Anthropic counts them: {@code input_tokens} excludes the cache reads and writes, which the
-     * Responses API's include, so the breakdown is capped for the counters to add up. With no usage at all, the tokens
-     * are 0 and the rest is not known.
-     */
     static Usage usage(Response response) {
-        ResponseUsage tokens = response.usage().orElse(null);
-        if (tokens == null) {
-            return usageBuilder()
-                    .inputTokens(0)
-                    .outputTokens(0)
-                    .cacheReadInputTokens(Optional.empty())
-                    .cacheCreationInputTokens(Optional.empty())
-                    .outputTokensDetails(Optional.empty())
-                    .serverToolUse(Optional.empty())
-                    .build();
-        }
-        long input;
-        long output;
-        long cached;
-        long written;
-        long thinking;
-        try {
-            input = tokens.inputTokens();
-            output = tokens.outputTokens();
-            cached = tokens.inputTokensDetails().cachedTokens();
-            written = tokens.inputTokensDetails().cacheWriteTokens();
-            thinking = tokens.outputTokensDetails().reasoningTokens();
-        } catch (OpenAIInvalidDataException e) {
-            log.debug("Invalid usage: {}", tokens, e);
-            throw new OpenAIInvalidDataException("The usage is invalid", e);
-        }
-        long cacheRead = Math.min(cached, input);
-        long cacheWrite = Math.min(written, input - cacheRead);
-        return usageBuilder()
-                .inputTokens(input - cacheRead - cacheWrite)
-                .outputTokens(output)
-                .cacheReadInputTokens(cacheRead)
-                .cacheCreationInputTokens(cacheWrite)
-                .outputTokensDetails(
-                        OutputTokensDetails.builder().thinkingTokens(thinking).build())
-                .serverToolUse(webSearchCounts(response.output()))
-                .build();
+        return UsageTranslator.toMessages(response);
     }
 
-    /** A usage with what the translator never says (the cache's TTLs, the service tier, ...) said to be null. */
     static Usage.Builder usageBuilder() {
-        return Usage.builder()
-                .cacheCreation(Optional.empty())
-                .inferenceGeo(Optional.empty())
-                .serviceTier(Optional.empty())
-                .speed(Optional.empty());
-    }
-
-    static Optional<ServerToolUsage> webSearchCounts(List<ResponseOutputItem> output) {
-        long searches = 0;
-        long fetches = 0;
-        for (var item : output) {
-            if (!item.isWebSearchCall()) {
-                continue;
-            }
-            ResponseFunctionWebSearch call = item.asWebSearchCall();
-            ResponseFunctionWebSearch.Action action = call.action();
-            if (action.search().isPresent()) {
-                searches++;
-            } else if (action.openPage().isPresent()) {
-                fetches++;
-            }
-        }
-        if (searches == 0 && fetches == 0) {
-            return Optional.empty();
-        }
-        return Optional.of(ServerToolUsage.builder()
-                .webSearchRequests(searches)
-                .webFetchRequests(fetches)
-                .build());
+        return UsageTranslator.usageBuilder();
     }
 
     static final class ResponseFailedException extends RuntimeException {

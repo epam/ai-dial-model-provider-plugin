@@ -4,11 +4,13 @@ import com.anthropic.core.JsonField;
 import com.anthropic.core.JsonMissing;
 import com.anthropic.core.JsonValue;
 import com.anthropic.core.ObjectMappers;
+import com.anthropic.models.beta.messages.BetaMessageTokensCount;
+import com.anthropic.models.beta.messages.MessageCountTokensParams;
 import com.anthropic.models.beta.messages.MessageCreateParams;
+import com.anthropic.models.messages.Message;
+import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import java.io.IOException;
@@ -19,17 +21,65 @@ import java.util.function.Function;
 public final class MessagesJson {
 
     private static final JsonMapper MAPPER = ObjectMappers.jsonMapper();
-    private static final ObjectReader REQUEST =
-            MAPPER.readerFor(MessageCreateParams.Body.class).with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    private static final ObjectReader REQUEST = SdkJson.reader(MAPPER, MessageCreateParams.Body.class);
+    private static final ObjectReader RESPONSE = SdkJson.reader(MAPPER, Message.class);
+    private static final ObjectReader RESPONSE_EVENT = SdkJson.reader(MAPPER, RawMessageStreamEvent.class);
 
     private MessagesJson() {}
 
     public static MessageCreateParams.Body parseRequest(byte[] json) {
+        return SdkJson.parseRequest(REQUEST, json);
+    }
+
+    public static Message parseResponse(byte[] json) {
+        return SdkJson.parseResponse(RESPONSE, json);
+    }
+
+    public static RawMessageStreamEvent parseEvent(String json) {
+        return SdkJson.parseEvent(RESPONSE_EVENT, json);
+    }
+
+    public static String requestJson(MessageCreateParams.Builder request, boolean stream) {
+        request.putAdditionalBodyProperty("stream", JsonValue.from(stream));
+        return toString(request.build()._body());
+    }
+
+    @SuppressWarnings("unchecked")
+    public static String countTokensJson(MessageCreateParams.Builder request) {
+        var count = convert(request.build()._body(), MessageCountTokensParams.Body.class);
+        return toString(count.toBuilder()
+                .cacheControl(JsonMissing.of())
+                .additionalProperties(Map.of())
+                .build());
+    }
+
+    /** What {@code count_tokens} answers. */
+    public static long parseTokensCount(byte[] json) {
         try {
-            return REQUEST.readValue(json);
+            return MAPPER.readValue(json, BetaMessageTokensCount.class).inputTokens();
         } catch (IOException e) {
-            throw new InvalidRequestException("The request body is not valid JSON: " + SdkJson.describe(e));
+            throw SdkJson.unreadable("a message tokens count", e);
         }
+    }
+
+    public static String getWebSearchQuery(JsonValue input) {
+        return field(input)
+                .asObject()
+                .flatMap(object -> Optional.ofNullable(object.get("query")))
+                .flatMap(query -> field(query).asString())
+                .orElse("");
+    }
+
+    public static <T> T convert(Object model, Class<T> type) {
+        return SdkJson.convert(MAPPER, model, type);
+    }
+
+    public static String getType(JsonValue json) {
+        return field(json)
+                .asObject()
+                .flatMap(object -> Optional.ofNullable(object.get("type")))
+                .flatMap(type -> field(type).asString())
+                .orElse("(none)");
     }
 
     /** {@code stream} is not a field of the model: it is one of its additional properties. */
@@ -103,23 +153,9 @@ public final class MessagesJson {
         }
     }
 
-    /** A model of the SDK as plain maps, lists and scalars, in the order and spelling the API uses. */
-    public static Map<String, Object> toMap(Object model) {
-        Map<String, Object> map = MAPPER.convertValue(model, new TypeReference<Map<String, Object>>() {});
-        return map == null ? Map.of() : map;
-    }
-
     /** {@link JsonValue} extends the raw {@code JsonField}: through this its accessors keep their types. */
     private static JsonField<?> field(JsonValue value) {
         return value;
-    }
-
-    /**
-     * The effort as sent: an effort of a newer API is a value the model's enum has no constant for, but it keeps the
-     * string.
-     */
-    public static Optional<String> effort(MessageCreateParams.Body request) {
-        return request.outputConfig().flatMap(c -> c.effort()).map(e -> e.asString());
     }
 
     public static String toString(Object model) {

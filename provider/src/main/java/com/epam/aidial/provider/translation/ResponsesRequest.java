@@ -35,7 +35,7 @@ final class ResponsesRequest {
     static Translation translate(MessageCreateParams.Body request, ToolNamesNormalizer names) {
         ResponseCreateParams.Builder body = ResponseCreateParams.builder();
         MessagesJson.getModel(request).ifPresent(body::model);
-        var dropped = new Dropped();
+        var dropped = Dropped.fromMessagesRequest();
         ResponsesInputItems.Result input =
                 new ResponsesInputItems(new ResponsesContentParts(dropped), names, dropped).of(request.messages());
         body.input(ResponseCreateParams.Input.ofResponse(input.items()));
@@ -62,7 +62,7 @@ final class ResponsesRequest {
         body.maxOutputTokens(request.maxTokens());
         MessagesJson.getNumber(request, "temperature").ifPresent(n -> body.temperature(n.doubleValue()));
         MessagesJson.getNumber(request, "top_p").ifPresent(n -> body.topP(n.doubleValue()));
-        request.serviceTier().flatMap(ResponsesRequest::serviceTier).ifPresent(tier -> body.serviceTier(tier));
+        request.serviceTier().flatMap(ServiceTiers::toResponses).ifPresent(tier -> body.serviceTier(tier));
         user(request).ifPresent(user -> user(body, user));
         droppedParameters(request, dropped);
         dropped.warn(log);
@@ -92,8 +92,9 @@ final class ResponsesRequest {
         return Optional.of(ResponseTextConfig.builder()
                 .format(ResponseFormatTextJsonSchemaConfig.builder()
                         .name("response")
-                        .schema(ResponsesJson.fromAnthropic(
-                                format.schema(), ResponseFormatTextJsonSchemaConfig.Schema.class))
+                        .schema(ResponsesJson.fromJson(
+                                MessagesJson.toString(format.schema()),
+                                ResponseFormatTextJsonSchemaConfig.Schema.class))
                         .strict(true)
                         .build())
                 .build());
@@ -108,14 +109,6 @@ final class ResponsesRequest {
                         ? 1
                         : system.betaTextBlockParams().map(List::size).orElse(0))
                 .orElse(0);
-    }
-
-    private static Optional<ResponseCreateParams.ServiceTier> serviceTier(MessageCreateParams.ServiceTier tier) {
-        return switch (tier.value()) {
-            case AUTO -> Optional.of(ResponseCreateParams.ServiceTier.AUTO);
-            case STANDARD_ONLY -> Optional.of(ResponseCreateParams.ServiceTier.DEFAULT);
-            case _UNKNOWN -> Optional.empty();
-        };
     }
 
     /** The Messages API has a {@code user_id}, so the Responses API's {@code user}, which has been deprecated. */
@@ -137,9 +130,6 @@ final class ResponsesRequest {
     }
 
     private static void droppedParameters(MessageCreateParams.Body request, Dropped dropped) {
-        if (request._additionalProperties().containsKey("top_k")) {
-            dropped.add("parameter top_k");
-        }
         if (!request._stopSequences().isMissing()) {
             dropped.add("parameter stop_sequences");
         }

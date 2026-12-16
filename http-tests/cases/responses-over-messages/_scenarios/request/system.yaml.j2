@@ -1,0 +1,145 @@
+
+---
+name: {{ (mode ~ ": " ~ "instructions null send no system prompt") | tojson }}
+request: {json: {instructions: null}}
+---
+name: {{ (mode ~ ": " ~ "empty instructions send no system prompt") | tojson }}
+request: {json: {instructions: ''}}
+expect: {json: {instructions: ''}}
+---
+name: {{ (mode ~ ": " ~ "blank instructions send no system prompt") | tojson }}
+request: {json: {instructions: '  '}}
+expect: {json: {instructions: '  '}}
+---
+name: {{ (mode ~ ": " ~ "a leading developer message is the system prompt") | tojson }}
+request:
+  json:
+    input: !replace [{role: developer, content: Be brief}, {role: user, content: hi}]
+mocks: [{request: {json: {system: Be brief}}}]
+---
+name: {{ (mode ~ ": " ~ "a leading system message is the system prompt") | tojson }}
+request:
+  json:
+    input: !replace [{role: system, content: Be brief}, {role: user, content: hi}]
+mocks: [{request: {json: {system: Be brief}}}]
+---
+name: {{ (mode ~ ": " ~ "a leading developer message of type message with text parts is the system prompt") | tojson }}
+request:
+  json:
+    input: !replace [{type: message, role: developer, content: [{type: input_text, text: Be}, {type: input_text, text: brief}]}, {role: user, content: hi}]
+mocks: [{request: {json: {system: "Be\n\nbrief"}}}]
+---
+name: {{ (mode ~ ": " ~ "several leading system and developer messages are one block each, in order") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: system, content: one}
+    - {role: developer, content: two}
+    - {role: developer, content: three}
+    - {role: user, content: hi}
+mocks: [{request: {json: {system: [{type: text, text: one}, {type: text, text: two}, {type: text, text: three}]}}}]
+---
+name: {{ (mode ~ ": " ~ "an empty leading developer message is nothing") | tojson }}
+request:
+  json:
+    input: !replace [{role: developer, content: ''}, {role: user, content: hi}]
+---
+name: {{ (mode ~ ": " ~ "empty instructions and a leading developer message leave only the message") | tojson }}
+request:
+  json:
+    instructions: ''
+    input: !replace [{role: developer, content: Be brief}, {role: user, content: hi}]
+mocks: [{request: {json: {system: Be brief}}}]
+expect: {json: {instructions: ''}}
+---
+name: {{ (mode ~ ": " ~ "a system message right after a user message joins its turn") | tojson }}
+request:
+  json:
+    input: !replace [{role: user, content: hi}, {role: system, content: Be brief}]
+mocks:
+- request:
+    json:
+      messages: !replace
+      - role: user
+        content:
+        - {type: text, text: hi}
+        - {type: text, text: "<system-reminder>\nBe brief\n</system-reminder>"}
+---
+name: {{ (mode ~ ": " ~ "an empty developer message in the conversation is nothing") | tojson }}
+request:
+  json:
+    input: !replace [{role: user, content: hi}, {role: developer, content: ''}]
+---
+name: {{ (mode ~ ": " ~ "developer messages in the conversation leave the system prompt of instructions alone") | tojson }}
+request:
+  json:
+    instructions: Be brief
+    input: !replace [{role: user, content: hi}, {role: assistant, content: Hello}, {role: developer, content: Rule}, {role: user, content: more}]
+mocks:
+- request:
+    json:
+      system: Be brief
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: Hello}]}
+      - role: user
+        content:
+        - {type: text, text: "<system-reminder>\nRule\n</system-reminder>"}
+        - {type: text, text: more}
+expect: {json: {instructions: Be brief}}
+---
+name: {{ (mode ~ ": " ~ "a message with an unknown role is refused") | tojson }}
+request: {json: {input: !replace [{role: tool, content: hi}]}}
+mocks: []
+expect: {status: 400, json: !replace {error: {message: "input[0]: unsupported role tool", type: invalid_request_error, param: null, code: null}}}
+
+{% macro on(title, m, input, messages) %}
+---
+name: {{ (mode ~ ": " ~ title) | tojson }}
+request: {headers: {X-DIAL-DEPLOYMENT-ID: {{ m | tojson }}}, json: {model: {{ m | tojson }}, input: !replace {{ input }}}}
+mocks: [{request: {json: {model: {{ m | tojson }}, messages: !replace {{ messages }}}}}]
+expect: {json: {model: {{ m | tojson }}}}
+{% endmacro %}
+{% set hi = "{role: user, content: [{type: text, text: hi}]}" %}
+{% set hello = "{role: assistant, content: [{type: text, text: Hello}]}" %}
+{% set call = "{type: function_call, call_id: c1, name: f, arguments: '{}'}" %}
+{% set output = "{type: function_call_output, call_id: c1, output: ok}" %}
+{% set use = "{role: assistant, content: [{type: tool_use, id: c1, name: f, input: {}}]}" %}
+{% set result = "{type: tool_result, tool_use_id: c1, content: ok}" %}
+{{ on("a developer message after a user message is a system message of a model that takes one", "claude-opus-5-5",
+      "[{role: user, content: hi}, {role: developer, content: Be brief}]",
+      "[" ~ hi ~ ", {role: system, content: [{type: text, text: Be brief}]}]") }}
+{{ on("a developer message before an assistant message is a system message", "claude-opus-5-5",
+      "[{role: user, content: hi}, {role: developer, content: Be brief}, {role: assistant, content: Hello}]",
+      "[" ~ hi ~ ", {role: system, content: [{type: text, text: Be brief}]}, " ~ hello ~ "]") }}
+{{ on("system and developer messages in a row are one system message, a block each", "claude-opus-5-5",
+      "[{role: user, content: hi}, {role: system, content: one}, {role: developer, content: two}]",
+      "[" ~ hi ~ ", {role: system, content: [{type: text, text: one}, {type: text, text: two}]}]") }}
+{{ on("a developer message before a user message is a reminder in that user turn", "claude-opus-5-5",
+      "[{role: user, content: hi}, {role: assistant, content: Hello}, {role: developer, content: Rule}, {role: user, content: more}]",
+      "[" ~ hi ~ ", " ~ hello ~ ", {role: user, content: [{type: text, text: \"<system-reminder>\\nRule\\n</system-reminder>\"}, {type: text, text: more}]}]") }}
+{{ on("a developer message after an assistant message is a reminder user turn", "claude-opus-5-5",
+      "[{role: user, content: hi}, {role: assistant, content: Hello}, {role: developer, content: Rule}]",
+      "[" ~ hi ~ ", " ~ hello ~ ", {role: user, content: [{type: text, text: \"<system-reminder>\\nRule\\n</system-reminder>\"}]}]") }}
+{{ on("a developer message between a call and its output is a reminder after the output", "claude-opus-5-5",
+      "[{role: user, content: hi}, " ~ call ~ ", {role: developer, content: Rule}, " ~ output ~ "]",
+      "[" ~ hi ~ ", " ~ use ~ ", {role: user, content: [" ~ result ~ ", {type: text, text: \"<system-reminder>\\nRule\\n</system-reminder>\"}]}]") }}
+{{ on("a developer message after an output is a system message of a model that heeds it there", "claude-opus-5-5",
+      "[{role: user, content: hi}, " ~ call ~ ", " ~ output ~ ", {role: developer, content: Rule}]",
+      "[" ~ hi ~ ", " ~ use ~ ", {role: user, content: [" ~ result ~ "]}, {role: system, content: [{type: text, text: Rule}]}]") }}
+{% for m in ["claude-sonnet-5-5", "claude-haiku-5-5"] %}
+{{ on("a developer message after an output is a reminder with it for " ~ m ~ ", which may ignore a system message there", m,
+      "[{role: user, content: hi}, " ~ call ~ ", " ~ output ~ ", {role: developer, content: Rule}]",
+      "[" ~ hi ~ ", " ~ use ~ ", {role: user, content: [" ~ result ~ ", {type: text, text: \"<system-reminder>\\nRule\\n</system-reminder>\"}]}]") }}
+{{ on("a developer message after a user message is a system message for " ~ m, m,
+      "[{role: user, content: hi}, {role: developer, content: Be brief}]",
+      "[" ~ hi ~ ", {role: system, content: [{type: text, text: Be brief}]}]") }}
+{% endfor %}
+{% for m in ["claude-sonnet-5", "claude-sonnet-4-6", "claude-opus-4-7", "claude-haiku-4-5", "claude-mythos-preview"] %}
+{{ on("a developer message after a user message is a reminder for " ~ m ~ ", which takes no system message", m,
+      "[{role: user, content: hi}, {role: developer, content: Be brief}]",
+      "[{role: user, content: [{type: text, text: hi}, {type: text, text: \"<system-reminder>\\nBe brief\\n</system-reminder>\"}]}]") }}
+{% endfor %}
+{{ on("a developer message after a user message is a system message for claude-opus-4-8", "claude-opus-4-8",
+      "[{role: user, content: hi}, {role: developer, content: Be brief}]",
+      "[" ~ hi ~ ", {role: system, content: [{type: text, text: Be brief}]}]") }}

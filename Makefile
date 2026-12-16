@@ -1,4 +1,6 @@
 # `make lint` and `make test` are the contract called by epam/ai-dial-ci.
+# Both fail on a Gradle deprecation warning (--warning-mode=fail). It is not in gradle.properties: ORT's Gradle inspector
+# (the ort job of epam/ai-dial-ci) injects code that uses deprecated features, and fails the analysis with it.
 # Everything else is developer convenience. The build needs a JDK 25 as JAVA_HOME (Gradle 9.9).
 # The plugin module compiles against DIAL Core's plugin API from GitHub Packages: GPR_USERNAME and GPR_PASSWORD
 # (a token with the read:packages scope) must be set for `lint`, `test`, `build-plugin-jar` (README "Building the plugin jar").
@@ -16,7 +18,7 @@ all: lint test
 # compileJava and compileTestJava of every module are listed, so the plugin module is checked to compile against DIAL Core's
 # plugin API.
 lint: check-gpr-creds
-	./gradlew compileJava compileTestJava checkstyleMain checkstyleTest pmdMain pmdTest spotlessCheck
+	./gradlew --warning-mode=fail compileJava compileTestJava checkstyleMain checkstyleTest pmdMain pmdTest spotlessCheck
 
 format:
 	./gradlew spotlessApply
@@ -25,7 +27,7 @@ install_git_hooks:
 	git config core.hooksPath .githooks
 
 test: check-gpr-creds
-	./gradlew test $(ARGS)
+	./gradlew --warning-mode=fail test $(ARGS)
 
 # Live tests against AWS, GCP and Azure: they need cloud logins and settings (integration-tests/README.md), so they are
 # not part of `test`. The smoke report first: it says which login or model is the problem.

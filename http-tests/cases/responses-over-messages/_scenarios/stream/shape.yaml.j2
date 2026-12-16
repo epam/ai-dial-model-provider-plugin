@@ -1,0 +1,56 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set many = s.start() ~ ", " ~ s.thinking(0, ["hm"]) ~ ", " ~ s.text(1, ["Hel", "lo"]) ~ ", " ~ s.tool_use(2, ["{\"a\":", "1}"]) ~ ", " ~ s.finish("tool_use") %}
+{{ s.case(mode, "sequence numbers of a text stream are increasing from 0",
+    s.start() ~ ", " ~ s.text(0, ["a", "b"]) ~ ", " ~ s.finish(),
+    {"type": "increasing", "path": "sequence_number", "equals": true}) }}
+{{ s.case(mode, "sequence numbers of a stream of several items are increasing from 0",
+    many,
+    {"type": "increasing", "path": "sequence_number", "equals": true}) }}
+{{ s.case(mode, "sequence numbers of a stream that fails are increasing from 0",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.error(),
+    {"type": "increasing", "path": "sequence_number", "equals": true}) }}
+{{ s.case(mode, "sequence numbers of a stream with comments and dropped events have no gap",
+    s.start() ~ ", " ~ s.ping() ~ ", " ~ s.ev("something_new", {"type": "something_new"}) ~ ", " ~ s.block(0, {"type": "mcp_tool_use", "id": "m", "name": "n", "server_name": "s", "input": {}}) ~ ", " ~ s.stop(0) ~ ", " ~ s.text(1, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "sequence_number", "equals": [0, 1, 2, 3, 4, 5, 6, 7, 8]}) }}
+{{ s.case(mode, "item_id is the same in all events of a text item",
+    s.start() ~ ", " ~ s.text(0, ["a", "b"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item_id", "equals": ["msg_1_0", "msg_1_0", "msg_1_0", "msg_1_0", "msg_1_0"]}) }}
+{{ s.case(mode, "output_index and item_id go together through a stream of several items",
+    many,
+    {"type": "collect", "path": "item_id", "equals": ["rs_1_0", "rs_1_0", "rs_1_0", "rs_1_0",
+      "msg_1_1", "msg_1_1", "msg_1_1", "msg_1_1", "msg_1_1", "fc_1_2", "fc_1_2", "fc_1_2"]}) }}
+{{ s.case(mode, "output_index is the index of the item in the output through a stream of several items",
+    many,
+    {"type": "collect", "path": "output_index", "equals": [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2]}) }}
+{{ s.case(mode, "the final event holds the whole response: every item, as done",
+    many,
+    {"type": "last_value", "path": "response.output", "equals": [
+      {"id": "rs_1_0", "type": "reasoning", "status": "completed", "summary": [{"type": "summary_text", "text": "hm"}],
+       "encrypted_content": {"$json": {"dial_translator_reasoning_wrapper": {"version": 1, "interface": "anthropicMessages", "model": "claude-dep", "thinking": "hm", "signature": "SIG"}}}},
+      {"id": "msg_1_1", "type": "message", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Hello", "annotations": []}]},
+      {"id": "fc_1_2", "type": "function_call", "call_id": "toolu_1", "name": "get_weather", "arguments": "{\"a\":1}", "status": "completed"}]}) }}
+{{ s.case(mode, "only the response of the final event has output items",
+    many,
+    {"type": "collect", "path": "response.output.0.id", "equals": ["rs_1_0"]}) }}
+{{ s.case(mode, "the status of the responses of a stream is in_progress, in_progress, then the final one",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "response.status", "equals": ["in_progress", "in_progress", "completed"]}) }}
+{{ s.case(mode, "the id of the response is the id of the message in every event",
+    s.start(id="msg_abc") ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "response.id", "equals": ["msg_abc", "msg_abc", "msg_abc"]}) }}
+{{ s.case(mode, "the model of the response is the deployment in every event",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "response.model", "equals": ["claude-dep", "claude-dep", "claude-dep"]}) }}
+{{ s.case(mode, "a message id with no msg_ prefix is the core of the item ids",
+    s.start(id="abc") ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["msg_abc_0", "msg_abc_0"]}) }}
+{{ s.case(mode, "a message id with a resp_ prefix loses it in the item ids",
+    s.start(id="resp_9") ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["msg_9_0", "msg_9_0"]}) }}
+{{ s.case(mode, "the response echoes the request in every event",
+    s.start() ~ ", " ~ s.text(0, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "response.temperature", "equals": [0.5, 0.5, 0.5]},
+    {"temperature": 0.5}, {"temperature": 0.5}) }}
+{{ s.case(mode, "the content index of every event of text is 0",
+    s.start() ~ ", " ~ s.text(0, ["a", "b"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "content_index", "equals": [0, 0, 0, 0, 0]}) }}

@@ -1,0 +1,16 @@
+{% set root = {"adapter": "/openai", "service": "/anthropicMessages/openai", "plugin": "/openai"}[mode] %}
+---
+name: {{ (mode ~ ": the unversioned base serves a create request") | tojson }}
+request: {path: {{ (root ~ "/responses") | tojson }}}
+---
+name: {{ (mode ~ ": the unversioned base keeps no response either (cancel)") | tojson }}
+request: {path: {{ (root ~ "/responses/resp_9/cancel") | tojson }}, json: !delete }
+mocks: []
+expect:
+  status: 404
+  json: !replace {error: {message: "Response with id 'resp_9' not found: the translator keeps no state", type: not_found_error, param: null, code: null}}
+---
+name: {{ (mode ~ ": a GET on the create path of the unversioned base is not supported") | tojson }}
+request: {method: GET, path: {{ (root ~ "/responses") | tojson }}, json: !delete }
+mocks: []
+expect: {status: 404, json: !replace {error: {message: Endpoint not supported, type: not_found_error, param: null, code: null}}}

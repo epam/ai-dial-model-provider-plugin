@@ -1,0 +1,4 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{{ s.case(mode, "a web search with its result and a cited answer streams as a web_search_call and a message with an annotation",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1) ~ ", " ~ s.block(2, {"type": "text", "text": ""}) ~ ", " ~ s.delta(2, {"type": "text_delta", "text": "Cats"}) ~ ", " ~ s.citation(2) ~ ", " ~ s.stop(2) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.search_open + s.search_close + s.text_open + [s.delta_type, "response.output_text.annotation.added"] + s.text_close + ["response.completed"]}) }}

@@ -1,0 +1,58 @@
+{% import "responses-over-messages/_scenarios/stream/events.j2" as s %}
+{% set answer = s.text(2, ["Cats"]) %}
+{{ s.case(mode, "a web search and its result are one web_search_call item: the types of its events",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.search_open + s.search_close + ["response.completed"]}) }}
+{{ s.case(mode, "the web_search_call item is added with the query still empty and done with the query and sources",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1, ["https://a.example", "https://b.example"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item", "equals": [
+      {"id": "ws_1_0", "type": "web_search_call", "status": "in_progress", "action": {"type": "search", "query": ""}},
+      {"id": "ws_1_0", "type": "web_search_call", "status": "completed", "action": {"type": "search", "query": "cats", "sources": [{"type": "url", "url": "https://a.example"}, {"type": "url", "url": "https://b.example"}]}}]}) }}
+{{ s.case(mode, "the query of a web search in several deltas is the whole query",
+    s.start() ~ ", " ~ s.search_use(0, parts=["{\"que", "ry\":\"big ", "cats\"}"]) ~ ", " ~ s.search_result(1) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output.0.action.query", "equals": "big cats"}) }}
+{{ s.case(mode, "a web search with no query delta has the query of its start",
+    s.start() ~ ", " ~ s.block(0, {"type": "server_tool_use", "id": "srv1", "name": "web_search", "input": {"query": "dogs"}}) ~ ", " ~ s.stop(0) ~ ", " ~ s.search_result(1) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output.0.action.query", "equals": "dogs"}) }}
+{{ s.case(mode, "a web search with no query at all has an empty one",
+    s.start() ~ ", " ~ s.search_use(0, parts=[]) ~ ", " ~ s.search_result(1) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output.0.action.query", "equals": ""}) }}
+{{ s.case(mode, "a web search that failed is a failed web_search_call",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1, error="unavailable") ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.status", "equals": ["in_progress", "failed"]}) }}
+{{ s.case(mode, "a web search with no results is a completed one with no sources member",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1, []) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output.0.action", "equals": {"type": "search", "query": "cats"}}) }}
+{{ s.case(mode, "a web search with no result at the end of the message is completed with no sources",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.search_open + s.search_close + ["response.completed"]}) }}
+{{ s.case(mode, "a result of a web search that was never opened is ignored",
+    s.start() ~ ", " ~ s.search_result(0) ~ ", " ~ s.text(1, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["msg_1_0", "msg_1_0"]}) }}
+{{ s.case(mode, "a server tool that is not a web search is dropped without a gap in the output indices",
+    s.start() ~ ", " ~ s.search_use(0, name="code_execution", parts=["{}"]) ~ ", " ~ s.text(1, ["a"]) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["msg_1_0", "msg_1_0"]}) }}
+{{ s.case(mode, "a web search then text then a second web search are items of the next indices",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1) ~ ", " ~ s.text(2, ["a"]) ~ ", " ~ s.search_use(3, query="dogs", id="srv2") ~ ", " ~ s.search_result(4, id="srv2") ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "item.id", "equals": ["ws_1_0", "ws_1_0", "msg_1_1", "msg_1_1", "ws_1_2", "ws_1_2"]}) }}
+{{ s.case(mode, "a citation of a web search result is an annotation added at the end of the text so far",
+    s.start() ~ ", " ~ s.search_use(0) ~ ", " ~ s.search_result(1) ~ ", " ~ s.block(2, {"type": "text", "text": ""}) ~ ", " ~ s.delta(2, {"type": "text_delta", "text": "Cats"}) ~ ", " ~ s.citation(2) ~ ", " ~ s.stop(2) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "annotation", "equals": [{"type": "url_citation", "url": "https://a.example", "title": "A", "start_index": 0, "end_index": 4}]}) }}
+{{ s.case(mode, "an annotation has the index of its place among the annotations",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "Cats"}) ~ ", " ~ s.citation(0) ~ ", " ~ s.citation(0, url="https://b.example", title="B") ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "annotation_index", "equals": [0, 1]}) }}
+{{ s.case(mode, "the annotations of a text are all in its done part and its final message, ending where the text ends",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "Cats"}) ~ ", " ~ s.citation(0) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": " rule"}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "last_value", "path": "response.output.0.content.0.annotations", "equals": [{"type": "url_citation", "url": "https://a.example", "title": "A", "start_index": 0, "end_index": 9}]}) }}
+{{ s.case(mode, "the end of an annotation counts characters, not UTF-16 units",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "😀😀"}) ~ ", " ~ s.citation(0) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "annotation.end_index", "equals": [2]}) }}
+{{ s.case(mode, "a citation with no title has its url as the title",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "x"}) ~ ", " ~ s.delta(0, {"type": "citations_delta", "citation": {"type": "web_search_result_location", "url": "https://a.example", "cited_text": "c", "encrypted_index": "e"}}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "collect", "path": "annotation.title", "equals": ["https://a.example"]}) }}
+{{ s.case(mode, "a citation that is not of a web search result is dropped",
+    s.start() ~ ", " ~ s.block(0, {"type": "text", "text": ""}) ~ ", " ~ s.delta(0, {"type": "text_delta", "text": "x"}) ~ ", " ~ s.delta(0, {"type": "citations_delta", "citation": {"type": "char_location", "cited_text": "c", "document_index": 0, "document_title": "D", "start_char_index": 0, "end_char_index": 1}}) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.text_open + [s.delta_type] + s.text_close + ["response.completed"]}) }}
+{{ s.case(mode, "a citation delta of a thinking block is ignored",
+    s.start() ~ ", " ~ s.block(0, {"type": "thinking", "thinking": "", "signature": ""}) ~ ", " ~ s.citation(0) ~ ", " ~ s.stop(0) ~ ", " ~ s.finish(),
+    {"type": "types", "equals": s.head + s.thinking_open + s.thinking_close + ["response.completed"]}) }}

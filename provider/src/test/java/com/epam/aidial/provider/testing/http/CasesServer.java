@@ -29,6 +29,7 @@ import org.junit.jupiter.api.DynamicTest;
  * <p>A class creates one in {@code @BeforeAll}, closes it in {@code @AfterAll}, and gives {@link #runner} the code that
  * builds its routes from a case's {@code server} member.
  */
+@SuppressWarnings("try")
 public final class CasesServer implements AutoCloseable {
 
     /** Builds the routes a case runs against; the clients it opens are handed to {@link CasesServer#own}. */

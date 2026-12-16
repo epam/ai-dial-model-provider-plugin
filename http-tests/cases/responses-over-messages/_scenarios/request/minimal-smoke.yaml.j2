@@ -1,0 +1,29 @@
+{% macro invalid(message) %}{status: 400, json: !replace {error: {message: {{ message | tojson }}, type: invalid_request_error, param: null, code: null}}}{% endmacro %}
+---
+name: {{ (mode ~ ": " ~ "typeless item with a string content is a user message") | tojson }}
+request: {json: {input: !replace [{role: user, content: hi}]}}
+---
+name: {{ (mode ~ ": " ~ "typeless assistant item with output_text parts is an assistant turn") | tojson }}
+request:
+  json:
+    input: !replace
+    - {role: user, content: hi}
+    - {role: assistant, content: [{type: output_text, text: Hello, annotations: []}]}
+    - {role: user, content: more}
+mocks:
+- request:
+    json:
+      messages: !replace
+      - {role: user, content: [{type: text, text: hi}]}
+      - {role: assistant, content: [{type: text, text: Hello}]}
+      - {role: user, content: [{type: text, text: more}]}
+---
+name: {{ (mode ~ ": " ~ "empty input list is refused") | tojson }}
+request: {json: {input: !replace []}}
+mocks: []
+expect: {{ invalid("input: at least one message is required") }}
+---
+name: {{ (mode ~ ": " ~ "input absent is refused") | tojson }}
+request: {json: {input: !delete }}
+mocks: []
+expect: {{ invalid("input: Field required") }}

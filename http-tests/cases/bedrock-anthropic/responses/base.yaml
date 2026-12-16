@@ -1,0 +1,45 @@
+# What every case of this directory inherits (http-tests/README.md, bases): the Responses API on the bedrock mount,
+# whose upstream speaks only the Messages API, so every Responses request is translated whatever its endpoint. The
+# default exchange: "hi" asked of anthropic.claude-x with a limit of 5 tokens, "Hello" answered by the Bedrock
+# invoke-model API.
+options: {json_member_order: any}
+request:
+  path: /openai/v1/responses
+  headers: {X-DIAL-DEPLOYMENT-ID: claude-dep}
+  body: !delete
+  json: {model: anthropic.claude-x, max_output_tokens: 5, input: hi}
+mocks:
+- request:
+    body: !delete
+    json:
+      $partial:
+        max_tokens: 5
+        messages: [{role: user, content: [{type: text, text: hi}]}]
+        anthropic_version: bedrock-2023-05-31
+  response:
+    body: !delete
+    json:
+      id: msg_1
+      type: message
+      role: assistant
+      model: anthropic.claude-x
+      content: [{type: text, text: Hello}]
+      stop_reason: end_turn
+      stop_sequence: null
+      usage: {input_tokens: 10, output_tokens: 2}
+expect:
+  body: !delete
+  json:
+    $partial:
+      id: msg_1
+      object: response
+      status: completed
+      model: claude-dep
+      output:
+      - {type: message, id: msg_1_0, role: assistant, status: completed, content: [{type: output_text, text: Hello, annotations: []}]}
+      usage:
+        input_tokens: 10
+        input_tokens_details: {cache_write_tokens: 0, cached_tokens: 0}
+        output_tokens: 2
+        output_tokens_details: {reasoning_tokens: 0}
+        total_tokens: 12

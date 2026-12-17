@@ -220,16 +220,44 @@ class TargetsTest {
     }
 
     @Test
-    void mantleEndpointWinsOverTheBaseUrlSetting() throws Exception {
-        Resolved t = resolve(
-                upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
-                request(null, "X-Upstream-Endpoint", MANTLE, "X-Upstream-Key", "k"));
+    void mantleEndpointIsCalledAsGiven() throws Exception {
         assertEquals(
-                "https://bedrock-mantle.us-east-1.api.aws/openai/v1", t.target().baseUrl());
+                "https://bedrock-mantle.us-east-1.api.aws/v1",
+                resolve(
+                                upstream(),
+                                request(
+                                        null,
+                                        "X-Upstream-Endpoint",
+                                        "https://bedrock-mantle.us-east-1.api.aws/v1/responses",
+                                        "X-Upstream-Key",
+                                        "k"))
+                        .target()
+                        .baseUrl());
+        assertEquals(
+                "http://bedrock-mantle.us-east-1.api.aws/x/y",
+                resolve(
+                                upstream(),
+                                request(
+                                        null,
+                                        "X-Upstream-Endpoint",
+                                        "http://bedrock-mantle.us-east-1.api.aws/x/y/responses",
+                                        "X-Upstream-Key",
+                                        "k"))
+                        .target()
+                        .baseUrl());
     }
 
     @Test
-    void mantleBaseUrlSettingStandsForTheMissingEndpoint() throws Exception {
+    void mantleBaseUrlSettingOverridesTheEndpoint() throws Exception {
+        Resolved t = resolve(
+                upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
+                request(null, "X-Upstream-Endpoint", MANTLE, "X-Upstream-Key", "k"));
+        assertEquals("http://localhost:9/custom", t.target().baseUrl());
+        assertEquals("us-east-1", t.target().bedrock().region());
+    }
+
+    @Test
+    void mantleBaseUrlSettingOverridesTheUrlTheAwsVendorBuilds() throws Exception {
         Resolved t = resolve(
                 upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
                 aws(AWS.formatted(",\"endpoint\":\"bedrock-mantle\""), "X-Upstream-Key", "k"));

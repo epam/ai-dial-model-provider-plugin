@@ -230,7 +230,7 @@ three `aws_*` key members of its `extraData`, which a role needs when DIAL Core'
 | `AWS_PROFILE` | unset | Profile of the AWS shared config, when `extraData` has no credentials |
 | `AWS_ENDPOINT_URL_STS`, `AWS_ENDPOINT_URL` | unset | STS endpoint for assuming roles |
 | `AWS_SESSION_TAGS` | unset | Object: tag key to `Bedrock.modelId` or `UserInfo.<path>`. Tags the session of an assumed role |
-| `ANTHROPIC_BEDROCK_BASE_URL`, `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` | per region | Base URLs of invoke-model and Mantle |
+| `ANTHROPIC_BEDROCK_BASE_URL`, `ANTHROPIC_BEDROCK_MANTLE_BASE_URL` | per region | **Override** the base URLs of invoke-model and Mantle |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic API, for an upstream with a `key` |
 | `ANTHROPIC_MAX_CONNECTIONS`, `ANTHROPIC_POOL_TIMEOUT` | `1000`, `10` | Upstream calls in flight, and the seconds a call waits for a free slot before `503` (`0`: no wait) |
 | `REQUEST_TIMEOUT_SECONDS` | `600` | Wait for response headers and for each body read |
@@ -325,7 +325,7 @@ speaks the Responses API and goes through the [`openai` adapter](#gpt-on-vertex-
 | `GOOGLE_APPLICATION_CREDENTIALS` | unset | File of the credentials: a service account key, or an AWS workload identity file. Else Google's default lookup (`gcloud`, the metadata server) |
 | `GOOGLE_CLOUD_QUOTA_PROJECT` | unset | Quota project of the credentials |
 | `GCP_LABELS` | unset | Object: label key to `Vertex.modelId` or `UserInfo.<path>`. Labels the requests to Vertex AI, see [GCP labels](#gcp-labels) |
-| `ANTHROPIC_VERTEX_BASE_URL` | per region | Vertex AI base URL, for Claude and for GPT with the GCP vendor |
+| `ANTHROPIC_VERTEX_BASE_URL` | per region | **Overrides** the Vertex AI base URL, for Claude and for GPT with the GCP vendor when the URL is built from the region and the project |
 | `ANTHROPIC_BASE_URL` | `https://api.anthropic.com` | Anthropic API, for an upstream with a `key` |
 | `HTTP_MAX_CONNECTIONS` | `250` | Upstream calls in flight |
 | `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |
@@ -582,6 +582,7 @@ the Messages API can serve the Responses API: see [translators](#translators).
 GPT on Bedrock serves the Responses API through Bedrock Runtime or Bedrock Mantle. Either the upstream's `endpoint` is
 the Bedrock URL (see the table above), or `extraData.vendor`: `aws` makes the adapter build it and the upstream has no
 endpoint. An `endpoint` wins over the vendor. The credentials are the same as for the URL-based Bedrock upstreams.
+`AWS_BEDROCK_BASE_URL` overrides the URL of a Mantle upstream either way.
 
 | `extraData` | Setting | Default | Values |
 |---|---|---|---|
@@ -747,7 +748,7 @@ The Messages API is [translated](#auto-translation) when the `anthropicMessages`
 | `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |
 | `SSE_HEARTBEAT_INTERVAL` | `0` (off) | Seconds of silence in a Responses stream before a `: ping` |
 | `AZURE_OPEN_AI_SCOPE` | `https://cognitiveservices.azure.com/.default` | Scope of the Azure AD token |
-| `AWS_BEDROCK_BASE_URL` | unset | Bedrock Mantle base URL of an upstream with no endpoint (`extraData.vendor`: `aws`); an `endpoint` wins |
+| `AWS_BEDROCK_BASE_URL` | unset | **Overrides** the base URL of every Bedrock Mantle upstream, whether its `endpoint` or the [`aws` vendor](#gpt-on-bedrock) gives the URL. The region and the credentials still come from the upstream. Not for Runtime |
 | `AWS_DEFAULT_REGION` | unset | Region of a [GPT on Bedrock](#gpt-on-bedrock) upstream with no `extraData.region`. With neither, the call answers `500` |
 | `AWS_DEFAULT_ENDPOINT` | `bedrock-runtime` | `bedrock-runtime` or `bedrock-mantle`: the Bedrock endpoint of a [GPT on Bedrock](#gpt-on-bedrock) upstream with no `extraData.endpoint` |
 | `AWS_BEARER_TOKEN_BEDROCK` | unset | Bedrock bearer token, for an upstream with no `key` |
@@ -766,6 +767,12 @@ Every entry takes these, with the `adapter`:
 
 How settings are read:
 
+- A setting either defaults or overrides. The `*_DEFAULT_*` settings and `GCP_PROJECT_ID` **default**: they fill in what
+  the model's `extraData` leaves out, and the `extraData` wins. The `*_BASE_URL` settings **override**: set, they replace
+  the URL the adapter would call, for every model of the entry, whatever the `endpoint` or the `extraData` say.
+  `AWS_BEDROCK_BASE_URL` replaces the URL of every Bedrock Mantle upstream of the `openai` adapter, an upstream that
+  names Mantle in its `endpoint` as well as one the `aws` vendor builds it for; which region signs the call, and with
+  which credentials, still comes from the upstream.
 - Only the names of the tables are accepted. A value is an integer (the connection, timeout and heartbeat settings), an
   object of strings (`AWS_SESSION_TAGS`, `GCP_LABELS`) or a string (the rest). `null` is the same as leaving the setting out.
 - A setting left out of the entry comes from DIAL Core's environment. **Keep credentials there**: DIAL Core returns

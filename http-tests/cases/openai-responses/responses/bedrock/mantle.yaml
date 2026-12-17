@@ -7,7 +7,7 @@ name: mantle signed
 request:
   headers:
     X-Upstream-Key: !delete
-    X-Upstream-Extra-Data: '{"vendor":"aws","aws_access_key_id":"AKID2","aws_secret_access_key":"secret2"}'
+    X-Upstream-Extra-Data: '{"aws_access_key_id":"AKID2","aws_secret_access_key":"secret2"}'
 mocks:
 - request:
     headers:
@@ -18,7 +18,7 @@ mocks:
 name: mantle custom authorization
 request:
   headers:
-    X-Upstream-Extra-Data: '{"vendor":"aws","headers_to_proxy":["authorization"]}'
+    X-Upstream-Extra-Data: '{"headers_to_proxy":["authorization"]}'
     Authorization: Bearer mine
 mocks: []
 expect:
@@ -37,6 +37,27 @@ expect: {status: 500, body: !delete }
 ---
 name: mantle blank keys
 request:
-  headers: {X-Upstream-Key: !delete , X-Upstream-Extra-Data: '{"vendor":"aws","aws_access_key_id":" ","aws_secret_access_key":"s"}'}
+  headers: {X-Upstream-Key: !delete , X-Upstream-Extra-Data: '{"aws_access_key_id":" ","aws_secret_access_key":"s"}'}
 mocks: []
 expect: {status: !delete , body: {$regex: Static AWS credentials require non-empty}}
+---
+name: mantle aws vendor with no endpoint goes to the base URL too
+request:
+  headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '{"vendor":"aws","region":"us-east-1","endpoint":"bedrock-mantle"}'}
+---
+name: mantle aws vendor takes the region and the endpoint of the settings
+server: {env: {AWS_DEFAULT_REGION: us-east-1, AWS_DEFAULT_ENDPOINT: bedrock-mantle}}
+request:
+  headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '{"vendor":"aws"}'}
+---
+name: mantle aws vendor signs for the region of the extra data
+server: {env: {AWS_DEFAULT_REGION: us-east-1}}
+request:
+  headers:
+    X-Upstream-Endpoint: !delete
+    X-Upstream-Key: !delete
+    X-Upstream-Extra-Data: '{"vendor":"aws","region":"eu-west-1","endpoint":"bedrock-mantle","aws_access_key_id":"AKID2","aws_secret_access_key":"secret2"}'
+mocks:
+- request:
+    headers:
+      authorization: {$regex: '^AWS4-HMAC-SHA256 Credential=AKID2/\d{8}/eu-west-1/bedrock-mantle/aws4_request, '}

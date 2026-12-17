@@ -49,11 +49,10 @@ public final class OpenAiTargets {
             }
             var bedrock = Bedrock.locate(base);
             if (bedrock != null) {
-                // The setting stands for the missing endpoint: an endpoint of the upstream is called as it is
-                var fallback = request.endpoint() == null
-                        && bedrock.endpoint() == BedrockEndpoint.BEDROCK_MANTLE
-                        && !mantleBase.isEmpty();
-                var url = fallback ? mantleBase : Urls.trimTrailingSlashes(base);
+                // The setting overrides the URL of Mantle, whether it is the endpoint's or the built one: the endpoint
+                // and the region of the upstream still decide how the call is authorized
+                var overridden = bedrock.endpoint() == BedrockEndpoint.BEDROCK_MANTLE && !mantleBase.isEmpty();
+                var url = overridden ? mantleBase : Urls.trimTrailingSlashes(base);
                 return shared.bedrock(url, bedrock);
             }
             Matcher m = AZURE_DEPLOYMENT_ENDPOINT.matcher(base);

@@ -108,7 +108,7 @@ public record Settings(
                 String azureOpenAiScope,
         @JsonProperty("AWS_BEDROCK_BASE_URL")
                 @JsonPropertyDescription(
-                        "Base URL of Bedrock Mantle, for the Responses API, when the upstream has no endpoint. Adapter: openai (vendor aws).")
+                        "Overrides the base URL of every Bedrock Mantle upstream, for the Responses API, whatever its endpoint or extraData say. Adapter: openai.")
                 @Nullable
                 String awsBedrockBaseUrl,
         @JsonProperty("AWS_BEARER_TOKEN_BEDROCK")

@@ -14,6 +14,9 @@
   ["vendor unknown", "{\"vendor\":\"x\"}", shape],
   ["members out of order", "{\"aws_access_key_id\":1,\"vendor\":\"x\"}", shape],
   ["vendor repeated", "{\"vendor\":\"alibaba-cloud\",\"vendor\":\"x\"}", shape],
+  ["vendor a number that is the position of one", "{\"vendor\":0}", shape],
+  ["region a number", "{\"vendor\":\"gcp\",\"region\":1}", shape],
+  ["project a number", "{\"vendor\":\"gcp\",\"project\":1}", shape],
 ] %}
 ---
 name: {{ ("extra data " ~ title) | tojson }}
@@ -28,6 +31,8 @@ expect:
   ["unknown member", "{\"x\":1}"],
   ["headers_to_proxy null", "{\"headers_to_proxy\":null}"],
   ["null aws member", "{\"aws_session_token\":null}"],
+  ["gcp vendor with a region and a project", "{\"vendor\":\"gcp\",\"region\":\"us\",\"project\":\"p\"}"],
+  ["null region and project", "{\"vendor\":\"gcp\",\"region\":null,\"project\":null}"],
   ["repeated member with the same valid value", "{\"vendor\":\"alibaba-cloud\",\"vendor\":\"alibaba-cloud\"}"],
   ["repeated headers_to_proxy, the last one counts", "{\"headers_to_proxy\":[\"a\"],\"headers_to_proxy\":[\"X-Trace\"]}"],
 ] %}

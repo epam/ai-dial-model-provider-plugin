@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 
 /**
  * Every model under test and every way to reach it, as DIAL Core would send it: the headers that choose the upstream
@@ -16,7 +15,9 @@ import java.util.stream.Stream;
  * reached through the Responses API, which the service translates to the Messages API of the same upstream. Azure goes
  * twice, by API key and by {@code DefaultAzureCredential}, which on a developer machine falls back to {@code az login}.
  * Claude on Bedrock and on Vertex AI is reached through the Responses API too, which the Bedrock and Vertex AI mounts
- * translate to the Messages API of the same upstream. Vertex AI has no Responses API of its own here.
+ * translate to the Messages API of the same upstream. GPT on Vertex AI goes through the openai mount with the GCP
+ * vendor, which builds the URL of the Responses API from the region and the project and authorizes with the
+ * Application Default Credentials; the model has to be enabled in the project.
  */
 final class Catalog {
 
@@ -35,6 +36,7 @@ final class Catalog {
     private static final String VERTEX_REGION = "global";
     private static final List<String> VERTEX_CLAUDE =
             List.of("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5");
+    private static final List<String> VERTEX_GPT = List.of("gpt-6.3-astra");
     // The names of the deployments of the Azure resource.
     private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-5-5");
     private static final List<String> AZURE_GPT = List.of("gpt-6-luna", "gpt-5.4-2026-03-05", "gpt-5.2");
@@ -76,12 +78,21 @@ final class Catalog {
         String extra = """
                 {"region": "%s", "project": "%s"}"""
                 .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
-        Map<String, String> headers = Map.of("X-Upstream-Extra-Data", extra);
-        return VERTEX_CLAUDE.stream()
-                .flatMap(model -> Stream.of(
-                        messages(Cloud.GCP, "adc", "vertexai", model, headers),
-                        responsesOverMessages(Cloud.GCP, "adc", "vertexai", model, headers)))
-                .toList();
+        Map<String, String> claudeHeaders = Map.of("X-Upstream-Extra-Data", extra);
+        var out = new ArrayList<Deployment>();
+        VERTEX_CLAUDE.forEach(model -> {
+            out.add(messages(Cloud.GCP, "adc", "vertexai", model, claudeHeaders));
+            out.add(responsesOverMessages(Cloud.GCP, "adc", "vertexai", model, claudeHeaders));
+        });
+        String gptExtra = """
+                {"vendor": "gcp", "region": "%s", "project": "%s"}"""
+                .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
+        Map<String, String> gptHeaders = Map.of("X-Upstream-Extra-Data", gptExtra);
+        VERTEX_GPT.forEach(model -> {
+            out.add(responses(Cloud.GCP, "adc", "openai", model, gptHeaders));
+            out.add(messagesOverResponses(Cloud.GCP, "adc", model, gptHeaders));
+        });
+        return out;
     }
 
     private static List<Deployment> azure() {

@@ -1,0 +1,85 @@
+package com.epam.aidial.provider.upstream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class VertexAiTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"global", "us", "eu", "us-central1", "europe-west4", "northamerica-northeast1"})
+    void regionsOfVertexAiAreAccepted(String region) {
+        assertTrue(VertexAi.isRegion(region));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                "us.evil.com",
+                "evil.com/",
+                "us@evil.com",
+                "us:443",
+                "us/../x",
+                "us?x=1",
+                "us#",
+                "us central1",
+                "us-central1\n",
+                "US-CENTRAL1",
+                "us_central1",
+                "é"
+            })
+    void regionThatCouldRedirectTheRequestIsRefused(String region) {
+        assertFalse(VertexAi.isRegion(region));
+    }
+
+    @Test
+    void baseUrlIsTheGlobalHostForGlobal() {
+        assertEquals("https://aiplatform.googleapis.com/v1", VertexAi.baseUrl("global"));
+    }
+
+    @Test
+    void baseUrlIsTheRepHostForTheMultiRegions() {
+        assertEquals("https://aiplatform.us.rep.googleapis.com/v1", VertexAi.baseUrl("us"));
+        assertEquals("https://aiplatform.eu.rep.googleapis.com/v1", VertexAi.baseUrl("eu"));
+    }
+
+    @Test
+    void baseUrlIsTheRegionalHostForOneRegion() {
+        assertEquals("https://europe-west4-aiplatform.googleapis.com/v1", VertexAi.baseUrl("europe-west4"));
+    }
+
+    @Test
+    void messagesBaseUrlIsTheAnthropicPublisherOfTheGivenBase() {
+        assertEquals(
+                "http://mock/v1/projects/p1/locations/us/publishers/anthropic/models",
+                VertexAi.messagesBaseUrl("http://mock/v1", "p1", "us"));
+    }
+
+    @Test
+    void messagesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
+        var expected =
+                "https://aiplatform.eu.rep.googleapis.com/v1/projects/p1/locations/eu/publishers/anthropic/models";
+        assertEquals(expected, VertexAi.messagesBaseUrl(null, "p1", "eu"));
+        assertEquals(expected, VertexAi.messagesBaseUrl("", "p1", "eu"));
+    }
+
+    @Test
+    void responsesBaseUrlIsTheOpenAiPublisherOfTheGivenBase() {
+        assertEquals(
+                "http://mock/v1/projects/p1/locations/us/publishers/openai/v1",
+                VertexAi.responsesBaseUrl("http://mock/v1", "p1", "us"));
+    }
+
+    @Test
+    void responsesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
+        var expected = "https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"
+                + "/publishers/openai/v1";
+        assertEquals(expected, VertexAi.responsesBaseUrl(null, "p1", "europe-west4"));
+        assertEquals(expected, VertexAi.responsesBaseUrl("", "p1", "europe-west4"));
+    }
+}

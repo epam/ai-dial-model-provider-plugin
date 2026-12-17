@@ -44,9 +44,17 @@ class ApiDispatchTest {
             ApiDispatch.messagesUpstream(named("messages"), named("responsesOverMessages"));
 
     private static String send(ApiDispatch dispatch, String path, @Nullable String endpoint) throws Exception {
+        return send(dispatch, path, endpoint, null);
+    }
+
+    private static String send(ApiDispatch dispatch, String path, @Nullable String endpoint, @Nullable String extraData)
+            throws Exception {
         var headers = MultiMap.caseInsensitiveMultiMap();
         if (endpoint != null) {
             headers.add("X-Upstream-Endpoint", endpoint);
+        }
+        if (extraData != null) {
+            headers.add("X-Upstream-Extra-Data", extraData);
         }
         AdapterResponse response = await(dispatch.handle(Requests.of(
                 HttpMethod.POST,
@@ -131,6 +139,41 @@ class ApiDispatchTest {
             for (String endpoint : new String[] {null, "https://bedrock/model/m/invoke", RESPONSES_UPSTREAM}) {
                 assertEquals("messages", send(MESSAGES_ONLY, path, endpoint), path + " " + endpoint);
             }
+        }
+    }
+
+    private static final String GCP = "{\"vendor\":\"gcp\",\"region\":\"global\",\"project\":\"p\"}";
+
+    @Test
+    void gcpVendorWithoutEndpointIsTheResponsesApi() throws Exception {
+        assertEquals("messagesOverResponses", send(BY_ENDPOINT, "/anthropic/v1/messages", null, GCP));
+        assertEquals("responses", send(BY_ENDPOINT, "/openai/v1/responses", null, GCP));
+    }
+
+    @Test
+    void gcpVendorWithAnEndpointThatSaysNoApiIsTheResponsesApi() throws Exception {
+        assertEquals("messagesOverResponses", send(BY_ENDPOINT, "/anthropic/v1/messages", "https://h/anything", GCP));
+    }
+
+    @Test
+    void endpointThatSaysItsApiWinsOverTheGcpVendor() throws Exception {
+        assertEquals("messages", send(BY_ENDPOINT, "/anthropic/v1/messages", MESSAGES_UPSTREAM, GCP));
+        assertEquals("responsesOverMessages", send(BY_ENDPOINT, "/openai/v1/responses", MESSAGES_UPSTREAM, GCP));
+    }
+
+    @Test
+    void extraDataOfNoGcpVendorLeavesTheMessagesRoutesToServeMessagesRequests() throws Exception {
+        for (String extraData : new String[] {
+            "{}",
+            "{\"vendor\":null}",
+            "{\"vendor\":\"alibaba-cloud\"}",
+            "{\"vendor\":1}",
+            "[]",
+            "null",
+            "{\"vendor\":",
+            ""
+        }) {
+            assertEquals("messages", send(BY_ENDPOINT, "/anthropic/v1/messages", null, extraData), extraData);
         }
     }
 }

@@ -16,10 +16,10 @@ request: {headers: {X-Upstream-Endpoint: !delete }, body: '{"model":7,"stream":1
 mocks: []
 expect: {status: 502, json: {error: {message: X-UPSTREAM-ENDPOINT header is missing in the request., type: internal_server_error, code: '502'}}}
 ---
-name: endpoint is checked before the extra data
+name: extra data is checked before the endpoint
 request: {headers: {X-Upstream-Endpoint: !delete , X-Upstream-Extra-Data: '[]'}}
 mocks: []
-expect: {status: 502, json: {error: {message: X-UPSTREAM-ENDPOINT header is missing in the request., type: internal_server_error, code: '502'}}}
+expect: {status: 502, json: {error: {$partial: {message: "X-Upstream-Extra-Data header doesn't contain the expected JSON object"}}}}
 ---
 name: extra data is checked before the body
 request: {headers: {X-Upstream-Extra-Data: '[]'}, body: '{"model":'}

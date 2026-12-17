@@ -98,4 +98,11 @@ class UpstreamExtraDataTest {
     void bedrockSettingThatIsNotAllowedIsRefused(String bad) {
         assertThrows(UpstreamRefusedException.class, () -> UpstreamExtraData.Bedrock.of(request(bad)));
     }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {"us.evil.com", "evil.com/x", "us@evil.com", "us central1", "US-CENTRAL1"})
+    void vertexRegionThatIsNoRegionIsRefused(String region) {
+        var extraData = "{\"region\":\"%s\"}".formatted(region);
+        assertThrows(UpstreamRefusedException.class, () -> UpstreamExtraData.Vertex.of(request(extraData)));
+    }
 }

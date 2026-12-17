@@ -10,5 +10,12 @@ public final class ApiDefinitions {
     public static final ApiDefinition TYPESAFE_SYSTEM_ONE =
             new ApiDefinition("TypeSafe System One API", "typesafe", "/v1/systemone", Caching.NONE);
 
+    /**
+     * {@code POST /gemini/v1beta/decisions}: Gemini Decisions. The API has no context caching, so Core's breakpoint is
+     * left unanswered.
+     */
+    public static final ApiDefinition GEMINI_DECISIONS =
+            new ApiDefinition("Gemini Decisions API", "gemini", "/v1beta/decisions", Caching.NONE);
+
     private ApiDefinitions() {}
 }

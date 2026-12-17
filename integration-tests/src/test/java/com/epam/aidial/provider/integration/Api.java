@@ -82,6 +82,26 @@ enum Api {
             return new Answer(text.toString(), List.of());
         }
     },
+    // The question is the input, answered by a choice of one digit.
+    GEMINI_DECISIONS(
+            """
+            {"model": %s, "input": %s, "questions": {"answer": {"type": "choice",
+              "instructions": "What is the answer to the question in the input?",
+              "criteria": {"0": "The answer is 0", "1": "The answer is 1", "2": "The answer is 2",
+                           "3": "The answer is 3", "4": "The answer is 4", "5": "The answer is 5",
+                           "6": "The answer is 6", "7": "The answer is 7", "8": "The answer is 8",
+                           "9": "The answer is 9"}}}%s}""") {
+        @Override
+        String toolFields(Tool tool) {
+            throw new UnsupportedOperationException("the Decisions API has no tools");
+        }
+
+        @Override
+        Answer read(JsonNode answer) {
+            return new Answer(
+                    answer.path("answers").path("answer").path("choice").asText(), List.of());
+        }
+    },
     // The question is the state, answered by a choice of one digit.
     SYSTEM_ONE(
             """

@@ -6,6 +6,8 @@ import org.jspecify.annotations.Nullable;
 public final class VertexAi {
 
     private static final Pattern REGION = Pattern.compile("[a-z0-9-]+");
+    private static final Pattern HOST = Pattern.compile(
+            "(?:[a-z0-9-]+-)?aiplatform\\.googleapis\\.com|aiplatform\\.[a-z0-9-]+\\.rep\\.googleapis\\.com");
 
     private VertexAi() {}
 
@@ -28,6 +30,17 @@ public final class VertexAi {
 
     public static String responsesBaseUrl(@Nullable String baseUrl, String project, String region) {
         return publishers(baseUrl, project, region) + "/openai/v1";
+    }
+
+    /** The Decisions API of Vertex AI, which is no publisher's: {@code .../locations/<region>/decisions}. */
+    public static String decisionsUrl(@Nullable String baseUrl, String project, String region) {
+        var base = baseUrl == null || baseUrl.isEmpty() ? baseUrl(region) : baseUrl;
+        return base + "/projects/" + project + "/locations/" + region + "/decisions";
+    }
+
+    /** Whether the host is one of Vertex AI's: the global, a regional and a multi-regional one. */
+    public static boolean isHost(String host) {
+        return HOST.matcher(host).matches();
     }
 
     private static String publishers(@Nullable String baseUrl, String project, String region) {

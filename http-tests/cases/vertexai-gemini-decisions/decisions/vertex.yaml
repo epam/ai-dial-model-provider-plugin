@@ -1,0 +1,47 @@
+# Vertex AI: the URL is built from the region and the project of the extra data, else of the settings.
+---
+name: region and project of the settings
+---
+name: region and project of the extra data
+request: {headers: {X-Upstream-Extra-Data: '{"region":"global","project":"other"}'}}
+mocks:
+- request: {path: /vertex/projects/other/locations/global/decisions}
+---
+name: empty and null members of the extra data are absent
+request: {headers: {X-Upstream-Extra-Data: '{"region":"","project":null}'}}
+---
+name: members of other upstreams are ignored
+request: {headers: {X-Upstream-Extra-Data: '{"claude_client":"mantle","aws_access_key_id":"a","region":"europe-west4"}'}}
+mocks:
+- request: {path: /vertex/projects/p/locations/europe-west4/decisions}
+---
+name: a key is not Vertex AI's credential
+request: {headers: {X-Upstream-Key: k}}
+---
+name: no region
+server: {env: {GCP_DEFAULT_REGION: !delete }}
+mocks: []
+expect:
+  status: 500
+  json: {error: {code: 500, message: Internal server error, status: INTERNAL}}
+---
+name: no project
+server: {env: {GCP_PROJECT_ID: !delete }}
+mocks: []
+expect:
+  status: 500
+  json: {error: {code: 500, message: Internal server error, status: INTERNAL}}
+---
+name: region that is no Vertex AI region
+request: {headers: {X-Upstream-Extra-Data: '{"region":"a/b"}'}}
+mocks: []
+expect:
+  status: 500
+  json: {error: {code: 500, message: Internal server error, status: INTERNAL}}
+---
+name: extra data that is no JSON object
+request: {headers: {X-Upstream-Extra-Data: '[]'}}
+mocks: []
+expect:
+  status: 500
+  json: {error: {code: 500, message: Internal server error, status: INTERNAL}}

@@ -22,6 +22,7 @@ forwards model requests to the LLM APIs of the clouds. It runs inside DIAL Core,
 | OpenAI Responses (create, retrieve, delete, cancel, `input_tokens`) | `openaiResponses` | OpenAI, Azure OpenAI, Vertex AI, Bedrock Mantle and Runtime, Alibaba Cloud |
 | OpenAI Decisions (`/v1/decisions`) | `openaiDecisions` | OpenAI, Azure OpenAI |
 | TypeSafe System One (`/v1/systemone`) | `typesafeSystemOne` | TypeSafe, Microsoft Foundry, Databricks |
+| Gemini Decisions (`/v1beta/decisions`) | `geminiDecisions` | Vertex AI, Gemini API |
 
 Which model and API each cloud serves (a cell links to its configuration):
 
@@ -48,6 +49,7 @@ the other, which the plugin translates: the Anthropic Messages API for a
   - [Model providers](#model-providers)
     - [Bedrock](#bedrock)
     - [Vertex AI](#vertex-ai)
+      - [Gemini Decisions API](#gemini-decisions-api)
     - [OpenAI](#openai)
       - [GPT on Vertex AI](#gpt-on-vertex-ai)
       - [Decisions API](#decisions-api)
@@ -351,6 +353,62 @@ In the process environment the value is the JSON of the object. Each key is the 
 The labels are fitted to the limits of GCP: the keys and the values are lowercased, the unsupported symbols are replaced with `_` (an `@` with `_at_`, so `Jane.Doe@example.com` becomes `jane_doe_at_example_com`), and they are cut at 63 characters. A label whose key doesn't start with a letter is dropped, clashing keys are disambiguated by numeric suffixes `_1`, `_2`, etc., and only the first 32 labels are sent. Every adjustment is logged by label key.
 
 See the [Google documentation on labels](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/add-labels-to-api-calls) for the caveats of using them, such as the limit on the unique values of a key and the advice against personal data in labels.
+
+##### Gemini Decisions API
+
+The [Gemini Decisions API](https://aistudio.google.com/api-reference/decisions) (`geminiDecisions`, `POST /gemini/v1beta/decisions`) is passed through to Vertex AI (the `global` location only, for now) and to the Gemini API platform. It needs a DIAL Core that serves the interface ([pull request 2499](https://github.com/epam/ai-dial-core/pull/2499)). Vertex AI is an upstream with no endpoint: its URL is built from the region and the project of `extraData`, else of `GCP_DEFAULT_REGION` and `GCP_PROJECT_ID`, and the call is authorized with the Google credentials. The Gemini API platform is an upstream with a `baseUrl` of its own and the `key`, which is sent as `x-goog-api-key` and is required. The API has no context caching: DIAL Core's `autoCachingSupported` is not answered.
+
+<details>
+<summary>DIAL Core config: Gemini Decisions on Vertex AI</summary>
+
+```json
+{
+  "models": {
+    "gemini-decision-vertexai": {
+      "type": "chat",
+      "overrideName": "gemini-decision-2",
+      "interfaces": {
+        "geminiDecisions": { "base_url": "dial-plugin://model-provider-vertexai" }
+      },
+      "upstreams": [
+        {
+          "id": "vertexai",
+          "extraData": { "region": "global", "project": "<GCP project>" }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: Gemini Decisions on the Gemini API platform</summary>
+
+```json
+{
+  "models": {
+    "gemini-decision-genai": {
+      "type": "chat",
+      "overrideName": "gemini-decision-2",
+      "interfaces": {
+        "geminiDecisions": { "base_url": "dial-plugin://model-provider-vertexai" }
+      },
+      "upstreams": [
+        {
+          "id": "genai",
+          "baseUrl": "https://generativelanguage.googleapis.com",
+          "key": "<Gemini API key>",
+          "interfaces": { "geminiDecisions": {} }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
 
 #### OpenAI
 
@@ -1133,8 +1191,8 @@ core:
 
 ## Limitations
 
-- Only the Messages, Responses and (on the openai plugin) Decisions and System One APIs. Other routes (chat completions, embeddings and so on) answer `404`.
-- Responses, Decisions and System One requests are proxied as they are. DIAL file URLs are not downloaded or inlined.
+- Only the Messages, Responses, Decisions, System One and Gemini Decisions APIs, each on its own plugins. Other routes (chat completions, embeddings and so on) answer `404`.
+- Responses, Decisions, System One and Gemini Decisions requests are proxied as they are. DIAL file URLs are not downloaded or inlined.
 - A missing or wrong upstream setting (endpoint, key) answers `502`.
 - Upstream calls are not retried. Redirects are not followed.
 - The Messages API for a Responses model: `count_tokens` is `404`; `cache_control` is ignored (no `prompt_cache_key` is
@@ -1198,6 +1256,7 @@ Paths served. Everything else answers `404 {"detail":"Not Found"}`:
 | `POST /compat/openai/openai/v1/responses` | Responses API: create, streamed or whole |
 | `POST /compat/openai/openai/v1/decisions` | Decisions API |
 | `POST /compat/openai/typesafe/v1/systemone` | TypeSafe System One API |
+| `POST /compat/vertexai/gemini/v1beta/decisions` | Gemini Decisions API |
 | `POST /compat/{vertexai,bedrock}/openai/v1/responses` | Responses API over their Messages API |
 | `POST /openaiResponses/anthropic/v1/messages` | Messages API over DIAL Core's Responses API |
 | `POST /anthropicMessages/openai/v1/responses` | Responses API over DIAL Core's Messages API |

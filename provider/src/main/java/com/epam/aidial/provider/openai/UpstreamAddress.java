@@ -3,11 +3,10 @@ package com.epam.aidial.provider.openai;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.Secret;
+import com.epam.aidial.provider.upstream.EndpointUrl;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
-import java.net.URI;
-import java.util.Locale;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
@@ -32,38 +31,9 @@ record UpstreamAddress(
         if (endpoint == null) {
             throw UpstreamRefusedException.missingEndpoint();
         }
-        URI uri;
-        try {
-            uri = URI.create(endpoint);
-        } catch (IllegalArgumentException e) {
-            throw UpstreamRefusedException.invalidEndpointFormat();
-        }
-        String host = hostOf(uri);
-        if (host == null || uri.getRawPath() == null) {
-            throw UpstreamRefusedException.invalidEndpointFormat();
-        }
+        var url = EndpointUrl.parse(endpoint);
         return new UpstreamAddress(
-                endpoint,
-                host.toLowerCase(Locale.ROOT),
-                uri.getRawPath(),
-                extra,
-                extra.proxied(request.headers()),
-                Secret.of(request.key()));
-    }
-
-    /** A host name Java's URI does not take for one (an underscore, as a Docker service has) is still the host's. */
-    private static @Nullable String hostOf(URI uri) {
-        if (uri.getHost() != null) {
-            return uri.getHost();
-        }
-        String authority = uri.getRawAuthority();
-        if (authority == null) {
-            return null;
-        }
-        String host = authority.substring(authority.lastIndexOf('@') + 1);
-        int colon = host.lastIndexOf(':');
-        host = colon < 0 || host.endsWith("]") ? host : host.substring(0, colon);
-        return host.isEmpty() ? null : host;
+                endpoint, url.host(), url.path(), extra, extra.proxied(request.headers()), Secret.of(request.key()));
     }
 
     /** The header a proxied Authorization carries wins over any credential, as it does for the Responses API. */

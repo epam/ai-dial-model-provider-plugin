@@ -28,6 +28,7 @@ import com.epam.aidial.provider.translation.ResponsesOverMessages;
 import com.epam.aidial.provider.upstream.Limits;
 import com.epam.aidial.provider.upstream.Proxies;
 import com.epam.aidial.provider.upstream.UpstreamClient;
+import com.epam.aidial.provider.vertexai.VertexAiDefinedApis;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import java.time.Clock;
@@ -147,7 +148,9 @@ public final class ModelProviders {
             DialApi dial,
             Clock now) {
         var resolver = AnthropicTargets.vertexai(config, GcpLabels.of(config, dial));
-        return anthropicMount(prefix, resolver, client, azure, google, now);
+        Handler messagesAndResponses = anthropicMount(prefix, resolver, client, azure, google, now);
+        var definedApis = VertexAiDefinedApis.routes(prefix, config, client, google, now);
+        return request -> (definedApis.handles(request.path()) ? definedApis : messagesAndResponses).handle(request);
     }
 
     public static Handler bedrockMount(

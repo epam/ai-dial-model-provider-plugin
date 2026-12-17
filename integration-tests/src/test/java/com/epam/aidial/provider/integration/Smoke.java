@@ -85,6 +85,7 @@ public final class Smoke {
             try {
                 deployments.addAll(Catalog.of(cloud));
                 deployments.addAll(Catalog.decisions(cloud));
+                deployments.addAll(Catalog.geminiDecisions(cloud));
                 deployments.addAll(Catalog.systemOne(cloud));
             } catch (RuntimeException e) {
                 rows.add(new Row(cloud, "-", "-", "-", Verdict.CONFIG, e.getMessage()));

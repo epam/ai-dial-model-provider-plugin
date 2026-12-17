@@ -39,3 +39,11 @@ request:
   headers: {Api-Key: dk}
   json: {model: gpt-4o, messages: [{role: user, content: hi}]}
 expect: {status: 404, json: {detail: Not Found}}
+---
+name: gemini decisions
+request:
+  method: POST
+  path: /gemini/v1beta/decisions
+  headers: {Api-Key: dk}
+  json: {model: gemini-decision-2, input: hi, questions: {}}
+expect: {status: 404, json: {detail: Not Found}}

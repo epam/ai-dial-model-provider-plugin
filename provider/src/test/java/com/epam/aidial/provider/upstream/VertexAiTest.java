@@ -38,6 +38,43 @@ class VertexAiTest {
     }
 
     @Test
+    void decisionsUrlIsBelowTheLocationNotThePublishers() {
+        assertEquals(
+                "https://aiplatform.googleapis.com/v1/projects/p1/locations/global/decisions",
+                VertexAi.decisionsUrl(null, "p1", "global"));
+        assertEquals(
+                "http://mock/projects/p1/locations/us/decisions", VertexAi.decisionsUrl("http://mock", "p1", "us"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "aiplatform.googleapis.com",
+                "us-central1-aiplatform.googleapis.com",
+                "europe-west4-aiplatform.googleapis.com",
+                "aiplatform.us.rep.googleapis.com",
+                "aiplatform.eu.rep.googleapis.com"
+            })
+    void hostsOfVertexAiAreRecognized(String host) {
+        assertTrue(VertexAi.isHost(host));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "generativelanguage.googleapis.com",
+                "aiplatform.googleapis.com.evil.example",
+                "evil.example",
+                "xaiplatform.googleapis.com",
+                "aiplatform.googleapis.com.",
+                "localhost",
+                ""
+            })
+    void otherHostsAreNot(String host) {
+        assertFalse(VertexAi.isHost(host));
+    }
+
+    @Test
     void baseUrlIsTheGlobalHostForGlobal() {
         assertEquals("https://aiplatform.googleapis.com/v1", VertexAi.baseUrl("global"));
     }

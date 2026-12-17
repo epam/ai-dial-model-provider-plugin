@@ -41,6 +41,8 @@ final class Catalog {
     private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-5-5");
     // The name of the Microsoft-Decision-1.1 deployment of the Azure resource (TypeSafe System One on Microsoft
     // Foundry).
+    private static final String GEMINI_DECISION = "gemini-decision-2";
+    private static final String GEMINI_DECISIONS_PATH = "/compat/vertexai/gemini/v1beta/decisions";
     private static final String AZURE_SYSTEM_ONE = "decision-1.1";
     private static final List<String> AZURE_GPT = List.of("gpt-6-luna", "gpt-5.4-2026-03-05", "gpt-5.2");
 
@@ -137,6 +139,38 @@ final class Catalog {
                     "gpt-6-luna",
                     "/compat/openai/openai/v1/decisions",
                     headers));
+        }
+        return out;
+    }
+
+    /**
+     * Gemini Decisions: Gemini Decision on Vertex AI (global endpoint, Application Default Credentials), and on the
+     * Gemini API platform when {@code GEMINI_API_KEY} is set. Not in {@link #of}, for the reason {@link #decisions} is
+     * not.
+     */
+    static List<Deployment> geminiDecisions(Cloud cloud) {
+        var out = new ArrayList<Deployment>();
+        if (cloud == Cloud.GCP) {
+            String extra = """
+                    {"region": "%s", "project": "%s"}"""
+                    .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
+            out.add(new Deployment(
+                    Cloud.GCP,
+                    Api.GEMINI_DECISIONS,
+                    "adc",
+                    GEMINI_DECISION,
+                    GEMINI_DECISIONS_PATH,
+                    Map.of("X-Upstream-Extra-Data", extra)));
+            String key = Env.all().get("GEMINI_API_KEY");
+            if (key != null && !key.isEmpty()) {
+                Map<String, String> headers = Map.of(
+                        "X-Upstream-Endpoint",
+                        "https://generativelanguage.googleapis.com/v1beta/decisions",
+                        "X-Upstream-Key",
+                        key);
+                out.add(new Deployment(
+                        Cloud.GCP, Api.GEMINI_DECISIONS, "api-key", GEMINI_DECISION, GEMINI_DECISIONS_PATH, headers));
+            }
         }
         return out;
     }

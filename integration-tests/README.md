@@ -32,6 +32,8 @@ Every model of `Catalog`, through the API of the cloud, as DIAL Core would call 
 | Azure | Anthropic Messages, translated | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential`: translated to the Responses API |
 | Azure | OpenAI Responses, translated | Claude | AI Foundry, by API key and by `DefaultAzureCredential`: translated to the Messages API |
 | Azure | OpenAI Decisions | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential`, in `DecisionsIntegrationTest` |
+| Azure | TypeSafe System One | Microsoft-Decision-1.1 | Microsoft Foundry, by API key and by `DefaultAzureCredential`, in `SystemOneIntegrationTest`; needs a deployment of the model named `decision-1.1` in the resource (a name may not have "Microsoft" in it) |
+| TypeSafe | TypeSafe System One | Jev | `api.typesafe.ai`, with `TYPESAFE_API_KEY` set (the tests of it are left out without one) |
 
 GPT on Vertex AI needs the model enabled in the project (`gpt-6.3-astra`, see the README of the repository). On a developer machine `DefaultAzureCredential` falls back to the credentials of `az login`.
 

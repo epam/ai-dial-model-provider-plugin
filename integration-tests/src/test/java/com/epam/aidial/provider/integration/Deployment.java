@@ -21,7 +21,8 @@ record Deployment(Cloud cloud, Api api, String via, String model, String path, M
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final Set<Integer> RETRIED = Set.of(429, 503, 529);
-    private static final int ATTEMPTS = 3;
+    // Microsoft-Decision on Foundry answers 429 to all but one request in a few seconds.
+    private static final int ATTEMPTS = 10;
 
     /** The answer to a question; an AssertionError that says what the service answered, when it is no answer. */
     Answer ask(String question) {
@@ -49,7 +50,7 @@ record Deployment(Cloud cloud, Api api, String via, String model, String path, M
     Reply send(String body, Map<String, String> extraHeaders) {
         Reply reply = null;
         for (var attempt = 1; attempt <= ATTEMPTS && (reply == null || RETRIED.contains(reply.status())); attempt++) {
-            sleep(attempt == 1 ? 0 : 3000L * attempt);
+            sleep(attempt == 1 ? 0 : Math.min(3000L * attempt, 8000L));
             reply = post(body, extraHeaders);
         }
         return reply;

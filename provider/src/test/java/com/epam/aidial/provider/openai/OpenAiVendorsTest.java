@@ -27,7 +27,10 @@ class OpenAiVendorsTest {
     private static final String PLATFORM = "OpenAI platform";
 
     private final Vendors<UpstreamAddress> vendors =
-            OpenAiDecisions.vendors(new AzureAd((scope, aborted) -> Future.succeededFuture("aad"), "scope"));
+            OpenAiDefinedApis.decisionsVendors(new AzureAd((scope, aborted) -> Future.succeededFuture("aad"), "scope"));
+
+    private final Vendors<UpstreamAddress> systemOneVendors =
+            OpenAiDefinedApis.systemOneVendors(new AzureAd((scope, aborted) -> Future.succeededFuture("aad"), "scope"));
 
     private static AdapterRequest request(String endpoint, String extraData) {
         var headers = MultiMap.caseInsensitiveMultiMap();
@@ -86,6 +89,26 @@ class OpenAiVendorsTest {
 
         assertThrows(UpstreamRefusedException.class, () -> vendors.of(address, ApiDefinitions.OPENAI_DECISIONS)
                 .name());
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "https://api.typesafe.ai/v1/systemone|TypeSafe platform",
+                "https://my-workspace.cloud.databricks.com/ai-gateway/typesafe/v1/systemone|TypeSafe platform",
+                "http://typesafe_server:8000/v1/systemone|TypeSafe platform",
+                "https://my-resource.services.ai.azure.com/providers/microsoft/v1/systemone|Microsoft Foundry",
+                "https://my-resource.cognitiveservices.azure.com/providers/microsoft/v1/systemone|Microsoft Foundry",
+                "https://my-resource.openai.azure.com/providers/microsoft/v1/systemone|Microsoft Foundry",
+                "https://evil.example/x.services.ai.azure.com/providers/microsoft/v1/systemone|TypeSafe platform",
+            })
+    void everySystemOneEndpointHasOneVendor(String endpoint, String vendor) {
+        var address = UpstreamAddress.of(request(endpoint, null));
+
+        assertEquals(
+                vendor,
+                systemOneVendors.of(address, ApiDefinitions.TYPESAFE_SYSTEM_ONE).name());
     }
 
     @Test

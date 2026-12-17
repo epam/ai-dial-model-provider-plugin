@@ -74,6 +74,17 @@ class OpenAiMountTest {
     }
 
     @Test
+    void servesSystemOneAtItsEndpoint() throws Exception {
+        fx.mock().reply("/v1/systemone", 200, Map.of("Content-Type", "application/json"), "{\"answers\":{}}");
+
+        var answer = MockUpstream.await(
+                mount.handle(post("/typesafe/v1/systemone", fx.mock().url() + "/v1/systemone")));
+
+        assertEquals(200, answer.status());
+        assertEquals("{\"answers\":{}}", read(answer));
+    }
+
+    @Test
     void stillServesResponsesAtTheirs() throws Exception {
         fx.mock().reply("/v1/responses", 200, Map.of("Content-Type", "application/json"), "{\"id\":\"resp_1\"}");
 

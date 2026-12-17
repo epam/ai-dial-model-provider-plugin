@@ -8,6 +8,7 @@ import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import java.net.URI;
 import java.util.Locale;
+import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -70,14 +71,18 @@ record UpstreamAddress(
         return headers.contains("Authorization") ? Authorizer.NONE : Authorizer.bearer(credential);
     }
 
-    /**
-     * An empty key is a key, which no upstream takes.
-     *
-     * @param key {@link #key}, which is not null
-     */
     Future<Authorizer> bearerKey(Secret key) {
+        return credential(key, this::bearer);
+    }
+
+    Future<Authorizer> headerKey(String header, Secret key) {
+        return credential(key, value -> Authorizer.header(header, new Secret(value)));
+    }
+
+    /** An empty key is a key, which no upstream takes. */
+    private static Future<Authorizer> credential(Secret key, Function<String, Authorizer> authorizer) {
         return key.value().isEmpty()
                 ? Future.failedFuture(UpstreamRefusedException.misconfigured(UpstreamAuth.MISSING_CREDENTIALS))
-                : Future.succeededFuture(bearer(key.value()));
+                : Future.succeededFuture(authorizer.apply(key.value()));
     }
 }

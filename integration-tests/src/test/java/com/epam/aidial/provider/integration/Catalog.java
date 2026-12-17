@@ -39,6 +39,9 @@ final class Catalog {
     private static final List<String> VERTEX_GPT = List.of("gpt-6.3-astra");
     // The names of the deployments of the Azure resource.
     private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-5-5");
+    // The name of the Microsoft-Decision-1.1 deployment of the Azure resource (TypeSafe System One on Microsoft
+    // Foundry).
+    private static final String AZURE_SYSTEM_ONE = "decision-1.1";
     private static final List<String> AZURE_GPT = List.of("gpt-6-luna", "gpt-5.4-2026-03-05", "gpt-5.2");
 
     private Catalog() {}
@@ -48,6 +51,7 @@ final class Catalog {
             case AWS -> aws();
             case GCP -> gcp();
             case AZURE -> azure();
+            case TYPESAFE -> List.of();
         };
     }
 
@@ -133,6 +137,32 @@ final class Catalog {
                     "gpt-6-luna",
                     "/compat/openai/openai/v1/decisions",
                     headers));
+        }
+        return out;
+    }
+
+    /**
+     * TypeSafe System One: Jev on TypeSafe's platform, when {@code TYPESAFE_API_KEY} is set, and Microsoft-Decision on
+     * Microsoft Foundry (the Azure resource's deployment), by API key and by {@code DefaultAzureCredential}. Not in
+     * {@link #of}, for the reason {@link #decisions} is not.
+     */
+    static List<Deployment> systemOne(Cloud cloud) {
+        var out = new ArrayList<Deployment>();
+        String path = "/compat/openai/typesafe/v1/systemone";
+        if (cloud == Cloud.AZURE) {
+            Env.Azure azure = Env.azure();
+            for (var auth :
+                    Map.of("api-key", azure.key(), "default-credential", "").entrySet()) {
+                Map<String, String> headers =
+                        azureHeaders(azure.resource() + "/providers/microsoft/v1/systemone", auth);
+                out.add(new Deployment(Cloud.AZURE, Api.SYSTEM_ONE, auth.getKey(), AZURE_SYSTEM_ONE, path, headers));
+            }
+        }
+        String typesafeKey = Env.all().get("TYPESAFE_API_KEY");
+        if (cloud == Cloud.TYPESAFE && typesafeKey != null && !typesafeKey.isEmpty()) {
+            Map<String, String> headers = Map.of(
+                    "X-Upstream-Endpoint", "https://api.typesafe.ai/v1/systemone", "X-Upstream-Key", typesafeKey);
+            out.add(new Deployment(Cloud.TYPESAFE, Api.SYSTEM_ONE, "api-key", "jev-latest", path, headers));
         }
         return out;
     }

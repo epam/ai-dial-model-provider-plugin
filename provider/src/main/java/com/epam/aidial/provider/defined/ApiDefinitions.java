@@ -6,5 +6,9 @@ public final class ApiDefinitions {
     public static final ApiDefinition OPENAI_DECISIONS =
             new ApiDefinition("OpenAI Decisions API", "openai", "/v1/decisions", new DecisionsCaching());
 
+    /** {@code POST /typesafe/v1/systemone}: TypeSafe System One, which Microsoft Foundry and Databricks serve too. */
+    public static final ApiDefinition TYPESAFE_SYSTEM_ONE =
+            new ApiDefinition("TypeSafe System One API", "typesafe", "/v1/systemone", Caching.NONE);
+
     private ApiDefinitions() {}
 }

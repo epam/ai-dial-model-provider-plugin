@@ -114,6 +114,29 @@ final class Catalog {
         return out;
     }
 
+    /**
+     * The Decisions API of GPT on Azure OpenAI, by API key and by {@code DefaultAzureCredential}. It is not in {@link
+     * #of}: the suites of every model ask text questions and offer tools, which Decisions answers with typed answers.
+     */
+    static List<Deployment> decisions(Cloud cloud) {
+        if (cloud != Cloud.AZURE) {
+            return List.of();
+        }
+        Env.Azure azure = Env.azure();
+        var out = new ArrayList<Deployment>();
+        for (var auth : Map.of("api-key", azure.key(), "default-credential", "").entrySet()) {
+            Map<String, String> headers = azureHeaders(azure.resource() + "/openai/v1/decisions", auth);
+            out.add(new Deployment(
+                    Cloud.AZURE,
+                    Api.DECISIONS,
+                    auth.getKey(),
+                    "gpt-6-luna",
+                    "/compat/openai/openai/v1/decisions",
+                    headers));
+        }
+        return out;
+    }
+
     private static Map<String, String> azureHeaders(String endpoint, Map.Entry<String, String> auth) {
         var headers = new LinkedHashMap<String, String>();
         headers.put("X-Upstream-Endpoint", endpoint);

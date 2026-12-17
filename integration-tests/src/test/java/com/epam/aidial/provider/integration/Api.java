@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
+import java.util.List;
 
 /** An API the service passes through: how a question is put to it, and how its answer is read. */
 enum Api {
@@ -56,6 +57,29 @@ enum Api {
                 }
             }
             return new Answer(text.toString(), calls);
+        }
+    },
+    // The question is the input, answered by a choice of one digit. The tests of the Decisions API itself send their
+    // own
+    // bodies.
+    DECISIONS(
+            """
+            {"model": %s, "input": %s, "questions": [{"type": "choice", "name": "answer",
+              "instructions": "What is the answer to the question in the input?",
+              "choices": [{"value": "0"}, {"value": "1"}, {"value": "2"}, {"value": "3"}, {"value": "4"},
+                          {"value": "5"}, {"value": "6"}, {"value": "7"}, {"value": "8"}, {"value": "9"}]}]%s}""") {
+        @Override
+        String toolFields(Tool tool) {
+            throw new UnsupportedOperationException("the Decisions API has no tools");
+        }
+
+        @Override
+        Answer read(JsonNode answer) {
+            var text = new StringBuilder();
+            for (JsonNode item : answer.path("answers")) {
+                text.append(item.path("choice").asText());
+            }
+            return new Answer(text.toString(), List.of());
         }
     };
 

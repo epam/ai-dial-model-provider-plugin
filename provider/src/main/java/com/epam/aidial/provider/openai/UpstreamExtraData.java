@@ -4,6 +4,7 @@ import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.credentials.AwsExtraData;
 import com.epam.aidial.provider.json.Json;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
+import com.epam.aidial.provider.upstream.VertexAi;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.core.JsonParseException;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -82,6 +83,10 @@ public record UpstreamExtraData(
         }
         if (wire == null || aws == null) {
             throw invalid("doesn't contain the expected JSON object"); // a JSON null
+        }
+        var region = wire.region();
+        if (wire.vendor() == Vendor.GCP && region != null && !region.isEmpty() && !VertexAi.isRegion(region)) {
+            throw invalid("has a region that is no Vertex AI region");
         }
         return new UpstreamExtraData(
                 wire.headersToProxy() == null ? List.of() : wire.headersToProxy(),

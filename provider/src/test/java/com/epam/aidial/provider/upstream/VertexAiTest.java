@@ -1,10 +1,41 @@
 package com.epam.aidial.provider.upstream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class VertexAiTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"global", "us", "eu", "us-central1", "europe-west4", "northamerica-northeast1"})
+    void regionsOfVertexAiAreAccepted(String region) {
+        assertTrue(VertexAi.isRegion(region));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "",
+                "us.evil.com",
+                "evil.com/",
+                "us@evil.com",
+                "us:443",
+                "us/../x",
+                "us?x=1",
+                "us#",
+                "us central1",
+                "us-central1\n",
+                "US-CENTRAL1",
+                "us_central1",
+                "é"
+            })
+    void regionThatCouldRedirectTheRequestIsRefused(String region) {
+        assertFalse(VertexAi.isRegion(region));
+    }
 
     @Test
     void baseUrlIsTheGlobalHostForGlobal() {

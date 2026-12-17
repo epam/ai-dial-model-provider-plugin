@@ -1,10 +1,18 @@
 package com.epam.aidial.provider.upstream;
 
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 public final class VertexAi {
 
+    private static final Pattern REGION = Pattern.compile("[a-z0-9-]+");
+
     private VertexAi() {}
+
+    /** The region becomes a part of the host name and of the path, so nothing that could redirect the request fits. */
+    public static boolean isRegion(String region) {
+        return REGION.matcher(region).matches();
+    }
 
     public static String baseUrl(String region) {
         return switch (region) {

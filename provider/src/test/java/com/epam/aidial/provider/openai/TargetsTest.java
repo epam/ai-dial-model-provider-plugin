@@ -334,6 +334,32 @@ class TargetsTest {
     }
 
     @Test
+    void gcpVendorWithARegionThatIsNoRegionIsRefusedForItWouldRedirectTheRequest() {
+        for (var region : new String[] {"us.evil.com", "evil.com/x", "us@evil.com", "US-CENTRAL1"}) {
+            assertEquals(
+                    "502 {\"error\":{\"message\":\"X-Upstream-Extra-Data header has a region that is no Vertex AI"
+                            + " region\",\"type\":\"internal_server_error\",\"code\":\"502\"}}",
+                    refusal(upstream(), gcp(GCP.formatted(region))).strip(),
+                    region);
+        }
+    }
+
+    @Test
+    void regionOfAnotherVendorIsNotChecked() throws Exception {
+        var t = resolve(
+                upstream(),
+                request(
+                        null,
+                        "X-Upstream-Endpoint",
+                        "https://api.example.com/v1/responses",
+                        "X-Upstream-Key",
+                        "k",
+                        "X-Upstream-Extra-Data",
+                        "{\"vendor\":\"alibaba-cloud\",\"region\":\"cn.hangzhou\"}"));
+        assertEquals("https://api.example.com/v1", t.target().baseUrl());
+    }
+
+    @Test
     void gcpVendorWithNoProjectAnywhereIsMisconfigured() {
         assertEquals(
                 "500 {\"error\":{\"message\":\"no project in X-Upstream-Extra-Data or GCP_PROJECT_ID\","

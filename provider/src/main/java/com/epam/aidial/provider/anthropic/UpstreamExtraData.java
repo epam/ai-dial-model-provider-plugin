@@ -4,6 +4,7 @@ import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.credentials.AwsExtraData;
 import com.epam.aidial.provider.json.Json;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
+import com.epam.aidial.provider.upstream.VertexAi;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
@@ -31,7 +32,12 @@ final class UpstreamExtraData {
         String project;
 
         static Vertex of(AdapterRequest request) {
-            return read(request, Vertex.class, Vertex::new);
+            var vertex = read(request, Vertex.class, Vertex::new);
+            if (vertex.region != null && !vertex.region.isEmpty() && !VertexAi.isRegion(vertex.region)) {
+                throw UpstreamRefusedException.misconfigured(
+                        AdapterRequest.EXTRA_DATA_HEADER + " has a region that is no Vertex AI region");
+            }
+            return vertex;
         }
 
         String regionOr(String defaultValue) {

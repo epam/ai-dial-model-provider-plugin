@@ -10,7 +10,7 @@ import java.util.StringJoiner;
 import org.jspecify.annotations.Nullable;
 
 /**
- * @param baseUrl the API's URL (.../responses), no query
+ * @param baseUrl the API's base URL, without {@link Endpoint#PATH}, no query
  * @param key     X-Upstream-Key; null for none. An empty key is a key, except on Bedrock.
  */
 record Target(
@@ -38,7 +38,7 @@ record Target(
     }
 
     String url(Endpoint endpoint, String id, Map<String, String> clientQuery) {
-        String url = withPath(baseUrl, (endpoint.byId() ? "/" + id : "") + endpoint.suffix());
+        String url = withPath(baseUrl, endpoint.path(id));
         String query = query(version, clientQuery);
         return query.isEmpty() ? url : url + "?" + query;
     }

@@ -67,6 +67,7 @@ class ResponsesRoutesTest {
                 OpenAiTargets.openai(config),
                 new UpstreamClient(fx.vertx(), config.proxies(), config.openai()),
                 new AzureAd((scope, aborted) -> Future.succeededFuture("aad-tok"), "scope"),
+                aborted -> Future.succeededFuture("gcp-tok"),
                 aws,
                 null,
                 RoutesFixture.CLOCK);

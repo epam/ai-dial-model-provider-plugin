@@ -9,6 +9,8 @@ enum Endpoint {
     DELETE(HttpMethod.DELETE, "", true, false),
     CANCEL(HttpMethod.POST, "/cancel", true, false);
 
+    static final String PATH = "/responses";
+
     private final HttpMethod method;
     private final String suffix;
     private final boolean byId;
@@ -19,6 +21,10 @@ enum Endpoint {
         this.suffix = suffix;
         this.byId = byId;
         this.hasBody = hasBody;
+    }
+
+    String path(String id) {
+        return PATH + (byId ? "/" + id : "") + suffix;
     }
 
     HttpMethod method() {

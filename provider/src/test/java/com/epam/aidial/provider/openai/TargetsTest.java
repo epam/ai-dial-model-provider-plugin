@@ -334,7 +334,7 @@ class TargetsTest {
     }
 
     @Test
-    void gcpVendorWithARegionThatIsNoRegionIsRefusedForItWouldRedirectTheRequest() {
+    void gcpVendorWithRegionThatIsNoRegionIsRefused() {
         for (var region : new String[] {"us.evil.com", "evil.com/x", "us@evil.com", "US-CENTRAL1"}) {
             assertEquals(
                     "502 {\"error\":{\"message\":\"X-Upstream-Extra-Data header has a region that is no Vertex AI"

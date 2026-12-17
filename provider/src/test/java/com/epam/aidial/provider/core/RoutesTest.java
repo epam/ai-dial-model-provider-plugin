@@ -1,6 +1,8 @@
 package com.epam.aidial.provider.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.epam.aidial.provider.api.AdapterResponse;
 import com.epam.aidial.provider.api.Body;
@@ -29,6 +31,15 @@ class RoutesTest {
         assertEquals("get a+b", body(handle(HttpMethod.GET, "/openai/v1/responses/a%2Bb")));
         assertEquals("get 100%", body(handle(HttpMethod.GET, "/openai/v1/responses/100%")), "a lone % stays");
         assertEquals("get a%zz", body(handle(HttpMethod.GET, "/openai/v1/responses/a%zz")), "a bad escape stays");
+    }
+
+    @Test
+    void handlesThePathsOfItsRoutesWhateverTheMethod() {
+        assertTrue(routes.handles("/anthropic/v1/messages"));
+        assertTrue(routes.handles("/anthropic/v1%2Fmessages"));
+        assertTrue(routes.handles("/openai/v1/responses/r1/cancel"));
+        assertFalse(routes.handles("/anthropic/v1/messages/count_tokens"));
+        assertFalse(routes.handles("/openai/v1/responses"));
     }
 
     @Test

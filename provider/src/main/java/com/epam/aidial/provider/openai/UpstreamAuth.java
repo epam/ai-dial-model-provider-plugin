@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 final class UpstreamAuth {
 
-    private static final String MISSING_CREDENTIALS = "Missing credentials. Please pass an `api_key`, "
+    static final String MISSING_CREDENTIALS = "Missing credentials. Please pass an `api_key`, "
             + "`workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment "
             + "variable.";
 

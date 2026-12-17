@@ -1,0 +1,16 @@
+# The dated Azure OpenAI API has no Decisions: an endpoint of it, or any endpoint of an Azure host that is not
+# /openai/v1/decisions, is a 502 before any call.
+{% for title, endpoint in [
+  ["without the version", "http://res.openai.azure.com/openai/decisions"],
+  ["of a deployment", "http://res.openai.azure.com/openai/deployments/gpt/decisions"],
+  ["without /openai", "http://res.openai.azure.com/v1/decisions"],
+] %}
+---
+name: {{ ("dated " ~ title) | tojson }}
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: {{ endpoint | tojson }}}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {message: Only v1 API upstream endpoints are supported for OpenAI Decisions API deployments, type: internal_server_error, code: '502'}}
+{% endfor %}

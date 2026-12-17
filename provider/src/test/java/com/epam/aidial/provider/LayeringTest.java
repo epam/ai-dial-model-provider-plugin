@@ -27,9 +27,10 @@ class LayeringTest {
             (root) -> anthropic, api, core, credentials, openai, translation, upstream
             anthropic -> api, core, credentials, json, upstream
             core -> api, upstream
+            defined -> api, core, credentials, json, upstream
             json -> api
             credentials -> api, core, json, upstream
-            openai -> api, core, credentials, json, upstream
+            openai -> api, core, credentials, defined, json, upstream
             translation -> anthropic, api, core, json, openai, upstream
             upstream -> api
             """;

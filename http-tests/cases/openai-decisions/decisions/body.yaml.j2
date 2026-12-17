@@ -1,0 +1,23 @@
+# The body: forwarded byte for byte, or refused with a 400 before anything is sent.
+{% for title, body, message in [
+  ["empty body", "", "The request body is empty"],
+  ["trailing data", "{\"model\":\"x\"} {}", "The request body is not valid JSON: data follows the object"],
+  ["null body", "null", "The request body must be a JSON object, not null"],
+  ["array body", "[]", "The request body must be a JSON object, not an array"],
+  ["string body", "\"x\"", "The request body must be a JSON object, not a string"],
+] %}
+---
+name: {{ title | tojson }}
+request: {body: {{ body | tojson }}}
+mocks: []
+expect:
+  status: 400
+  json: {error: {message: {{ message | tojson }}, type: invalid_request_error, code: '400'}}
+{% endfor %}
+---
+name: truncated body
+request: {body: '{"model":'}
+mocks: []
+expect:
+  status: 400
+  json: {error: {message: {$regex: '^The request body is not valid JSON: .+'}, type: invalid_request_error, code: '400'}}

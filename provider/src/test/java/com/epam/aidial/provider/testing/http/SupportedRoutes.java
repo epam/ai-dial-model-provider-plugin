@@ -40,6 +40,9 @@ public final class SupportedRoutes {
          * the vertexai and bedrock mounts is translated, and run by {@code AnthropicCasesTest}.
          */
         RESPONSES(c -> SupportedRoutes.isResponses(c) && SupportedRoutes.isOpenAiMount(c)),
+        /** {@code OpenAiDecisionsCasesTest}: the cases of the suite {@code openai-decisions}. */
+        DECISIONS(c ->
+                SupportedRoutes.suiteOf(c).filter("openai-decisions"::equals).isPresent()),
         /**
          * {@code AnthropicCasesTest}: any other case, such as the {@code 404} of a route the service does not serve.
          */

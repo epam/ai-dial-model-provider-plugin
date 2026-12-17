@@ -1,0 +1,49 @@
+# Azure OpenAI is told by its host name (the calls go through the mock as an HTTP proxy, which sees the Azure host):
+# only the v1 API, /openai/v1/decisions; the key as a bearer token, an Azure AD token without one.
+---
+name: v1 with a key
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.openai.azure.com/openai/v1/decisions'}}
+mocks:
+- request: {path: /openai/v1/decisions, headers: {authorization: Bearer k, api-key: {$absent: true}}}
+---
+name: v1 on a cognitive services host
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.cognitiveservices.azure.com/openai/v1/decisions'}}
+mocks:
+- request: {path: /openai/v1/decisions, headers: {authorization: Bearer k}}
+---
+name: v1 on a Foundry host
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/openai/v1/decisions'}}
+mocks:
+- request: {path: /openai/v1/decisions, headers: {authorization: Bearer k}}
+---
+name: host in upper case
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_token: aad}}
+request: {headers: {X-Upstream-Endpoint: 'http://RES.OpenAI.Azure.com/openai/v1/decisions', X-Upstream-Key: !delete }}
+mocks:
+- request: {path: /openai/v1/decisions, headers: {authorization: Bearer aad}}
+---
+name: azure ad token without a key
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_token: aad}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.openai.azure.com/openai/v1/decisions', X-Upstream-Key: !delete }}
+mocks:
+- request: {path: /openai/v1/decisions, headers: {authorization: Bearer aad, api-key: {$absent: true}}}
+---
+name: azure ad token that cannot be had is a 401
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_error: boom}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.openai.azure.com/openai/v1/decisions', X-Upstream-Key: !delete }}
+mocks: []
+expect:
+  status: 401
+  headers: {content-type: application/json}
+  json: {error: {code: '401', message: Authentication failed, type: Unauthorized}}
+---
+name: empty key is refused without fetching a token
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_error: must not be asked}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.openai.azure.com/openai/v1/decisions', X-Upstream-Key: ''}}
+mocks: []
+expect:
+  status: 500
+  json: {error: {message: {$regex: '^Missing credentials\.'}, type: internal_server_error, code: '500'}}

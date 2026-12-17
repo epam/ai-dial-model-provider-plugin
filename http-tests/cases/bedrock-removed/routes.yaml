@@ -16,3 +16,11 @@ request:
   headers: {Api-Key: dk}
   json: {input: hi}
 expect: {status: 404, json: {detail: Not Found}}
+---
+name: decisions
+request:
+  method: POST
+  path: /openai/v1/decisions
+  headers: {Api-Key: dk}
+  json: {model: gpt-6-luna, input: hi, questions: []}
+expect: {status: 404, json: {detail: Not Found}}

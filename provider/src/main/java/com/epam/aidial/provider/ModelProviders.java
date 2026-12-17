@@ -17,6 +17,7 @@ import com.epam.aidial.provider.credentials.AzureTokens;
 import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.credentials.GoogleTokens;
+import com.epam.aidial.provider.openai.OpenAiDecisions;
 import com.epam.aidial.provider.openai.OpenAiTargets;
 import com.epam.aidial.provider.openai.ResponsesRoutes;
 import com.epam.aidial.provider.translation.ApiDispatch;
@@ -128,11 +129,13 @@ public final class ModelProviders {
         var responses = new ResponsesRoutes(
                 vertx, config, prefix, OpenAiTargets.openai(config), client, azure, google, aws, dial, now);
         var anthropic = new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, now);
-        return ApiDispatch.byEndpoint(
+        Handler messagesAndResponses = ApiDispatch.byEndpoint(
                 Routes.of(anthropic),
                 Routes.of(responses),
                 MessagesOverResponses.withOwnUpstream(responses::handle),
                 ResponsesOverMessages.withOwnUpstream(anthropic::handle, now));
+        var decisions = Routes.of(OpenAiDecisions.routes(prefix, config, client, azure, now));
+        return request -> (decisions.handles(request.path()) ? decisions : messagesAndResponses).handle(request);
     }
 
     public static Handler vertexaiMount(

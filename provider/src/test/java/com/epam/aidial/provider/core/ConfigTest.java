@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.epam.aidial.provider.api.ConfigException;
+import com.epam.aidial.provider.upstream.BedrockClient;
 import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.epam.aidial.provider.upstream.Limits;
 import com.epam.aidial.provider.upstream.Limits.PoolWait;
@@ -44,17 +45,16 @@ class ConfigTest {
         assertNull(config.dialUrl());
         assertEquals("", config.awsBedrockBaseUrl());
         assertEquals(BedrockEndpoint.BEDROCK_RUNTIME, config.awsDefaultEndpoint());
+        assertEquals(BedrockClient.LEGACY, config.awsClaudeDefaultClient());
         assertEquals("https://api.anthropic.com", config.anthropicBaseUrl());
     }
 
-    /** operations "Upstream settings not checked at start": the endpoints, the default client and the retry settings. */
+    /** operations "Upstream settings not checked at start": the endpoints and the retry settings. */
     @Test
     void upstreamSettingsAreTakenAsTheyAre() {
         Config.from(Map.of(
                 "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
                 "::",
-                "AWS_CLAUDE_DEFAULT_CLIENT",
-                "bogus",
                 "ANTHROPIC_MAX_RETRY_ATTEMPTS",
                 "y",
                 "COMPATIBILITY_MAPPING",
@@ -139,6 +139,7 @@ class ConfigTest {
         cases.add(arguments(
                 Map.of("HTTP_MAX_CONNECTIONS", "abc", "AWS_SESSION_TAGS", "x"), "HTTP_MAX_CONNECTIONS is invalid"));
         cases.add(arguments(Map.of("AWS_DEFAULT_ENDPOINT", "foobar"), "AWS_DEFAULT_ENDPOINT is invalid"));
+        cases.add(arguments(Map.of("AWS_CLAUDE_DEFAULT_CLIENT", "bogus"), "AWS_CLAUDE_DEFAULT_CLIENT is invalid"));
         return cases.stream();
     }
 

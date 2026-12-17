@@ -225,7 +225,7 @@ three `aws_*` key members of its `extraData`, which a role needs when DIAL Core'
 | Setting | Default | Meaning |
 |---|---|---|
 | `AWS_DEFAULT_REGION` | unset | Region of an upstream with no `extraData.region`. With neither, the call answers `502` |
-| `AWS_CLAUDE_DEFAULT_CLIENT` | `legacy` | `legacy` (invoke-model) or `mantle`; `extraData.claude_client` wins |
+| `AWS_CLAUDE_DEFAULT_CLIENT` | `legacy` | `legacy` (invoke-model) or `mantle`, anything else stops the start; `extraData.claude_client` wins |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ASSUME_ROLE_ARN` | unset | Credentials of an upstream whose `extraData` has none. Keep them in DIAL Core's environment |
 | `AWS_PROFILE` | unset | Profile of the AWS shared config, when `extraData` has no credentials |
 | `AWS_ENDPOINT_URL_STS`, `AWS_ENDPOINT_URL` | unset | STS endpoint for assuming roles |

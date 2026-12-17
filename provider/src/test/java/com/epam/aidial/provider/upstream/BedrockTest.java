@@ -2,6 +2,7 @@ package com.epam.aidial.provider.upstream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -24,13 +25,39 @@ class BedrockTest {
 
     @Test
     void baseUrlsAreOfTheRegion() {
-        assertEquals("https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1", Bedrock.runtimeBaseUrl("us-east-1"));
-        assertEquals("https://bedrock-mantle.us-east-1.api.aws/openai/v1", Bedrock.mantleBaseUrl("us-east-1"));
         assertEquals(
                 "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
-                Bedrock.baseUrl(BedrockEndpoint.BEDROCK_RUNTIME, "us-east-1"));
+                Bedrock.runtimeUrl("us-east-1") + "/openai/v1");
+        assertEquals(
+                "https://bedrock-mantle.us-east-1.api.aws/openai/v1", Bedrock.mantleUrl("us-east-1") + "/openai/v1");
+        assertEquals(
+                "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
+                Bedrock.openAiBaseUrl(BedrockEndpoint.BEDROCK_RUNTIME, "us-east-1"));
         assertEquals(
                 "https://bedrock-mantle.us-east-1.api.aws/openai/v1",
-                Bedrock.baseUrl(BedrockEndpoint.BEDROCK_MANTLE, "us-east-1"));
+                Bedrock.openAiBaseUrl(BedrockEndpoint.BEDROCK_MANTLE, "us-east-1"));
+    }
+
+    @Test
+    void locateTakesTheEndpointAndTheRegionOfTheUrl() {
+        assertEquals(
+                new Bedrock.Location(BedrockEndpoint.BEDROCK_MANTLE, "us-east-1"),
+                Bedrock.locate("https://bedrock-mantle.us-east-1.api.aws/v1/responses"));
+        assertEquals(
+                new Bedrock.Location(BedrockEndpoint.BEDROCK_RUNTIME, "eu-west-1"),
+                Bedrock.locate("http://bedrock-runtime.eu-west-1.amazonaws.com"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://api.openai.com/v1",
+                "https://bedrock-mantle.us-east-1.api.aws.evil.com/v1",
+                "https://evil.com/bedrock-runtime.us-east-1.amazonaws.com",
+                "https://bedrock-runtime.us.evil.com.amazonaws.com/v1",
+                ""
+            })
+    void locateIgnoresAnyOtherUrl(String url) {
+        assertNull(Bedrock.locate(url));
     }
 }

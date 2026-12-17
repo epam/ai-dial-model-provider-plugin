@@ -2,6 +2,7 @@ package com.epam.aidial.provider.core;
 
 import com.epam.aidial.provider.api.ConfigException;
 import com.epam.aidial.provider.api.ConfigException.Source;
+import com.epam.aidial.provider.upstream.BedrockClient;
 import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.fasterxml.jackson.annotation.JsonClassDescription;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -166,7 +167,7 @@ public record Settings(
                 @JsonPropertyDescription(
                         "How Claude is called: legacy (invoke-model) or mantle. Adapter: bedrock. Default: legacy.")
                 @Nullable
-                String awsClaudeDefaultClient,
+                BedrockClient awsClaudeDefaultClient,
         @JsonProperty("ANTHROPIC_BEDROCK_BASE_URL")
                 @JsonPropertyDescription("Base URL of invoke-model. Adapter: bedrock. Default: per region.")
                 @Nullable

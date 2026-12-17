@@ -14,6 +14,7 @@ import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.testing.Requests;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import io.vertx.core.Promise;
@@ -417,7 +418,7 @@ class TargetsTest {
         assertEquals(
                 "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
                 t.target().baseUrl());
-        assertEquals(Target.BedrockApi.RUNTIME, t.target().bedrock().api());
+        assertEquals(BedrockEndpoint.BEDROCK_RUNTIME, t.target().bedrock().endpoint());
         assertEquals("eu-west-1", t.target().bedrock().region());
         assertFalse(t.target().versioned());
     }
@@ -429,7 +430,7 @@ class TargetsTest {
                 aws(AWS.formatted(",\"endpoint\":\"bedrock-mantle\"")));
         assertEquals(
                 "https://bedrock-mantle.eu-west-1.api.aws/openai/v1", t.target().baseUrl());
-        assertEquals(Target.BedrockApi.MANTLE, t.target().bedrock().api());
+        assertEquals(BedrockEndpoint.BEDROCK_MANTLE, t.target().bedrock().endpoint());
         assertEquals("Bearer env-bearer", t.headers().get("Authorization"));
     }
 
@@ -437,19 +438,19 @@ class TargetsTest {
     void awsVendorTakesTheEndpointOfTheSettingsWhenTheExtraDataHasNone() throws Exception {
         var settings = new String[] {"AWS_DEFAULT_ENDPOINT", "bedrock-mantle"};
         assertEquals(
-                Target.BedrockApi.MANTLE,
+                BedrockEndpoint.BEDROCK_MANTLE,
                 resolve(upstream(settings), aws(AWS.formatted(""), "X-Upstream-Key", "k"))
                         .target()
                         .bedrock()
-                        .api());
+                        .endpoint());
         assertEquals(
-                Target.BedrockApi.RUNTIME,
+                BedrockEndpoint.BEDROCK_RUNTIME,
                 resolve(
                                 upstream(settings),
                                 aws(AWS.formatted(",\"endpoint\":\"bedrock-runtime\""), "X-Upstream-Key", "k"))
                         .target()
                         .bedrock()
-                        .api());
+                        .endpoint());
     }
 
     @Test

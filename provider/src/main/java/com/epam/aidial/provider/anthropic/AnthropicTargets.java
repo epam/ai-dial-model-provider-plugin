@@ -93,7 +93,7 @@ public final class AnthropicTargets {
             if (project.isEmpty()) {
                 throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
             }
-            return new Target.Vertex(VertexAi.messagesBaseUrl(vertexBaseUrl, project, region), labels);
+            return new Target.Vertex(VertexAi.anthropicBaseUrl(vertexBaseUrl, project, region), labels);
         };
     }
 

@@ -49,12 +49,11 @@ public final class OpenAiTargets {
             }
             var bedrock = Bedrock.locate(base);
             if (bedrock != null) {
-                // Only the endpoint's region counts for Mantle: its scheme and path are not used.
-                var url = bedrock.endpoint() == BedrockEndpoint.BEDROCK_MANTLE
-                        ? mantleBase.isEmpty()
-                                ? Bedrock.openAiBaseUrl(bedrock.endpoint(), bedrock.region())
-                                : mantleBase
-                        : Urls.trimTrailingSlashes(base);
+                // The setting stands for the missing endpoint: an endpoint of the upstream is called as it is
+                var fallback = request.endpoint() == null
+                        && bedrock.endpoint() == BedrockEndpoint.BEDROCK_MANTLE
+                        && !mantleBase.isEmpty();
+                var url = fallback ? mantleBase : Urls.trimTrailingSlashes(base);
                 return shared.bedrock(url, bedrock);
             }
             Matcher m = AZURE_DEPLOYMENT_ENDPOINT.matcher(base);
@@ -97,8 +96,8 @@ public final class OpenAiTargets {
         if (region.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or AWS_DEFAULT_REGION");
         }
-        var endpoint = extra.endpoint() != null ? extra.endpoint() : config.awsDefaultEndpoint();
-        return Bedrock.openAiBaseUrl(endpoint, region);
+        var endpoint = orElse(extra.endpoint(), config.awsDefaultEndpoint());
+        return Bedrock.openaiBaseUrl(endpoint, region);
     }
 
     /** The Responses API of GPT on Vertex AI, in the location and the project of the extra data or of the settings. */
@@ -114,11 +113,15 @@ public final class OpenAiTargets {
         if (project.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
-        return VertexAi.responsesBaseUrl(config.anthropicVertexBaseUrl(), project, location);
+        return VertexAi.openaiBaseUrl(config.anthropicVertexBaseUrl(), project, location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {
         return value == null || value.isEmpty() ? fallback : value;
+    }
+
+    private static <T> T orElse(@Nullable T value, T fallback) {
+        return value == null ? fallback : value;
     }
 
     private record Shared(MultiMap headers, boolean proxiedAuth, UpstreamExtraData extra, @Nullable Secret key) {

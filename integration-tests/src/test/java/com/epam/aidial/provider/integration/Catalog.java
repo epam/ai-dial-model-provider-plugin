@@ -59,7 +59,7 @@ final class Catalog {
         BEDROCK_INVOKE_CLAUDE.forEach(model -> claudeOnBedrock(out, "legacy", region, model));
         BEDROCK_MANTLE_CLAUDE.forEach(model -> claudeOnBedrock(out, "mantle", region, model));
         // No key and no extra data: the AWS profile of the settings signs the call.
-        String mantle = "https://bedrock-mantle.%s.api.aws/v1/responses".formatted(region);
+        String mantle = "https://bedrock-mantle.%s.api.aws/openai/v1/responses".formatted(region);
         Map<String, String> mantleHeaders = Map.of("X-Upstream-Endpoint", mantle);
         BEDROCK_MANTLE_GPT.forEach(model -> {
             out.add(responses(Cloud.AWS, "mantle", "openai", model, mantleHeaders));

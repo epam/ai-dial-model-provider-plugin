@@ -96,13 +96,11 @@ public record UpstreamExtraData(
             throw invalid("doesn't contain the expected JSON object"); // a JSON null
         }
         var region = wire.region();
-        if (region != null && !region.isEmpty()) {
-            if (wire.vendor() == Vendor.GCP && !VertexAi.isRegion(region)) {
-                throw invalid("has a region that is no Vertex AI region");
-            }
-            if (wire.vendor() == Vendor.AWS && !Bedrock.isRegion(region)) {
-                throw invalid("has a region that is no AWS region");
-            }
+        if (wire.vendor() == Vendor.GCP && !VertexAi.isRegion(region)) {
+            throw invalid("has a region that is no Vertex AI region");
+        }
+        if (wire.vendor() == Vendor.AWS && !Bedrock.isRegion(region)) {
+            throw invalid("has a region that is no AWS region");
         }
         return new UpstreamExtraData(
                 wire.headersToProxy() == null ? List.of() : wire.headersToProxy(),

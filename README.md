@@ -380,7 +380,7 @@ and on the Anthropic API. GPT on Vertex AI is [here](#gpt-on-vertex-ai) too.
 | Responses | OpenAI, vLLM, any v1 API | `https://<host>/v1/responses` | The `key` as a bearer token. `api.openai.com`, Alibaba Cloud and the `VLLM_DEPLOYMENTS` need one |
 | Responses | Azure OpenAI | `https://<resource>/openai/v1/responses` | The `key`, else an Azure AD token (`DefaultAzureCredential`: environment, managed identity, workload identity, ...) |
 | Responses | Azure OpenAI, versioned | `https://<resource>/openai/responses`, or `https://<resource>/openai/deployments/<name>/responses` | As above. The client's call carries the `api-version` query parameter, else `400` |
-| Responses | Bedrock Mantle | `https://bedrock-mantle.<region>.api.aws/v1/responses`: only its region counts | The `key` as a Bedrock API key, else `AWS_BEARER_TOKEN_BEDROCK`, else the AWS credentials (`secretExtraData`, settings, default chain) |
+| Responses | Bedrock Mantle | `https://bedrock-mantle.<region>.api.aws/openai/v1/responses`. `/v1/responses` answers `400` for the GPT models | The `key` as a Bedrock API key, else `AWS_BEARER_TOKEN_BEDROCK`, else the AWS credentials (`secretExtraData`, settings, default chain) |
 | Responses | Bedrock Runtime | `https://bedrock-runtime.<region>.amazonaws.com/openai/v1/responses` | As Mantle |
 | Responses | Bedrock, built from the `extraData` | With `extraData.vendor`: `aws`, no endpoint, see [GPT on Bedrock](#gpt-on-bedrock) | As Mantle |
 | Responses | Alibaba Cloud | `https://<host>/compatible-mode/v1/responses`, with `extraData.vendor`: `alibaba-cloud` | The `key`, required |
@@ -518,7 +518,7 @@ chain, whatever the `extraData` says.
         {
           "id": "bedrock-mantle",
           "interfaces": {
-            "openaiResponses": { "endpoint": "https://bedrock-mantle.us-east-1.api.aws/v1/responses" }
+            "openaiResponses": { "endpoint": "https://bedrock-mantle.us-east-1.api.aws/openai/v1/responses" }
           }
         }
       ]
@@ -747,7 +747,7 @@ The Messages API is [translated](#auto-translation) when the `anthropicMessages`
 | `HTTP_POOL_TIMEOUT` | `10` | Seconds a call waits for a free slot, then `503`. `0`: no limit |
 | `SSE_HEARTBEAT_INTERVAL` | `0` (off) | Seconds of silence in a Responses stream before a `: ping` |
 | `AZURE_OPEN_AI_SCOPE` | `https://cognitiveservices.azure.com/.default` | Scope of the Azure AD token |
-| `AWS_BEDROCK_BASE_URL` | unset | Bedrock Mantle base URL |
+| `AWS_BEDROCK_BASE_URL` | unset | Bedrock Mantle base URL of an upstream with no endpoint (`extraData.vendor`: `aws`); an `endpoint` wins |
 | `AWS_DEFAULT_REGION` | unset | Region of a [GPT on Bedrock](#gpt-on-bedrock) upstream with no `extraData.region`. With neither, the call answers `500` |
 | `AWS_DEFAULT_ENDPOINT` | `bedrock-runtime` | `bedrock-runtime` or `bedrock-mantle`: the Bedrock endpoint of a [GPT on Bedrock](#gpt-on-bedrock) upstream with no `extraData.endpoint` |
 | `AWS_BEARER_TOKEN_BEDROCK` | unset | Bedrock bearer token, for an upstream with no `key` |

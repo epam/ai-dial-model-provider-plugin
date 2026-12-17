@@ -220,11 +220,31 @@ class TargetsTest {
     }
 
     @Test
-    void mantleBaseUrlSettingReplacesTheEndpoint() throws Exception {
+    void mantleEndpointWinsOverTheBaseUrlSetting() throws Exception {
         Resolved t = resolve(
                 upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
                 request(null, "X-Upstream-Endpoint", MANTLE, "X-Upstream-Key", "k"));
+        assertEquals(
+                "https://bedrock-mantle.us-east-1.api.aws/openai/v1", t.target().baseUrl());
+    }
+
+    @Test
+    void mantleBaseUrlSettingStandsForTheMissingEndpoint() throws Exception {
+        Resolved t = resolve(
+                upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
+                aws(AWS.formatted(",\"endpoint\":\"bedrock-mantle\""), "X-Upstream-Key", "k"));
         assertEquals("http://localhost:9/custom", t.target().baseUrl());
+        assertEquals("eu-west-1", t.target().bedrock().region());
+    }
+
+    @Test
+    void mantleBaseUrlSettingIsNotForRuntime() throws Exception {
+        Resolved t = resolve(
+                upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom"),
+                aws(AWS.formatted(",\"endpoint\":\"bedrock-runtime\""), "X-Upstream-Key", "k"));
+        assertEquals(
+                "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
+                t.target().baseUrl());
     }
 
     @Test

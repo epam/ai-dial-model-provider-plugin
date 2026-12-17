@@ -14,12 +14,15 @@ public final class Bedrock {
 
     private Bedrock() {}
 
-    /** Where a URL of Bedrock points: only its endpoint and region count, not its scheme or path. */
+    /** The endpoint and the region a URL of Bedrock points at. */
     public record Location(BedrockEndpoint endpoint, String region) {}
 
-    /** The region becomes a part of the host name, so nothing that could redirect the request fits. */
-    public static boolean isRegion(String region) {
-        return REGION.matcher(region).matches();
+    /**
+     * The region becomes a part of the host name, so nothing that could redirect the request fits. A missing or an
+     * empty one is no such thing: it is left to the settings.
+     */
+    public static boolean isRegion(@Nullable String region) {
+        return region == null || region.isEmpty() || REGION.matcher(region).matches();
     }
 
     /** Null when the URL is neither of Bedrock Mantle nor of Bedrock Runtime. */
@@ -44,7 +47,7 @@ public final class Bedrock {
     }
 
     /** The base URL of the OpenAI API of the endpoint. */
-    public static String openAiBaseUrl(BedrockEndpoint endpoint, String region) {
+    public static String openaiBaseUrl(BedrockEndpoint endpoint, String region) {
         return switch (endpoint) {
             case BEDROCK_RUNTIME -> runtimeUrl(region) + "/openai/v1";
             case BEDROCK_MANTLE -> mantleUrl(region) + "/openai/v1";

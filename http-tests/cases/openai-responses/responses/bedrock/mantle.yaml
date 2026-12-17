@@ -7,7 +7,7 @@ name: mantle signed
 request:
   headers:
     X-Upstream-Key: !delete
-    X-Upstream-Extra-Data: '{"aws_access_key_id":"AKID2","aws_secret_access_key":"secret2"}'
+    X-Upstream-Extra-Data: '{"vendor":"aws","aws_access_key_id":"AKID2","aws_secret_access_key":"secret2"}'
 mocks:
 - request:
     headers:
@@ -18,7 +18,7 @@ mocks:
 name: mantle custom authorization
 request:
   headers:
-    X-Upstream-Extra-Data: '{"headers_to_proxy":["authorization"]}'
+    X-Upstream-Extra-Data: '{"vendor":"aws","headers_to_proxy":["authorization"]}'
     Authorization: Bearer mine
 mocks: []
 expect:
@@ -37,6 +37,6 @@ expect: {status: 500, body: !delete }
 ---
 name: mantle blank keys
 request:
-  headers: {X-Upstream-Key: !delete , X-Upstream-Extra-Data: '{"aws_access_key_id":" ","aws_secret_access_key":"s"}'}
+  headers: {X-Upstream-Key: !delete , X-Upstream-Extra-Data: '{"vendor":"aws","aws_access_key_id":" ","aws_secret_access_key":"s"}'}
 mocks: []
 expect: {status: !delete , body: {$regex: Static AWS credentials require non-empty}}

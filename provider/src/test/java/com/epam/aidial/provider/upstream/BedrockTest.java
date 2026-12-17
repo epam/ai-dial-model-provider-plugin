@@ -18,9 +18,15 @@ class BedrockTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "us.evil.com", "evil.com/", "us@evil.com", "us:443", "US-EAST-1", "us-east-1\n"})
+    @ValueSource(strings = {"us.evil.com", "evil.com/", "us@evil.com", "us:443", "US-EAST-1", "us-east-1\n"})
     void regionThatCouldRedirectTheRequestIsRefused(String region) {
         assertFalse(Bedrock.isRegion(region));
+    }
+
+    @Test
+    void noRegionIsLeftToTheSettings() {
+        assertTrue(Bedrock.isRegion(null));
+        assertTrue(Bedrock.isRegion(""));
     }
 
     @Test
@@ -32,10 +38,10 @@ class BedrockTest {
                 "https://bedrock-mantle.us-east-1.api.aws/openai/v1", Bedrock.mantleUrl("us-east-1") + "/openai/v1");
         assertEquals(
                 "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
-                Bedrock.openAiBaseUrl(BedrockEndpoint.BEDROCK_RUNTIME, "us-east-1"));
+                Bedrock.openaiBaseUrl(BedrockEndpoint.BEDROCK_RUNTIME, "us-east-1"));
         assertEquals(
                 "https://bedrock-mantle.us-east-1.api.aws/openai/v1",
-                Bedrock.openAiBaseUrl(BedrockEndpoint.BEDROCK_MANTLE, "us-east-1"));
+                Bedrock.openaiBaseUrl(BedrockEndpoint.BEDROCK_MANTLE, "us-east-1"));
     }
 
     @Test

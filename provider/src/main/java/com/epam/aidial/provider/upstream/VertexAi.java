@@ -9,9 +9,12 @@ public final class VertexAi {
 
     private VertexAi() {}
 
-    /** The region becomes a part of the host name and of the path, so nothing that could redirect the request fits. */
-    public static boolean isRegion(String region) {
-        return REGION.matcher(region).matches();
+    /**
+     * The region becomes a part of the host name and of the path, so nothing that could redirect the request fits. A
+     * missing or an empty one is no such thing: it is left to the settings.
+     */
+    public static boolean isRegion(@Nullable String region) {
+        return region == null || region.isEmpty() || REGION.matcher(region).matches();
     }
 
     public static String baseUrl(String region) {
@@ -22,11 +25,11 @@ public final class VertexAi {
         };
     }
 
-    public static String messagesBaseUrl(@Nullable String baseUrl, String project, String region) {
+    public static String anthropicBaseUrl(@Nullable String baseUrl, String project, String region) {
         return publishers(baseUrl, project, region) + "/anthropic/models";
     }
 
-    public static String responsesBaseUrl(@Nullable String baseUrl, String project, String region) {
+    public static String openaiBaseUrl(@Nullable String baseUrl, String project, String region) {
         return publishers(baseUrl, project, region) + "/openai/v1";
     }
 

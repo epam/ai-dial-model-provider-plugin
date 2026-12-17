@@ -5,6 +5,7 @@ import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Secret;
 import com.epam.aidial.provider.openai.UpstreamExtraData.Vendor;
+import com.epam.aidial.provider.upstream.Bedrock;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
 import com.epam.aidial.provider.upstream.VertexAi;
@@ -31,7 +32,7 @@ public final class OpenAiTargets {
 
     /**
      * The first match decides. Refusals come in this order: an extra data it rejects, a missing X-Upstream-Endpoint
-     * (the GCP vendor's extra data makes one), an endpoint that is no URL of the API, a versioned API without an
+     * (the GCP and AWS vendors' extra data make one), an endpoint that is no URL of the API, a versioned API without an
      * api-version.
      */
     public static Resolver openai(Config config) {
@@ -53,8 +54,7 @@ public final class OpenAiTargets {
             if (m.matches()) {
                 // Only the endpoint's region counts: its scheme and path are not used.
                 String region = m.group(1);
-                String url =
-                        mantleBase.isEmpty() ? "https://bedrock-mantle." + region + ".api.aws/openai/v1" : mantleBase;
+                String url = mantleBase.isEmpty() ? Bedrock.mantleBaseUrl(region) : mantleBase;
                 return shared.bedrock(url, new Target.Bedrock(Target.BedrockApi.MANTLE, region));
             }
             m = RUNTIME_ENDPOINT.matcher(base);
@@ -86,7 +86,24 @@ public final class OpenAiTargets {
         if (gcp != null) {
             return gcp;
         }
+        var aws = awsBaseUrl(extra, config);
+        if (aws != null) {
+            return aws;
+        }
         throw UpstreamRefusedException.missingEndpoint();
+    }
+
+    /** Bedrock Runtime or Mantle, in the region and the endpoint of the extra data or of the settings. */
+    private static @Nullable String awsBaseUrl(UpstreamExtraData extra, Config config) {
+        if (extra.vendor() != Vendor.AWS) {
+            return null;
+        }
+        String region = orElse(extra.region(), orElse(config.awsDefaultRegion(), ""));
+        if (region.isEmpty()) {
+            throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or AWS_DEFAULT_REGION");
+        }
+        var endpoint = extra.endpoint() != null ? extra.endpoint() : config.awsDefaultEndpoint();
+        return Bedrock.baseUrl(endpoint, region);
     }
 
     /** The Responses API of GPT on Vertex AI, in the location and the project of the extra data or of the settings. */

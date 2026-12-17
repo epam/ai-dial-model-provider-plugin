@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.epam.aidial.provider.api.ConfigException;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.epam.aidial.provider.upstream.Limits;
 import com.epam.aidial.provider.upstream.Limits.PoolWait;
 import java.time.Duration;
@@ -42,6 +43,7 @@ class ConfigTest {
         assertNull(config.gcpLabels());
         assertNull(config.dialUrl());
         assertEquals("", config.awsBedrockBaseUrl());
+        assertEquals(BedrockEndpoint.BEDROCK_RUNTIME, config.awsDefaultEndpoint());
         assertEquals("https://api.anthropic.com", config.anthropicBaseUrl());
     }
 
@@ -136,7 +138,18 @@ class ConfigTest {
                 "ANTHROPIC_POOL_TIMEOUT is invalid"));
         cases.add(arguments(
                 Map.of("HTTP_MAX_CONNECTIONS", "abc", "AWS_SESSION_TAGS", "x"), "HTTP_MAX_CONNECTIONS is invalid"));
+        cases.add(arguments(Map.of("AWS_DEFAULT_ENDPOINT", "foobar"), "AWS_DEFAULT_ENDPOINT is invalid"));
         return cases.stream();
+    }
+
+    @Test
+    void awsDefaultEndpointIsOneOfTheTwoBedrockEndpoints() {
+        assertEquals(
+                BedrockEndpoint.BEDROCK_MANTLE,
+                Config.from(Map.of("AWS_DEFAULT_ENDPOINT", "bedrock-mantle")).awsDefaultEndpoint());
+        assertEquals(
+                BedrockEndpoint.BEDROCK_RUNTIME,
+                Config.from(Map.of("AWS_DEFAULT_ENDPOINT", "bedrock-runtime")).awsDefaultEndpoint());
     }
 
     @ParameterizedTest(name = "[{0}]")

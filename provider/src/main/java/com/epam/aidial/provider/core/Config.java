@@ -2,6 +2,7 @@ package com.epam.aidial.provider.core;
 
 import com.epam.aidial.provider.api.ConfigException;
 import com.epam.aidial.provider.api.ConfigException.Source;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.epam.aidial.provider.upstream.Limits;
 import com.epam.aidial.provider.upstream.Limits.PoolWait;
 import com.epam.aidial.provider.upstream.Proxies;
@@ -170,6 +171,11 @@ public final class Config {
             region = orElse(settings.awsDefaultRegion(), "");
         }
         return region.isEmpty() ? "us-east-1" : region;
+    }
+
+    public BedrockEndpoint awsDefaultEndpoint() {
+        var endpoint = settings.awsDefaultEndpoint();
+        return endpoint == null ? BedrockEndpoint.BEDROCK_RUNTIME : endpoint;
     }
 
     public String awsClaudeDefaultClient() {

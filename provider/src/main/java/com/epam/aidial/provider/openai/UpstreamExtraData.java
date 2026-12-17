@@ -3,6 +3,8 @@ package com.epam.aidial.provider.openai;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.credentials.AwsExtraData;
 import com.epam.aidial.provider.json.Json;
+import com.epam.aidial.provider.upstream.Bedrock;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.VertexAi;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -19,26 +21,33 @@ public record UpstreamExtraData(
         @Nullable Vendor vendor,
         @Nullable String region,
         @Nullable String project,
+        @Nullable BedrockEndpoint endpoint,
         AwsExtraData aws) {
 
     enum Vendor {
         @JsonProperty("alibaba-cloud")
         ALIBABA_CLOUD,
         @JsonProperty("gcp")
-        GCP
+        GCP,
+        @JsonProperty("aws")
+        AWS
     }
 
-    /** Every member is optional; a scalar is no string. The region and the project are the GCP vendor's. */
+    /**
+     * Every member is optional; a scalar is no string. The region and the project are the GCP vendor's, the region and
+     * the endpoint the AWS vendor's.
+     */
     record Wire(
             @JsonProperty("headers_to_proxy") @Nullable List<String> headersToProxy,
             @Nullable Vendor vendor,
             @Nullable String region,
-            @Nullable String project) {}
+            @Nullable String project,
+            @Nullable BedrockEndpoint endpoint) {}
 
     private static final ObjectReader WIRE = Json.binder(Wire.class);
     private static final ObjectReader AWS = Json.binder(AwsExtraData.class);
 
-    static final UpstreamExtraData NONE = new UpstreamExtraData(List.of(), null, null, null, AwsExtraData.NONE);
+    static final UpstreamExtraData NONE = new UpstreamExtraData(List.of(), null, null, null, null, AwsExtraData.NONE);
 
     /** NONE when absent; throws {@link UpstreamRefusedException} (502) when refused. */
     static UpstreamExtraData of(MultiMap headers) {
@@ -48,11 +57,13 @@ public record UpstreamExtraData(
 
     /**
      * Whether the upstream is built from the extra data, so that the request needs no endpoint: the GCP vendor builds
-     * the URL of the Responses API from its region and project. Extra data that is refused is left to the routes.
+     * the URL of the Responses API from its region and project, the AWS vendor from its region and endpoint. Extra
+     * data that is refused is left to the routes.
      */
     public static boolean allowsNoEndpoint(AdapterRequest request) {
         try {
-            return of(request.headers()).vendor() == Vendor.GCP;
+            var vendor = of(request.headers()).vendor();
+            return vendor == Vendor.GCP || vendor == Vendor.AWS;
         } catch (UpstreamRefusedException e) {
             return false;
         }
@@ -85,14 +96,20 @@ public record UpstreamExtraData(
             throw invalid("doesn't contain the expected JSON object"); // a JSON null
         }
         var region = wire.region();
-        if (wire.vendor() == Vendor.GCP && region != null && !region.isEmpty() && !VertexAi.isRegion(region)) {
-            throw invalid("has a region that is no Vertex AI region");
+        if (region != null && !region.isEmpty()) {
+            if (wire.vendor() == Vendor.GCP && !VertexAi.isRegion(region)) {
+                throw invalid("has a region that is no Vertex AI region");
+            }
+            if (wire.vendor() == Vendor.AWS && !Bedrock.isRegion(region)) {
+                throw invalid("has a region that is no AWS region");
+            }
         }
         return new UpstreamExtraData(
                 wire.headersToProxy() == null ? List.of() : wire.headersToProxy(),
                 wire.vendor(),
                 wire.region(),
                 wire.project(),
+                wire.endpoint(),
                 aws);
     }
 

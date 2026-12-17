@@ -25,7 +25,7 @@ Which model and API each cloud serves (a cell links to its configuration):
 
 | Cloud | Claude: Messages API | GPT: Responses API | GPT: Messages API |
 |---|---|---|---|
-| AWS Bedrock | [✅ invoke-model, Mantle](#bedrock) | [✅ Mantle, Runtime](#openai) | [✅ translated](#auto-translation) |
+| AWS Bedrock | [✅ invoke-model, Mantle](#bedrock) | [✅ Mantle, Runtime](#gpt-on-bedrock) | [✅ translated](#gpt-on-bedrock) |
 | Google Vertex AI | [✅](#vertex-ai) | [✅](#gpt-on-vertex-ai) | [✅ translated](#gpt-on-vertex-ai) |
 | Azure | [✅ AI Foundry](#openai) | [✅ Azure OpenAI](#openai) | [✅ translated](#auto-translation) |
 | OpenAI | — | [✅](#openai) | [✅ translated](#auto-translation) |
@@ -47,6 +47,7 @@ the other, which the plugin translates: the Anthropic Messages API for a
     - [Bedrock](#bedrock)
     - [Vertex AI](#vertex-ai)
     - [OpenAI](#openai)
+      - [GPT on Bedrock](#gpt-on-bedrock)
       - [GPT on Vertex AI](#gpt-on-vertex-ai)
     - [Shared settings](#shared-settings)
   - [Translators](#translators)
@@ -381,6 +382,7 @@ and on the Anthropic API. GPT on Vertex AI is [here](#gpt-on-vertex-ai) too.
 | Responses | Azure OpenAI, versioned | `https://<resource>/openai/responses`, or `https://<resource>/openai/deployments/<name>/responses` | As above. The client's call carries the `api-version` query parameter, else `400` |
 | Responses | Bedrock Mantle | `https://bedrock-mantle.<region>.api.aws/v1/responses`: only its region counts | The `key` as a Bedrock API key, else `AWS_BEARER_TOKEN_BEDROCK`, else the AWS credentials (`secretExtraData`, settings, default chain) |
 | Responses | Bedrock Runtime | `https://bedrock-runtime.<region>.amazonaws.com/openai/v1/responses` | As Mantle |
+| Responses | Bedrock, built from the `extraData` | With `extraData.vendor`: `aws`, no endpoint, see [GPT on Bedrock](#gpt-on-bedrock) | As Mantle |
 | Responses | Alibaba Cloud | `https://<host>/compatible-mode/v1/responses`, with `extraData.vendor`: `alibaba-cloud` | The `key`, required |
 | Responses | Vertex AI | With `extraData.vendor`: `gcp`, see [GPT on Vertex AI](#gpt-on-vertex-ai) | The `key` as a bearer token, else the Google Application Default Credentials |
 | Messages | Azure AI Foundry | `https://<resource>/anthropic/v1/messages` | The `key`, else an Azure AD token |
@@ -575,6 +577,50 @@ chain, whatever the `extraData` says.
 A model whose upstream speaks only the Responses API can serve the Messages API too, and one whose upstream speaks only
 the Messages API can serve the Responses API: see [translators](#translators).
 
+##### GPT on Bedrock
+
+GPT on Bedrock serves the Responses API through Bedrock Runtime or Bedrock Mantle. Either the upstream's `endpoint` is
+the Bedrock URL (see the table above), or `extraData.vendor`: `aws` makes the adapter build it and the upstream has no
+endpoint. An `endpoint` wins over the vendor. The credentials are the same as for the URL-based Bedrock upstreams.
+
+| `extraData` | Setting | Default | Values |
+|---|---|---|---|
+| `region` | `AWS_DEFAULT_REGION` | none: the call answers `500` | An AWS region |
+| `endpoint` | `AWS_DEFAULT_ENDPOINT` | `bedrock-runtime` | `bedrock-runtime`, `bedrock-mantle` |
+
+A `region` that is no AWS region, or an `endpoint` that is neither of the two, answers `502`; a setting that is wrong
+answers `500`. The URL is `https://bedrock-runtime.<region>.amazonaws.com/openai/v1/responses` for `bedrock-runtime`,
+and the Mantle one of the table above for `bedrock-mantle`. The two take different model names (`overrideName`):
+`bedrock-runtime` an inference profile (`us.openai.gpt-5.5`, `global.openai.gpt-5.5`), `bedrock-mantle` the base model
+(`openai.gpt-5.5`).
+
+<details>
+<summary>DIAL Core config: GPT on Bedrock Mantle, Responses API + Messages API (translated by the plugin), region and endpoint in the extra data</summary>
+
+```json
+{
+  "models": {
+    "gpt-bedrock": {
+      "type": "chat",
+      "displayName": "GPT (Bedrock Mantle)",
+      "overrideName": "openai.gpt-5.5",
+      "baseUrl": "dial-plugin://model-provider-openai",
+      "interfaces": {
+        "openaiResponses": {},
+        "anthropicMessages": {}
+      },
+      "upstreams": [
+        { "id": "bedrock", "extraData": { "vendor": "aws", "region": "us-east-1", "endpoint": "bedrock-mantle" } }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+With no endpoint the plugin translates a Messages request too, as the URL it builds is that of the Responses API.
+
 ##### GPT on Vertex AI
 
 GPT on Google Vertex AI serves the Responses API at `.../publishers/openai/v1/responses`. It goes through this `openai`
@@ -702,6 +748,8 @@ The Messages API is [translated](#auto-translation) when the `anthropicMessages`
 | `SSE_HEARTBEAT_INTERVAL` | `0` (off) | Seconds of silence in a Responses stream before a `: ping` |
 | `AZURE_OPEN_AI_SCOPE` | `https://cognitiveservices.azure.com/.default` | Scope of the Azure AD token |
 | `AWS_BEDROCK_BASE_URL` | unset | Bedrock Mantle base URL |
+| `AWS_DEFAULT_REGION` | unset | Region of a [GPT on Bedrock](#gpt-on-bedrock) upstream with no `extraData.region`. With neither, the call answers `500` |
+| `AWS_DEFAULT_ENDPOINT` | `bedrock-runtime` | `bedrock-runtime` or `bedrock-mantle`: the Bedrock endpoint of a [GPT on Bedrock](#gpt-on-bedrock) upstream with no `extraData.endpoint` |
 | `AWS_BEARER_TOKEN_BEDROCK` | unset | Bedrock bearer token, for an upstream with no `key` |
 | `VLLM_DEPLOYMENTS`, `QWEN3_ASR_VLLM_DEPLOYMENTS` | unset | Comma-separated models that need a `key`, else `401` |
 | `GCP_DEFAULT_REGION`, `GCP_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_QUOTA_PROJECT` | unset | Region, project and credentials of a [GPT on Vertex AI](#gpt-on-vertex-ai) upstream, as in the [Vertex AI](#vertex-ai) section |

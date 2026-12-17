@@ -2,6 +2,7 @@ package com.epam.aidial.provider.core;
 
 import com.epam.aidial.provider.api.ConfigException;
 import com.epam.aidial.provider.api.ConfigException.Source;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.fasterxml.jackson.annotation.JsonClassDescription;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyDescription;
@@ -152,9 +153,15 @@ public record Settings(
                 @Nullable
                 String googleCloudQuotaProject,
         @JsonProperty("AWS_DEFAULT_REGION")
-                @JsonPropertyDescription("Region when the model's extraData has none. Adapter: bedrock.")
+                @JsonPropertyDescription(
+                        "Region when the model's extraData has none. Adapters: bedrock, openai (vendor aws).")
                 @Nullable
                 String awsDefaultRegion,
+        @JsonProperty("AWS_DEFAULT_ENDPOINT")
+                @JsonPropertyDescription(
+                        "Bedrock endpoint when the model's extraData has none: bedrock-runtime or bedrock-mantle. Adapter: openai (vendor aws). Default: bedrock-runtime.")
+                @Nullable
+                BedrockEndpoint awsDefaultEndpoint,
         @JsonProperty("AWS_CLAUDE_DEFAULT_CLIENT")
                 @JsonPropertyDescription(
                         "How Claude is called: legacy (invoke-model) or mantle. Adapter: bedrock. Default: legacy.")

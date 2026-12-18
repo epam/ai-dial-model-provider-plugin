@@ -9,6 +9,7 @@ import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.BedrockToken;
 import com.epam.aidial.provider.credentials.Secret;
 import com.epam.aidial.provider.credentials.SigV4;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.epam.aidial.provider.upstream.ClientGoneException;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException.Source;
@@ -83,7 +84,7 @@ final class BedrockAuth {
         }
         return keys.compose(k -> {
             AwsCredentials.Provider provider = provider(k, t.bedrock().region());
-            if (t.bedrock().api() == Target.BedrockApi.RUNTIME) {
+            if (t.bedrock().endpoint() == BedrockEndpoint.BEDROCK_RUNTIME) {
                 return provider.credentials(aborted)
                         .map(creds -> UpstreamAuth.header(
                                 t,

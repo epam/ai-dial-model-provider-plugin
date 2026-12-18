@@ -1,6 +1,8 @@
 package com.epam.aidial.provider.openai;
 
 import com.epam.aidial.provider.credentials.Secret;
+import com.epam.aidial.provider.upstream.Bedrock;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.google.common.net.PercentEscaper;
 import io.vertx.core.MultiMap;
 import java.net.URI;
@@ -21,20 +23,13 @@ record Target(
         boolean proxiedAuth,
         UpstreamExtraData extra,
         @Nullable Secret key,
-        @Nullable Bedrock bedrock) {
+        Bedrock.@Nullable Location bedrock) {
 
     /** What a query name or value keeps besides ASCII letters and digits; a space is a plus, any other byte %XX. */
     private static final PercentEscaper QUERY_ESCAPER = new PercentEscaper("-._~!$'()*,/:?@", true);
 
-    enum BedrockApi {
-        MANTLE,
-        RUNTIME
-    }
-
-    record Bedrock(BedrockApi api, String region) {}
-
     boolean mantle() {
-        return bedrock != null && bedrock.api() == BedrockApi.MANTLE;
+        return bedrock != null && bedrock.endpoint() == BedrockEndpoint.BEDROCK_MANTLE;
     }
 
     String url(Endpoint endpoint, String id, Map<String, String> clientQuery) {

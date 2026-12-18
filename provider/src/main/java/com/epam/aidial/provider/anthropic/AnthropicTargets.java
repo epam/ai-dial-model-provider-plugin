@@ -6,6 +6,8 @@ import com.epam.aidial.provider.credentials.AwsCredentialSettings;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.GcpLabels;
+import com.epam.aidial.provider.upstream.Bedrock;
+import com.epam.aidial.provider.upstream.BedrockClient;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
@@ -91,7 +93,7 @@ public final class AnthropicTargets {
             if (project.isEmpty()) {
                 throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
             }
-            return new Target.Vertex(VertexAi.messagesBaseUrl(vertexBaseUrl, project, region), labels);
+            return new Target.Vertex(VertexAi.anthropicBaseUrl(vertexBaseUrl, project, region), labels);
         };
     }
 
@@ -107,7 +109,7 @@ public final class AnthropicTargets {
         String defaultRegion = config.awsDefaultRegion();
         var defaults = new BedrockSettings(
                 defaultRegion == null ? "" : defaultRegion,
-                config.awsClaudeDefaultClient(),
+                config.awsClaudeDefaultClient().setting(),
                 AwsCredentialSettings.of(config));
         return new BedrockResolver(
                 config.anthropicBaseUrl(),
@@ -184,10 +186,8 @@ public final class AnthropicTargets {
 
         private String baseUrl(BedrockClient client, String region) {
             return switch (client) {
-                case LEGACY ->
-                    invokeBase.isEmpty() ? "https://bedrock-runtime." + region + ".amazonaws.com" : invokeBase;
-                case MANTLE ->
-                    mantleBase.isEmpty() ? "https://bedrock-mantle." + region + ".api.aws/anthropic" : mantleBase;
+                case LEGACY -> invokeBase.isEmpty() ? Bedrock.runtimeUrl(region) : invokeBase;
+                case MANTLE -> mantleBase.isEmpty() ? Bedrock.mantleUrl(region) + "/anthropic" : mantleBase;
             };
         }
 

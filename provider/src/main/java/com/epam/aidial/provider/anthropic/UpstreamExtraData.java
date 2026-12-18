@@ -33,7 +33,7 @@ final class UpstreamExtraData {
 
         static Vertex of(AdapterRequest request) {
             var vertex = read(request, Vertex.class, Vertex::new);
-            if (vertex.region != null && !vertex.region.isEmpty() && !VertexAi.isRegion(vertex.region)) {
+            if (!VertexAi.isRegion(vertex.region)) {
                 throw UpstreamRefusedException.misconfigured(
                         AdapterRequest.EXTRA_DATA_HEADER + " has a region that is no Vertex AI region");
             }

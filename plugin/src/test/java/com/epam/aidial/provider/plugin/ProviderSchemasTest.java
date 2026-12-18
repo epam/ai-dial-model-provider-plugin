@@ -55,7 +55,7 @@ class ProviderSchemasTest {
     @Test
     void everyVariableIsDescribed() {
         JsonNode properties = modelProvider.get("properties");
-        assertEquals(37, properties.size());
+        assertEquals(38, properties.size());
         properties.forEach(property -> assertTrue(property.hasNonNull("description"), property.toString()));
     }
 

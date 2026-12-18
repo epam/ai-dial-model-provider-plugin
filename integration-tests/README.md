@@ -21,8 +21,8 @@ Every model of `Catalog`, through the API of the cloud, as DIAL Core would call 
 | ----- | --- | ------ | ---- |
 | AWS | Anthropic Messages | Claude | invoke-model (`legacy`) and `mantle` clients, the AWS profile |
 | AWS | OpenAI Responses, translated | Claude | invoke-model (`legacy`) and `mantle` clients, the AWS profile: the service translates the request to the Messages API |
-| AWS | OpenAI Responses | GPT | Bedrock Mantle, the AWS profile |
-| AWS | Anthropic Messages, translated | GPT | Bedrock Mantle, the AWS profile: the service translates the request to the Responses API |
+| AWS | OpenAI Responses | GPT | Bedrock Mantle, the AWS profile; and the AWS vendor: the URL from the region and the endpoint |
+| AWS | Anthropic Messages, translated | GPT | Bedrock Mantle, the AWS profile, and the AWS vendor: the service translates the request to the Responses API |
 | GCP | Anthropic Messages | Claude | Vertex AI (global endpoint), Application Default Credentials |
 | GCP | OpenAI Responses | GPT | Vertex AI (global endpoint), the GCP vendor: the URL from the region and the project, Application Default Credentials |
 | GCP | Anthropic Messages, translated | GPT | Vertex AI, as above: translated to the Responses API |

@@ -1,10 +1,13 @@
-package com.epam.aidial.provider.anthropic;
+package com.epam.aidial.provider.upstream;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.Optional;
 
-enum BedrockClient {
+public enum BedrockClient {
+    @JsonProperty("legacy")
     LEGACY("legacy", "bedrock"),
 
+    @JsonProperty("mantle")
     MANTLE("mantle", "bedrock-mantle");
 
     private final String setting;
@@ -23,7 +26,7 @@ enum BedrockClient {
         return service;
     }
 
-    static Optional<BedrockClient> fromSetting(String setting) {
+    public static Optional<BedrockClient> fromSetting(String setting) {
         for (BedrockClient client : values()) {
             if (client.setting.equals(setting)) {
                 return Optional.of(client);

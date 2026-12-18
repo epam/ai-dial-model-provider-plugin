@@ -1,0 +1,44 @@
+# The headers sent upstream: only those the service sets and the ones the extra data proxies.
+---
+name: unlisted client headers are dropped
+request:
+  headers: {X-Other: dropped, Accept-Encoding: gzip, X-Dial-Cache-Breakpoint-Path: '', X-Dial-Deployment-Id: m}
+mocks:
+- request:
+    headers:
+      x-other: {$absent: true}
+      accept-encoding: {$absent: true}
+      x-dial-*: {$absent: true}
+      x-upstream-*: {$absent: true}
+      content-type: application/json
+      accept: application/json
+---
+name: headers_to_proxy forwards the named headers that are present
+request:
+  headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["X-Trace","X-Missing"]}', X-Trace: t1}
+mocks:
+- request: {headers: {x-trace: t1, x-missing: {$absent: true}}}
+---
+name: Accept-Encoding is never proxied
+request:
+  headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Accept-Encoding"]}', Accept-Encoding: gzip}
+mocks:
+- request: {headers: {accept-encoding: {$absent: true}}}
+---
+name: a proxied Authorization wins over the key
+request:
+  headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Authorization"]}', Authorization: Bearer user}
+mocks:
+- request: {headers: {authorization: Bearer user}}
+---
+name: extra data that is not accepted
+request: {headers: {X-Upstream-Extra-Data: '[]'}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {message: "X-Upstream-Extra-Data header doesn't contain the expected JSON object", type: internal_server_error, code: '502'}}
+---
+name: cache headers of the upstream are not relayed when it did not cache
+mocks:
+- response: {headers: {Content-Type: application/json, X-Dial-Cache-Breakpoint-Path: theirs, X-Dial-Cache-Expire-At: '1'}}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}

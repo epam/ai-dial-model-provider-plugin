@@ -1,0 +1,50 @@
+# Microsoft Foundry is told by its host name (the calls go through the mock as an HTTP proxy, which sees the Azure host):
+# <resource>/providers/microsoft/v1/systemone; the key as an api-key, an Azure AD token without one.
+---
+name: key as an api-key
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/providers/microsoft/v1/systemone'}}
+mocks:
+- request: {path: /providers/microsoft/v1/systemone, headers: {api-key: k, authorization: {$absent: true}}}
+---
+name: cognitive services host
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.cognitiveservices.azure.com/providers/microsoft/v1/systemone'}}
+mocks:
+- request: {path: /providers/microsoft/v1/systemone, headers: {api-key: k, authorization: {$absent: true}}}
+---
+name: azure ad token without a key
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_token: aad}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/providers/microsoft/v1/systemone', X-Upstream-Key: !delete }}
+mocks:
+- request: {path: /providers/microsoft/v1/systemone, headers: {authorization: Bearer aad, api-key: {$absent: true}}}
+---
+name: azure ad token that cannot be had is a 401
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_error: boom}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/providers/microsoft/v1/systemone', X-Upstream-Key: !delete }}
+mocks: []
+expect:
+  status: 401
+  json: {detail: Authentication failed}
+---
+name: empty key is refused without fetching a token
+server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_error: must not be asked}}
+request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/providers/microsoft/v1/systemone', X-Upstream-Key: ''}}
+mocks: []
+expect:
+  status: 500
+  json: {detail: {$regex: '^Missing credentials\.'}}
+{% for title, endpoint in [
+  ["without the providers path", "http://res.services.ai.azure.com/v1/systemone"],
+  ["of another provider", "http://res.services.ai.azure.com/providers/other/v1/systemone"],
+  ["of Azure OpenAI", "http://res.openai.azure.com/openai/v1/systemone"],
+] %}
+---
+name: {{ ("endpoint " ~ title) | tojson }}
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: {{ endpoint | tojson }}}}
+mocks: []
+expect:
+  status: 502
+  json: {detail: Invalid upstream endpoint format}
+{% endfor %}

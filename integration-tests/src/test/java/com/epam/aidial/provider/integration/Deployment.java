@@ -21,7 +21,8 @@ record Deployment(Cloud cloud, Api api, String via, String model, String path, M
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final Set<Integer> RETRIED = Set.of(429, 503, 529);
-    private static final int ATTEMPTS = 3;
+    // Microsoft-Decision on Foundry answers 429 to all but one request in a few seconds.
+    private static final int ATTEMPTS = 10;
 
     /** The answer to a question; an AssertionError that says what the service answered, when it is no answer. */
     Answer ask(String question) {
@@ -39,29 +40,37 @@ record Deployment(Cloud cloud, Api api, String via, String model, String path, M
 
     /** The service's reply to a question, whatever it is. */
     Reply tryAsk(String question, Tool tool) {
-        String body = api.request(model, question, tool);
+        return send(api.request(model, question, tool), Map.of());
+    }
+
+    /**
+     * The service's reply to a body of the caller's own, with headers of its own besides the deployment's: what DIAL
+     * Core adds, such as the ask for a cache breakpoint.
+     */
+    Reply send(String body, Map<String, String> extraHeaders) {
         Reply reply = null;
         for (var attempt = 1; attempt <= ATTEMPTS && (reply == null || RETRIED.contains(reply.status())); attempt++) {
-            sleep(attempt == 1 ? 0 : 3000L * attempt);
-            reply = post(body);
+            sleep(attempt == 1 ? 0 : Math.min(3000L * attempt, 8000L));
+            reply = post(body, extraHeaders);
         }
         return reply;
     }
 
-    private Reply post(String body) {
+    private Reply post(String body, Map<String, String> extraHeaders) {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(Service.url() + path))
                 .timeout(Duration.ofMinutes(3))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         headers.forEach(request::header);
+        extraHeaders.forEach(request::header);
         try {
             HttpResponse<String> response = HTTP.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            return new Reply(response.statusCode(), response.body());
+            return new Reply(response.statusCode(), response.body(), response.headers());
         } catch (IOException e) {
-            return new Reply(0, "no answer: " + e);
+            return Reply.none("no answer: " + e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new Reply(0, "interrupted");
+            return Reply.none("interrupted");
         }
     }
 

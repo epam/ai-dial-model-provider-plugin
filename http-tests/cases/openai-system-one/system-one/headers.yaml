@@ -1,0 +1,24 @@
+# The headers sent upstream: only those the service sets, TypeSafe's opt-ins and the ones the extra data proxies.
+---
+name: unlisted client headers are dropped
+request:
+  headers: {X-Other: dropped, Accept-Encoding: gzip, X-Dial-Deployment-Id: m}
+mocks:
+- request:
+    headers:
+      x-other: {$absent: true}
+      accept-encoding: {$absent: true}
+      x-dial-*: {$absent: true}
+      x-upstream-*: {$absent: true}
+---
+name: TypeSafe's opt-in headers are forwarded without headers_to_proxy
+request:
+  headers: {TypeSafe-Danger-Zone-Images: 'true', TypeSafe-Danger-Zone-Long-Context: 'true'}
+mocks:
+- request: {headers: {typesafe-danger-zone-images: 'true', typesafe-danger-zone-long-context: 'true'}}
+---
+name: a proxied Authorization wins over the key
+request:
+  headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Authorization"]}', Authorization: Bearer user}
+mocks:
+- request: {headers: {authorization: Bearer user}}

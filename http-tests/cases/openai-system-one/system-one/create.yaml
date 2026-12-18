@@ -1,0 +1,48 @@
+# What is forwarded and what is relayed: the body and the answer byte for byte.
+---
+name: forwarded as it is
+---
+name: client query is not forwarded
+request: {query: {q: x}}
+mocks:
+- request: {query: {}}
+---
+name: success headers relayed without Content-Length
+mocks:
+- response:
+    headers: {Content-Type: application/json, X-Request-Id: r1}
+expect: {headers: {x-request-id: r1, content-type: application/json}}
+---
+name: upstream error relayed with its headers
+mocks:
+- response:
+    status: 422
+    headers: {Content-Type: application/json, Retry-After: '7'}
+    body: '{"detail":[{"loc":["body","questions"],"msg":"Field required","type":"missing"}]}'
+expect:
+  status: 422
+  headers: {retry-after: '7'}
+  body: '{"detail":[{"loc":["body","questions"],"msg":"Field required","type":"missing"}]}'
+---
+name: upstream that is not there
+request: {headers: {X-Upstream-Endpoint: 'http://127.0.0.1:1/v1/systemone'}}
+mocks: []
+expect:
+  status: 502
+  json: {detail: Error communicating with TypeSafe}
+---
+name: BOM of the body is not forwarded
+request: {body: "﻿{\"model\":\"m\",\"state\":\"hi\",\"questions\":{}}"}
+mocks:
+- request: {body: '{"model":"m","state":"hi","questions":{}}'}
+expect: {body: !delete }
+---
+name: no cache headers, whatever DIAL Core asked and the answer says
+request: {headers: {X-Dial-Cache-Breakpoint-Path: ''}}
+mocks:
+- response:
+    headers: {Content-Type: application/json, X-Dial-Cache-Breakpoint-Path: theirs, X-Dial-Cache-Expire-At: '1'}
+    body: '{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1500}}}'
+expect:
+  body: '{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1500}}}'
+  headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}

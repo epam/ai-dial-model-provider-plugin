@@ -1,0 +1,22 @@
+# The route: POST /openai/v1/decisions only. Neither the unversioned path nor the other routes of the openai mount are the
+# Decisions API's.
+---
+name: GET is not allowed
+request: {method: GET, body: !delete }
+mocks: []
+expect: {status: 405, headers: {allow: POST}, body: !delete }
+---
+name: unversioned path is not served
+request: {path: /openai/decisions}
+mocks: []
+expect: {status: 404, body: !delete }
+---
+name: path of another family is not served
+request: {path: /gemini/v1beta/decisions}
+mocks: []
+expect: {status: 404, body: !delete }
+---
+name: path below the route is not served
+request: {path: /openai/v1/decisions/x}
+mocks: []
+expect: {status: 404, body: !delete }

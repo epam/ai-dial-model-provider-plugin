@@ -17,6 +17,7 @@ import com.epam.aidial.provider.credentials.AzureTokens;
 import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.GoogleTokenSource;
 import com.epam.aidial.provider.credentials.GoogleTokens;
+import com.epam.aidial.provider.openai.OpenAiDefinedApis;
 import com.epam.aidial.provider.openai.OpenAiTargets;
 import com.epam.aidial.provider.openai.ResponsesRoutes;
 import com.epam.aidial.provider.translation.ApiDispatch;
@@ -27,6 +28,7 @@ import com.epam.aidial.provider.translation.ResponsesOverMessages;
 import com.epam.aidial.provider.upstream.Limits;
 import com.epam.aidial.provider.upstream.Proxies;
 import com.epam.aidial.provider.upstream.UpstreamClient;
+import com.epam.aidial.provider.vertexai.VertexAiDefinedApis;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
 import java.time.Clock;
@@ -128,11 +130,13 @@ public final class ModelProviders {
         var responses = new ResponsesRoutes(
                 vertx, config, prefix, OpenAiTargets.openai(config), client, azure, google, aws, dial, now);
         var anthropic = new AnthropicRoutes(prefix, AnthropicTargets.openai(), client, azure, google, now);
-        return ApiDispatch.byEndpoint(
+        Handler messagesAndResponses = ApiDispatch.byEndpoint(
                 Routes.of(anthropic),
                 Routes.of(responses),
                 MessagesOverResponses.withOwnUpstream(responses::handle),
                 ResponsesOverMessages.withOwnUpstream(anthropic::handle, now));
+        var definedApis = OpenAiDefinedApis.routes(prefix, config, client, azure, now);
+        return request -> (definedApis.handles(request.path()) ? definedApis : messagesAndResponses).handle(request);
     }
 
     public static Handler vertexaiMount(
@@ -144,7 +148,9 @@ public final class ModelProviders {
             DialApi dial,
             Clock now) {
         var resolver = AnthropicTargets.vertexai(config, GcpLabels.of(config, dial));
-        return anthropicMount(prefix, resolver, client, azure, google, now);
+        Handler messagesAndResponses = anthropicMount(prefix, resolver, client, azure, google, now);
+        var definedApis = VertexAiDefinedApis.routes(prefix, config, client, google, now);
+        return request -> (definedApis.handles(request.path()) ? definedApis : messagesAndResponses).handle(request);
     }
 
     public static Handler bedrockMount(

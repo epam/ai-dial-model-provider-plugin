@@ -1,0 +1,40 @@
+# TypeSafe's platform (https://api.typesafe.ai), a Databricks workspace (/ai-gateway/typesafe) and any other server at a
+# base URL: the key is the bearer token, and a request without one is refused. The endpoint ends in /v1/systemone.
+---
+name: key as a bearer token
+mocks:
+- request: {headers: {authorization: Bearer k, api-key: {$absent: true}}}
+---
+name: Databricks workspace path
+request: {headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/ai-gateway/typesafe/v1/systemone'}}
+mocks:
+- request: {path: /ai-gateway/typesafe/v1/systemone}
+---
+name: no key is refused without asking for a token
+server: {stubs: {azure_ad_token: must-not-be-used}}
+request: {headers: {X-Upstream-Key: !delete }}
+mocks: []
+expect:
+  status: 502
+  json: {detail: X-UPSTREAM-KEY header is missing in the request.}
+---
+name: empty key is refused
+request: {headers: {X-Upstream-Key: ''}}
+mocks: []
+expect:
+  status: 500
+  json: {detail: {$regex: '^Missing credentials\.'}}
+---
+name: no endpoint
+request: {headers: {X-Upstream-Endpoint: !delete }}
+mocks: []
+expect:
+  status: 502
+  json: {detail: X-UPSTREAM-ENDPOINT header is missing in the request.}
+---
+name: gcp vendor is refused
+request: {headers: {X-Upstream-Extra-Data: '{"vendor":"gcp","region":"global","project":"p"}'}}
+mocks: []
+expect:
+  status: 502
+  json: {detail: The openai plugin does not serve the TypeSafe System One API from this upstream}

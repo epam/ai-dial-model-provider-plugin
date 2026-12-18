@@ -104,15 +104,9 @@ public final class OpenAiTargets {
         if (extra.vendor() != Vendor.GCP) {
             return null;
         }
-        String location = orElse(extra.region(), config.gcpDefaultRegion());
-        String project = orElse(extra.project(), config.gcpProjectId());
-        if (location.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
-        }
-        if (project.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
-        }
-        return VertexAi.openaiBaseUrl(config.anthropicVertexBaseUrl(), project, location);
+        var location =
+                VertexAi.Location.of(extra.region(), extra.project(), config.gcpDefaultRegion(), config.gcpProjectId());
+        return VertexAi.openaiBaseUrl(config.anthropicVertexBaseUrl(), location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {

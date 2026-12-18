@@ -1,0 +1,28 @@
+# The route: POST /typesafe/v1/systemone only.
+---
+name: GET is not allowed
+request: {method: GET, body: !delete }
+mocks: []
+expect: {status: 405, headers: {allow: POST}, body: !delete }
+---
+name: path without the version is not served
+request: {path: /typesafe/systemone}
+mocks: []
+expect: {status: 404, body: !delete }
+---
+name: path of another family is not served
+request: {path: /openai/v1/systemone}
+mocks: []
+expect: {status: 404, body: !delete }
+---
+name: the Decisions path does not serve it
+request: {path: /openai/v1/decisions}
+mocks: []
+expect: {status: 502, body: !delete }
+---
+name: body that is no JSON object
+request: {body: '[]'}
+mocks: []
+expect:
+  status: 400
+  json: {detail: 'The request body must be a JSON object, not an array'}

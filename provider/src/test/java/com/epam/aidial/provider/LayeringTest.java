@@ -24,14 +24,16 @@ class LayeringTest {
 
     private static final String ALLOWED =
             """
-            (root) -> anthropic, api, core, credentials, openai, translation, upstream
+            (root) -> anthropic, api, core, credentials, openai, translation, upstream, vertexai
             anthropic -> api, core, credentials, json, upstream
             core -> api, upstream
+            defined -> api, core, credentials, json, upstream
             json -> api
             credentials -> api, core, json, upstream
-            openai -> api, core, credentials, json, upstream
+            openai -> api, core, credentials, defined, json, upstream
             translation -> anthropic, api, core, json, openai, upstream
             upstream -> api
+            vertexai -> api, core, credentials, defined, json, upstream
             """;
 
     private static final String ROOT = "com.epam.aidial.provider";

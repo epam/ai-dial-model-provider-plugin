@@ -1,0 +1,16 @@
+# The route: POST /gemini/v1beta/decisions only.
+---
+name: GET is not allowed
+request: {method: GET, body: !delete }
+mocks: []
+expect: {status: 405, headers: {allow: POST}, body: !delete }
+---
+name: path without the version is not served
+request: {path: /gemini/decisions}
+mocks: []
+expect: {status: 404, body: !delete }
+---
+name: path of another family is not served
+request: {path: /openai/v1beta/decisions}
+mocks: []
+expect: {status: 404, body: !delete }

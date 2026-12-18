@@ -1,0 +1,18 @@
+# The default exchange of the Decisions route (/openai/v1/decisions): a request forwarded as received, with the key as a
+# bearer token, and the upstream's answer as it came.
+request:
+  method: POST
+  path: /openai/v1/decisions
+  body: '{"model":"gpt-6-luna","input":"I was charged twice","questions":[{"type":"predicate","name":"billing","instructions":"Is it about billing?"}]}'
+mocks:
+- server: upstream
+  request:
+    method: POST
+    path: /v1/decisions
+    headers: {authorization: Bearer k, content-type: application/json, accept: application/json}
+    body: '{"model":"gpt-6-luna","input":"I was charged twice","questions":[{"type":"predicate","name":"billing","instructions":"Is it about billing?"}]}'
+  response:
+    status: 200
+    headers: {Content-Type: application/json}
+    body: '{"id":"dec_1","usage":{"input_tokens":12,"output_tokens":0,"total_tokens":12}}'
+expect: {status: 200, body: '{"id":"dec_1","usage":{"input_tokens":12,"output_tokens":0,"total_tokens":12}}'}

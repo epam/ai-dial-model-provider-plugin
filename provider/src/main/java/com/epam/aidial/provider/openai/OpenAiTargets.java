@@ -5,6 +5,8 @@ import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.core.Config;
 import com.epam.aidial.provider.credentials.Secret;
 import com.epam.aidial.provider.openai.UpstreamExtraData.Vendor;
+import com.epam.aidial.provider.upstream.Bedrock;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
 import com.epam.aidial.provider.upstream.Urls;
 import com.epam.aidial.provider.upstream.VertexAi;
@@ -15,10 +17,6 @@ import org.jspecify.annotations.Nullable;
 
 public final class OpenAiTargets {
 
-    private static final Pattern MANTLE_ENDPOINT =
-            Pattern.compile("^https?://bedrock-mantle\\.([a-z0-9-]+)\\.api\\.aws(?:/.*)?$");
-    private static final Pattern RUNTIME_ENDPOINT =
-            Pattern.compile("^https?://bedrock-runtime\\.([a-z0-9-]+)\\.amazonaws\\.com(?:/.*)?$");
     private static final Pattern AZURE_DEPLOYMENT_ENDPOINT = Pattern.compile("^(.+?)/openai/deployments/(.+)$");
     private static final Pattern AZURE_ENDPOINT = Pattern.compile("^(.+?)/openai$");
 
@@ -31,7 +29,7 @@ public final class OpenAiTargets {
 
     /**
      * The first match decides. Refusals come in this order: an extra data it rejects, a missing X-Upstream-Endpoint
-     * (the GCP vendor's extra data makes one), an endpoint that is no URL of the API, a versioned API without an
+     * (the GCP and AWS vendors' extra data make one), an endpoint that is no URL of the API, a versioned API without an
      * api-version.
      */
     public static Resolver openai(Config config) {
@@ -49,20 +47,15 @@ public final class OpenAiTargets {
             if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
                 return shared.v1(Urls.trimTrailingSlashes(base));
             }
-            Matcher m = MANTLE_ENDPOINT.matcher(base);
-            if (m.matches()) {
-                // Only the endpoint's region counts: its scheme and path are not used.
-                String region = m.group(1);
-                String url =
-                        mantleBase.isEmpty() ? "https://bedrock-mantle." + region + ".api.aws/openai/v1" : mantleBase;
-                return shared.bedrock(url, new Target.Bedrock(Target.BedrockApi.MANTLE, region));
+            var bedrock = Bedrock.locate(base);
+            if (bedrock != null) {
+                // The setting overrides the URL of Mantle, whether it is the endpoint's or the built one: the endpoint
+                // and the region of the upstream still decide how the call is authorized
+                var overridden = bedrock.endpoint() == BedrockEndpoint.BEDROCK_MANTLE && !mantleBase.isEmpty();
+                var url = overridden ? mantleBase : Urls.trimTrailingSlashes(base);
+                return shared.bedrock(url, bedrock);
             }
-            m = RUNTIME_ENDPOINT.matcher(base);
-            if (m.matches()) {
-                return shared.bedrock(
-                        Urls.trimTrailingSlashes(base), new Target.Bedrock(Target.BedrockApi.RUNTIME, m.group(1)));
-            }
-            m = AZURE_DEPLOYMENT_ENDPOINT.matcher(base);
+            Matcher m = AZURE_DEPLOYMENT_ENDPOINT.matcher(base);
             if (!m.matches()) {
                 m = AZURE_ENDPOINT.matcher(base);
             }
@@ -86,7 +79,24 @@ public final class OpenAiTargets {
         if (gcp != null) {
             return gcp;
         }
+        var aws = awsBaseUrl(extra, config);
+        if (aws != null) {
+            return aws;
+        }
         throw UpstreamRefusedException.missingEndpoint();
+    }
+
+    /** Bedrock Runtime or Mantle, in the region and the endpoint of the extra data or of the settings. */
+    private static @Nullable String awsBaseUrl(UpstreamExtraData extra, Config config) {
+        if (extra.vendor() != Vendor.AWS) {
+            return null;
+        }
+        String region = orElse(extra.region(), orElse(config.awsDefaultRegion(), ""));
+        if (region.isEmpty()) {
+            throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or AWS_DEFAULT_REGION");
+        }
+        var endpoint = orElse(extra.endpoint(), config.awsDefaultEndpoint());
+        return Bedrock.openaiBaseUrl(endpoint, region);
     }
 
     /** The Responses API of GPT on Vertex AI, in the location and the project of the extra data or of the settings. */
@@ -102,16 +112,20 @@ public final class OpenAiTargets {
         if (project.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
-        return VertexAi.responsesBaseUrl(config.anthropicVertexBaseUrl(), project, location);
+        return VertexAi.openaiBaseUrl(config.anthropicVertexBaseUrl(), project, location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {
         return value == null || value.isEmpty() ? fallback : value;
     }
 
+    private static <T> T orElse(@Nullable T value, T fallback) {
+        return value == null ? fallback : value;
+    }
+
     private record Shared(MultiMap headers, boolean proxiedAuth, UpstreamExtraData extra, @Nullable Secret key) {
 
-        Target bedrock(String baseUrl, Target.Bedrock bedrock) {
+        Target bedrock(String baseUrl, Bedrock.Location bedrock) {
             return new Target(baseUrl, false, null, headers, proxiedAuth, extra, key, bedrock);
         }
 

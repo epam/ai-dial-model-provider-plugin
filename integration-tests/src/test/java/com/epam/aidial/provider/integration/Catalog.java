@@ -31,6 +31,8 @@ final class Catalog {
             List.of("anthropic.claude-fable-5", "anthropic.claude-opus-5-5", "anthropic.claude-sonnet-5");
     private static final List<String> BEDROCK_MANTLE_GPT =
             List.of("openai.gpt-6.1-sol", "openai.gpt-6-luna", "openai.gpt-5.5", "openai.gpt-5.4");
+    // The model that is also reached with no endpoint, which the AWS vendor builds from its region and endpoint.
+    private static final String BEDROCK_MANTLE_GPT_VENDOR = "openai.gpt-6-luna";
     // The newest Claude models are served from Vertex AI's global endpoint, not from every region. Not listed: the
     // Fable models, which the project has no quota for (429 on the global endpoint).
     private static final String VERTEX_REGION = "global";
@@ -63,12 +65,18 @@ final class Catalog {
         BEDROCK_INVOKE_CLAUDE.forEach(model -> claudeOnBedrock(out, "legacy", region, model));
         BEDROCK_MANTLE_CLAUDE.forEach(model -> claudeOnBedrock(out, "mantle", region, model));
         // No key and no extra data: the AWS profile of the settings signs the call.
-        String mantle = "https://bedrock-mantle.%s.api.aws/v1/responses".formatted(region);
+        String mantle = "https://bedrock-mantle.%s.api.aws/openai/v1/responses".formatted(region);
         Map<String, String> mantleHeaders = Map.of("X-Upstream-Endpoint", mantle);
         BEDROCK_MANTLE_GPT.forEach(model -> {
             out.add(responses(Cloud.AWS, "mantle", "openai", model, mantleHeaders));
             out.add(messagesOverResponses(Cloud.AWS, "mantle", model, mantleHeaders));
         });
+        String vendorExtra = """
+                {"vendor": "aws", "region": "%s", "endpoint": "bedrock-mantle"}"""
+                .formatted(region);
+        Map<String, String> vendorHeaders = Map.of("X-Upstream-Extra-Data", vendorExtra);
+        out.add(responses(Cloud.AWS, "mantle-vendor", "openai", BEDROCK_MANTLE_GPT_VENDOR, vendorHeaders));
+        out.add(messagesOverResponses(Cloud.AWS, "mantle-vendor", BEDROCK_MANTLE_GPT_VENDOR, vendorHeaders));
         return out;
     }
 

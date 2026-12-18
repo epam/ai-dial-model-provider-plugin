@@ -31,10 +31,8 @@ final class UpstreamExtraData {
 
         static Bedrock of(AdapterRequest request) {
             var wire = ExtraData.read(request, Wire.class, Wire::new);
-            return new Bedrock(
-                    wire.region,
-                    wire.claudeClient,
-                    ExtraData.read(request, AwsExtraData.class, () -> AwsExtraData.NONE));
+            var aws = ExtraData.read(request, AwsExtraData.class, AwsExtraData::new);
+            return new Bedrock(wire.region, wire.claudeClient, aws);
         }
     }
 }

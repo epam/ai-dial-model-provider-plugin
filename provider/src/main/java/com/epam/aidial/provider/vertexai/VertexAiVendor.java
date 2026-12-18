@@ -54,14 +54,7 @@ final class VertexAiVendor implements Vendor<VertexAddress> {
             }
             return address.endpoint();
         }
-        String region = address.extra().regionOr(defaultRegion);
-        String project = address.extra().projectOr(defaultProject);
-        if (region.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
-        }
-        if (project.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
-        }
-        return VertexAi.baseUrl(baseUrl, project, region) + api.upstreamPath();
+        var location = address.extra().location(defaultRegion, defaultProject);
+        return VertexAi.baseUrl(baseUrl, location) + api.upstreamPath();
     }
 }

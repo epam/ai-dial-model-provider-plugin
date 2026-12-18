@@ -2,6 +2,7 @@ package com.epam.aidial.provider.upstream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -43,11 +44,25 @@ class VertexAiTest {
     }
 
     @Test
+    void locationTakesTheExtraDataElseTheSettings() {
+        assertEquals(new VertexAi.Location("us", "p1"), VertexAi.Location.of("us", "p1", "d", "dp"));
+        assertEquals(new VertexAi.Location("d", "dp"), VertexAi.Location.of(null, "", "d", "dp"));
+    }
+
+    @Test
+    void locationWithNoRegionOrNoProjectAnywhereIsRefused() {
+        assertThrows(UpstreamRefusedException.class, () -> VertexAi.Location.of(null, "p1", "", "dp"));
+        assertThrows(UpstreamRefusedException.class, () -> VertexAi.Location.of("us", "", "d", ""));
+    }
+
+    @Test
     void locationBaseUrlIsBelowTheLocationNotThePublishers() {
         assertEquals(
                 "https://aiplatform.googleapis.com/v1/projects/p1/locations/global",
-                VertexAi.baseUrl(null, "p1", "global"));
-        assertEquals("http://mock/projects/p1/locations/us", VertexAi.baseUrl("http://mock", "p1", "us"));
+                VertexAi.baseUrl(null, new VertexAi.Location("global", "p1")));
+        assertEquals(
+                "http://mock/projects/p1/locations/us",
+                VertexAi.baseUrl("http://mock", new VertexAi.Location("us", "p1")));
     }
 
     @ParameterizedTest
@@ -98,29 +113,29 @@ class VertexAiTest {
     void messagesBaseUrlIsTheAnthropicPublisherOfTheGivenBase() {
         assertEquals(
                 "http://mock/v1/projects/p1/locations/us/publishers/anthropic/models",
-                VertexAi.anthropicBaseUrl("http://mock/v1", "p1", "us"));
+                VertexAi.anthropicBaseUrl("http://mock/v1", new VertexAi.Location("us", "p1")));
     }
 
     @Test
     void messagesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
         var expected =
                 "https://aiplatform.eu.rep.googleapis.com/v1/projects/p1/locations/eu/publishers/anthropic/models";
-        assertEquals(expected, VertexAi.anthropicBaseUrl(null, "p1", "eu"));
-        assertEquals(expected, VertexAi.anthropicBaseUrl("", "p1", "eu"));
+        assertEquals(expected, VertexAi.anthropicBaseUrl(null, new VertexAi.Location("eu", "p1")));
+        assertEquals(expected, VertexAi.anthropicBaseUrl("", new VertexAi.Location("eu", "p1")));
     }
 
     @Test
     void responsesBaseUrlIsTheOpenAiPublisherOfTheGivenBase() {
         assertEquals(
                 "http://mock/v1/projects/p1/locations/us/publishers/openai/v1",
-                VertexAi.openaiBaseUrl("http://mock/v1", "p1", "us"));
+                VertexAi.openaiBaseUrl("http://mock/v1", new VertexAi.Location("us", "p1")));
     }
 
     @Test
     void responsesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
         var expected = "https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"
                 + "/publishers/openai/v1";
-        assertEquals(expected, VertexAi.openaiBaseUrl(null, "p1", "europe-west4"));
-        assertEquals(expected, VertexAi.openaiBaseUrl("", "p1", "europe-west4"));
+        assertEquals(expected, VertexAi.openaiBaseUrl(null, new VertexAi.Location("europe-west4", "p1")));
+        assertEquals(expected, VertexAi.openaiBaseUrl("", new VertexAi.Location("europe-west4", "p1")));
     }
 }

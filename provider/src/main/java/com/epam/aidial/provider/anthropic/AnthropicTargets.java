@@ -84,17 +84,8 @@ public final class AnthropicTargets {
             if (key != null) {
                 return Target.Platform.of(anthropicBase, key);
             }
-            var extra = VertexExtraData.of(request);
-            String region = extra.regionOr(defaultRegion);
-            String project = extra.projectOr(defaultProject);
-            if (region.isEmpty()) {
-                throw UpstreamRefusedException.misconfigured(
-                        "no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
-            }
-            if (project.isEmpty()) {
-                throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
-            }
-            return new Target.Vertex(VertexAi.anthropicBaseUrl(vertexBaseUrl, project, region), labels);
+            var location = VertexExtraData.of(request).location(defaultRegion, defaultProject);
+            return new Target.Vertex(VertexAi.anthropicBaseUrl(vertexBaseUrl, location), labels);
         };
     }
 

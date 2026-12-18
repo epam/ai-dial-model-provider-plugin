@@ -30,11 +30,7 @@ public final class VertexExtraData {
         return vertex;
     }
 
-    public String regionOr(String defaultValue) {
-        return region == null || region.isEmpty() ? defaultValue : region;
-    }
-
-    public String projectOr(String defaultValue) {
-        return project == null || project.isEmpty() ? defaultValue : project;
+    public VertexAi.Location location(String defaultRegion, String defaultProject) {
+        return VertexAi.Location.of(region, project, defaultRegion, defaultProject);
     }
 }

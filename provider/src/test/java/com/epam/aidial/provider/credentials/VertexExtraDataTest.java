@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.epam.aidial.provider.api.AdapterRequest;
 import com.epam.aidial.provider.testing.Requests;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
+import com.epam.aidial.provider.upstream.VertexAi;
 import io.vertx.core.MultiMap;
 import io.vertx.core.Promise;
 import io.vertx.core.buffer.Buffer;
@@ -35,8 +36,7 @@ class VertexExtraDataTest {
     void absentOrEmptyHeaderHasNoMembers() {
         for (String header : new String[] {null, ""}) {
             var vertex = VertexExtraData.of(request(header));
-            assertEquals("d", vertex.regionOr("d"));
-            assertEquals("d", vertex.projectOr("d"));
+            assertEquals(new VertexAi.Location("d", "p"), vertex.location("d", "p"));
         }
     }
 
@@ -45,12 +45,10 @@ class VertexExtraDataTest {
         var vertex = VertexExtraData.of(
                 request("""
                         {"region":"europe-west1","project":"é","n":1}"""));
-        assertEquals("europe-west1", vertex.regionOr("d"));
-        assertEquals("é", vertex.projectOr("d"));
+        assertEquals(new VertexAi.Location("europe-west1", "é"), vertex.location("d", "p"));
         for (String empty : List.of("{}", "{\"region\":null,\"project\":\"\"}")) {
             var v = VertexExtraData.of(request(empty));
-            assertEquals("d", v.regionOr("d"), empty);
-            assertEquals("d", v.projectOr("d"), empty);
+            assertEquals(new VertexAi.Location("d", "p"), v.location("d", "p"), empty);
         }
     }
 

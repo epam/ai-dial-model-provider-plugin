@@ -73,10 +73,16 @@ public final class DefinedApiRoutes implements Routes.Group {
                 CacheHeaders.asked(request.headers()) ? api.caching().breakpoint(body.bytes()) : null;
         // Not the request: it holds the body, which the callbacks below must not keep alive (see Unsent).
         Future<Void> aborted = request.aborted();
-        MultiMap headers = MultiMap.caseInsensitiveMultiMap()
-                .addAll(upstream.headers())
-                .set("Content-Type", "application/json")
-                .set("Accept", "application/json");
+        MultiMap headers = MultiMap.caseInsensitiveMultiMap();
+        request.headers().forEach(header -> {
+            if (api.passesHeader(header.getKey())) {
+                headers.add(header.getKey(), header.getValue());
+            }
+        });
+        upstream.headers()
+                .names()
+                .forEach(name -> headers.set(name, upstream.headers().getAll(name)));
+        headers.set("Content-Type", "application/json").set("Accept", "application/json");
         var unsent = new Unsent(body.bytes());
         return upstream.credentials()
                 .forRequest(request.context())

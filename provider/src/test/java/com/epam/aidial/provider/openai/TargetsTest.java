@@ -14,6 +14,7 @@ import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.testing.Requests;
+import com.epam.aidial.provider.upstream.BedrockEndpoint;
 import io.vertx.core.Future;
 import io.vertx.core.MultiMap;
 import io.vertx.core.Promise;
@@ -219,11 +220,59 @@ class TargetsTest {
     }
 
     @Test
-    void mantleBaseUrlSettingReplacesTheEndpoint() throws Exception {
+    void mantleEndpointIsCalledAsGiven() throws Exception {
+        assertEquals(
+                "https://bedrock-mantle.us-east-1.api.aws/v1",
+                resolve(
+                                upstream(),
+                                request(
+                                        null,
+                                        "X-Upstream-Endpoint",
+                                        "https://bedrock-mantle.us-east-1.api.aws/v1/responses",
+                                        "X-Upstream-Key",
+                                        "k"))
+                        .target()
+                        .baseUrl());
+        assertEquals(
+                "http://bedrock-mantle.us-east-1.api.aws/x/y",
+                resolve(
+                                upstream(),
+                                request(
+                                        null,
+                                        "X-Upstream-Endpoint",
+                                        "http://bedrock-mantle.us-east-1.api.aws/x/y/responses",
+                                        "X-Upstream-Key",
+                                        "k"))
+                        .target()
+                        .baseUrl());
+    }
+
+    @Test
+    void mantleBaseUrlSettingOverridesTheEndpoint() throws Exception {
         Resolved t = resolve(
                 upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
                 request(null, "X-Upstream-Endpoint", MANTLE, "X-Upstream-Key", "k"));
         assertEquals("http://localhost:9/custom", t.target().baseUrl());
+        assertEquals("us-east-1", t.target().bedrock().region());
+    }
+
+    @Test
+    void mantleBaseUrlSettingOverridesTheUrlTheAwsVendorBuilds() throws Exception {
+        Resolved t = resolve(
+                upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom/responses/"),
+                aws(AWS.formatted(",\"endpoint\":\"bedrock-mantle\""), "X-Upstream-Key", "k"));
+        assertEquals("http://localhost:9/custom", t.target().baseUrl());
+        assertEquals("eu-west-1", t.target().bedrock().region());
+    }
+
+    @Test
+    void mantleBaseUrlSettingIsNotForRuntime() throws Exception {
+        Resolved t = resolve(
+                upstream("AWS_BEDROCK_BASE_URL", "http://localhost:9/custom"),
+                aws(AWS.formatted(",\"endpoint\":\"bedrock-runtime\""), "X-Upstream-Key", "k"));
+        assertEquals(
+                "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
+                t.target().baseUrl());
     }
 
     @Test
@@ -399,5 +448,107 @@ class TargetsTest {
                 upstream(),
                 request(null, "X-Upstream-Key", "own-token", "X-Upstream-Extra-Data", GCP.formatted("global")));
         assertEquals("Bearer own-token", t.headers().get("Authorization"));
+    }
+
+    private static final String AWS = "{\"vendor\":\"aws\",\"region\":\"eu-west-1\"%s}";
+
+    private static AdapterRequest aws(String extraData, String... headers) {
+        var all = new String[headers.length + 2];
+        System.arraycopy(headers, 0, all, 0, headers.length);
+        all[headers.length] = "X-Upstream-Extra-Data";
+        all[headers.length + 1] = extraData;
+        return request(null, all);
+    }
+
+    @Test
+    void awsVendorWithoutEndpointBuildsTheRuntimeUrlByDefault() throws Exception {
+        Resolved t = resolve(upstream(), aws(AWS.formatted("")));
+        assertEquals(
+                "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
+                t.target().baseUrl());
+        assertEquals(BedrockEndpoint.BEDROCK_RUNTIME, t.target().bedrock().endpoint());
+        assertEquals("eu-west-1", t.target().bedrock().region());
+        assertFalse(t.target().versioned());
+    }
+
+    @Test
+    void awsVendorEndpointOfTheExtraDataSelectsMantle() throws Exception {
+        Resolved t = resolve(
+                upstream("AWS_BEARER_TOKEN_BEDROCK", "env-bearer"),
+                aws(AWS.formatted(",\"endpoint\":\"bedrock-mantle\"")));
+        assertEquals(
+                "https://bedrock-mantle.eu-west-1.api.aws/openai/v1", t.target().baseUrl());
+        assertEquals(BedrockEndpoint.BEDROCK_MANTLE, t.target().bedrock().endpoint());
+        assertEquals("Bearer env-bearer", t.headers().get("Authorization"));
+    }
+
+    @Test
+    void awsVendorTakesTheEndpointOfTheSettingsWhenTheExtraDataHasNone() throws Exception {
+        var settings = new String[] {"AWS_DEFAULT_ENDPOINT", "bedrock-mantle"};
+        assertEquals(
+                BedrockEndpoint.BEDROCK_MANTLE,
+                resolve(upstream(settings), aws(AWS.formatted(""), "X-Upstream-Key", "k"))
+                        .target()
+                        .bedrock()
+                        .endpoint());
+        assertEquals(
+                BedrockEndpoint.BEDROCK_RUNTIME,
+                resolve(
+                                upstream(settings),
+                                aws(AWS.formatted(",\"endpoint\":\"bedrock-runtime\""), "X-Upstream-Key", "k"))
+                        .target()
+                        .bedrock()
+                        .endpoint());
+    }
+
+    @Test
+    void awsVendorFallsBackToTheSettingsForTheRegionLeftOut() throws Exception {
+        Resolved t = resolve(upstream("AWS_DEFAULT_REGION", "us-west-2"), aws("{\"vendor\":\"aws\",\"region\":\"\"}"));
+        assertEquals(
+                "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
+                t.target().baseUrl());
+    }
+
+    @Test
+    void awsVendorWithNoRegionAnywhereIsMisconfigured() {
+        assertEquals(
+                "500 {\"error\":{\"message\":\"no region in X-Upstream-Extra-Data or AWS_DEFAULT_REGION\","
+                        + "\"type\":\"internal_server_error\",\"code\":\"500\"}}",
+                refusal(upstream(), aws("{\"vendor\":\"aws\"}")).strip());
+    }
+
+    @Test
+    void awsVendorWithEndpointOfTheExtraDataThatIsNoEndpointIsRefused() {
+        assertEquals(
+                "502 {\"error\":{\"message\":\"X-Upstream-Extra-Data header doesn't contain the expected JSON object\","
+                        + "\"type\":\"internal_server_error\",\"code\":\"502\"}}",
+                refusal(upstream(), aws(AWS.formatted(",\"endpoint\":\"foobar\"")))
+                        .strip());
+    }
+
+    @Test
+    void awsVendorWithRegionThatIsNoRegionIsRefused() {
+        for (var region : new String[] {"us.evil.com", "evil.com/x", "us@evil.com", "US-EAST-1"}) {
+            assertEquals(
+                    "502 {\"error\":{\"message\":\"X-Upstream-Extra-Data header has a region that is no AWS"
+                            + " region\",\"type\":\"internal_server_error\",\"code\":\"502\"}}",
+                    refusal(upstream(), aws("{\"vendor\":\"aws\",\"region\":\"" + region + "\"}"))
+                            .strip(),
+                    region);
+        }
+    }
+
+    @Test
+    void awsVendorWithAnEndpointKeepsItAndStaticKeysMakeTheBedrockKey() throws Exception {
+        Resolved t = resolve(
+                upstream(),
+                aws(
+                        "{\"vendor\":\"aws\",\"aws_access_key_id\":\"AKID\",\"aws_secret_access_key\":\"sec\"}",
+                        "X-Upstream-Endpoint",
+                        RUNTIME));
+        assertEquals(
+                "https://bedrock-runtime.eu-west-1.amazonaws.com/openai/v1",
+                t.target().baseUrl());
+        assertTrue(t.headers().get("Authorization").startsWith("Bearer bedrock-api-key-"));
     }
 }

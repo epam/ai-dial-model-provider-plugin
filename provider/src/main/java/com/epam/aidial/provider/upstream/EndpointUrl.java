@@ -23,24 +23,34 @@ public record EndpointUrl(String host, String path) {
             throw UpstreamRefusedException.invalidEndpointFormat();
         }
         String host = hostOf(uri);
-        if (host == null || uri.getRawPath() == null) {
+        String rawPath = uri.getRawPath();
+        if (host == null || rawPath == null) {
             throw UpstreamRefusedException.invalidEndpointFormat();
         }
-        return new EndpointUrl(host.toLowerCase(Locale.ROOT), uri.getRawPath());
+        return new EndpointUrl(host.toLowerCase(Locale.ROOT), rawPath);
     }
 
-    /** A host name Java's URI does not take for one (an underscore, as a Docker service has) is still the host's. */
+    /**
+     * A host name Java's URI does not take for one (an underscore, as a Docker service has) is still the host's: it is
+     * what the authority holds without the user info and the port.
+     *
+     * <pre>
+     * scheme://[userinfo@]host[:port]/path -> host
+     * http://gemini_proxy:8000/path        -> gemini_proxy
+     * http://[2001:db8::1]:8080/path       -> [2001:db8::1]
+     * </pre>
+     */
     private static @Nullable String hostOf(URI uri) {
-        if (uri.getHost() != null) {
-            return uri.getHost();
+        if (uri.getHost() instanceof String host) {
+            return host;
         }
         String authority = uri.getRawAuthority();
         if (authority == null) {
             return null;
         }
-        String host = authority.substring(authority.lastIndexOf('@') + 1);
-        int colon = host.lastIndexOf(':');
-        host = colon < 0 || host.endsWith("]") ? host : host.substring(0, colon);
+        String hostAndPort = authority.substring(authority.lastIndexOf('@') + 1);
+        int colon = hostAndPort.lastIndexOf(':');
+        String host = colon < 0 || hostAndPort.endsWith("]") ? hostAndPort : hostAndPort.substring(0, colon);
         return host.isEmpty() ? null : host;
     }
 }

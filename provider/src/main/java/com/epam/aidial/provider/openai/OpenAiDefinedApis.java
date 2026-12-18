@@ -31,11 +31,21 @@ public final class OpenAiDefinedApis {
     }
 
     public static Routes routes(String prefix, Config config, UpstreamClient client, AzureAd azure, Clock clock) {
-        var errors = new OpenAiErrors.Failures(config.openai().maxConnections().orElse(0));
+        int maxConnections = config.openai().maxConnections().orElse(0);
         return Routes.of(
                 new DefinedApiRoutes(
-                        prefix, ApiDefinitions.OPENAI_DECISIONS, decisionsVendors(azure), client, errors, clock),
+                        prefix,
+                        ApiDefinitions.OPENAI_DECISIONS,
+                        decisionsVendors(azure),
+                        client,
+                        new OpenAiErrors.Failures(maxConnections),
+                        clock),
                 new DefinedApiRoutes(
-                        prefix, ApiDefinitions.TYPESAFE_SYSTEM_ONE, systemOneVendors(azure), client, errors, clock));
+                        prefix,
+                        ApiDefinitions.TYPESAFE_SYSTEM_ONE,
+                        systemOneVendors(azure),
+                        client,
+                        new TypeSafeErrors(maxConnections),
+                        clock));
     }
 }

@@ -27,27 +27,22 @@ public final class VertexAi {
         };
     }
 
+    /** What the APIs of a location are below: {@code .../projects/<project>/locations/<region>}. */
+    public static String baseUrl(@Nullable String baseUrl, String project, String region) {
+        var base = baseUrl == null || baseUrl.isEmpty() ? baseUrl(region) : baseUrl;
+        return base + "/projects/" + project + "/locations/" + region;
+    }
+
     public static String anthropicBaseUrl(@Nullable String baseUrl, String project, String region) {
-        return publishers(baseUrl, project, region) + "/anthropic/models";
+        return baseUrl(baseUrl, project, region) + "/publishers/anthropic/models";
     }
 
     public static String openaiBaseUrl(@Nullable String baseUrl, String project, String region) {
-        return publishers(baseUrl, project, region) + "/openai/v1";
-    }
-
-    /** The Decisions API of Vertex AI, which is no publisher's: {@code .../locations/<region>/decisions}. */
-    public static String decisionsUrl(@Nullable String baseUrl, String project, String region) {
-        var base = baseUrl == null || baseUrl.isEmpty() ? baseUrl(region) : baseUrl;
-        return base + "/projects/" + project + "/locations/" + region + "/decisions";
+        return baseUrl(baseUrl, project, region) + "/publishers/openai/v1";
     }
 
     /** Whether the host is one of Vertex AI's: the global, a regional and a multi-regional one. */
     public static boolean isHost(String host) {
         return HOST.matcher(host).matches();
-    }
-
-    private static String publishers(@Nullable String baseUrl, String project, String region) {
-        var base = baseUrl == null || baseUrl.isEmpty() ? baseUrl(region) : baseUrl;
-        return base + "/projects/" + project + "/locations/" + region + "/publishers";
     }
 }

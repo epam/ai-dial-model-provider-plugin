@@ -29,7 +29,7 @@ request: {headers: {X-Upstream-Endpoint: 'http://127.0.0.1:1/v1/systemone'}}
 mocks: []
 expect:
   status: 502
-  json: {error: {message: Error communicating with OpenAI, type: connection, code: '502'}}
+  json: {detail: Error communicating with TypeSafe}
 ---
 name: BOM of the body is not forwarded
 request: {body: "﻿{\"model\":\"m\",\"state\":\"hi\",\"questions\":{}}"}

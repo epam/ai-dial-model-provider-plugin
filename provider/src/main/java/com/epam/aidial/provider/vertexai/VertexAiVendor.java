@@ -42,26 +42,26 @@ final class VertexAiVendor implements Vendor<VertexAddress> {
     @Override
     public Upstream upstream(VertexAddress address, ApiDefinition api) {
         return new Upstream(
-                url(address),
+                url(address, api),
                 MultiMap.caseInsensitiveMultiMap(),
                 context -> Future.succeededFuture(Authorizer.bearer(() -> google.token(context.aborted()))));
     }
 
-    private String url(VertexAddress address) {
+    private String url(VertexAddress address, ApiDefinition api) {
         if (address.endpoint() != null) {
-            if (!address.path().endsWith("/decisions")) {
+            if (!address.path().endsWith(api.upstreamPath())) {
                 throw UpstreamRefusedException.invalidEndpointFormat();
             }
             return address.endpoint();
         }
-        String region = address.region() == null ? defaultRegion : address.region();
-        String project = address.project() == null ? defaultProject : address.project();
+        String region = address.extra().regionOr(defaultRegion);
+        String project = address.extra().projectOr(defaultProject);
         if (region.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
         }
         if (project.isEmpty()) {
             throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
         }
-        return VertexAi.decisionsUrl(baseUrl, project, region);
+        return VertexAi.baseUrl(baseUrl, project, region) + api.upstreamPath();
     }
 }

@@ -16,25 +16,25 @@ request: {headers: {X-Upstream-Key: !delete }}
 mocks: []
 expect:
   status: 502
-  json: {error: {message: X-UPSTREAM-KEY header is missing in the request., type: internal_server_error, code: '502'}}
+  json: {detail: X-UPSTREAM-KEY header is missing in the request.}
 ---
 name: empty key is refused
 request: {headers: {X-Upstream-Key: ''}}
 mocks: []
 expect:
   status: 500
-  json: {error: {message: {$regex: '^Missing credentials\.'}, type: internal_server_error, code: '500'}}
+  json: {detail: {$regex: '^Missing credentials\.'}}
 ---
 name: no endpoint
 request: {headers: {X-Upstream-Endpoint: !delete }}
 mocks: []
 expect:
   status: 502
-  json: {error: {message: X-UPSTREAM-ENDPOINT header is missing in the request., type: internal_server_error, code: '502'}}
+  json: {detail: X-UPSTREAM-ENDPOINT header is missing in the request.}
 ---
 name: gcp vendor is refused
 request: {headers: {X-Upstream-Extra-Data: '{"vendor":"gcp","region":"global","project":"p"}'}}
 mocks: []
 expect:
   status: 502
-  json: {error: {message: The openai plugin does not serve the TypeSafe System One API from this upstream, type: internal_server_error, code: '502'}}
+  json: {detail: The openai plugin does not serve the TypeSafe System One API from this upstream}

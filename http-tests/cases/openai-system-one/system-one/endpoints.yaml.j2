@@ -11,5 +11,5 @@ request: {headers: {X-Upstream-Endpoint: {{ endpoint | tojson }}}}
 mocks: []
 expect:
   status: 502
-  json: {error: {message: Invalid upstream endpoint format, type: internal_server_error, code: '502'}}
+  json: {detail: Invalid upstream endpoint format}
 {% endfor %}

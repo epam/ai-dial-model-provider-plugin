@@ -86,9 +86,8 @@ public final class DefinedApiRoutes implements Routes.Group {
         var unsent = new Unsent(body.bytes());
         return upstream.credentials()
                 .forRequest(request.context())
-                .compose(authorize -> authorize
-                        .authorize(HttpMethod.POST, upstream.url(), headers, unsent.peek())
-                        .compose(v -> client.send(HttpMethod.POST, upstream.url(), headers, unsent.take(), aborted)))
+                .compose(authorize -> authorize.authorize(HttpMethod.POST, upstream.url(), headers, unsent.peek()))
+                .compose(v -> client.send(HttpMethod.POST, upstream.url(), headers, unsent.take(), aborted))
                 .compose(response -> relay(response, breakpoint))
                 .recover(e -> Failure.answer(e, path, errors));
     }

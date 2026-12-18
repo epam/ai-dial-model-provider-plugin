@@ -16,11 +16,12 @@ public final class ApiDefinitions {
             "TypeSafe System One API", "typesafe", "/v1/systemone", Caching.NONE, List.of("TypeSafe-"));
 
     /**
-     * {@code POST /gemini/v1beta/decisions}: Gemini Decisions. The API has no context caching, so Core's breakpoint is
-     * left unanswered.
+     * {@code POST /gemini/v1beta/decisions}: Gemini Decisions. The Gemini API platform serves it at {@code
+     * /v1beta/decisions}, Vertex AI at {@code /decisions}, so {@code v1beta} is of the family. The API has no context
+     * caching, so Core's breakpoint is left unanswered.
      */
     public static final ApiDefinition GEMINI_DECISIONS =
-            new ApiDefinition("Gemini Decisions API", "gemini", "/v1beta/decisions", Caching.NONE);
+            new ApiDefinition("Gemini Decisions API", "gemini/v1beta", "/decisions", Caching.NONE);
 
     private ApiDefinitions() {}
 }

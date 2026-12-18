@@ -43,12 +43,11 @@ class VertexAiTest {
     }
 
     @Test
-    void decisionsUrlIsBelowTheLocationNotThePublishers() {
+    void locationBaseUrlIsBelowTheLocationNotThePublishers() {
         assertEquals(
-                "https://aiplatform.googleapis.com/v1/projects/p1/locations/global/decisions",
-                VertexAi.decisionsUrl(null, "p1", "global"));
-        assertEquals(
-                "http://mock/projects/p1/locations/us/decisions", VertexAi.decisionsUrl("http://mock", "p1", "us"));
+                "https://aiplatform.googleapis.com/v1/projects/p1/locations/global",
+                VertexAi.baseUrl(null, "p1", "global"));
+        assertEquals("http://mock/projects/p1/locations/us", VertexAi.baseUrl("http://mock", "p1", "us"));
     }
 
     @ParameterizedTest

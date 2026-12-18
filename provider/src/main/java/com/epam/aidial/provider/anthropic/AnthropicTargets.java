@@ -6,6 +6,7 @@ import com.epam.aidial.provider.credentials.AwsCredentialSettings;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.GcpLabels;
+import com.epam.aidial.provider.credentials.VertexExtraData;
 import com.epam.aidial.provider.upstream.Bedrock;
 import com.epam.aidial.provider.upstream.BedrockClient;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
@@ -83,7 +84,7 @@ public final class AnthropicTargets {
             if (key != null) {
                 return Target.Platform.of(anthropicBase, key);
             }
-            var extra = UpstreamExtraData.Vertex.of(request);
+            var extra = VertexExtraData.of(request);
             String region = extra.regionOr(defaultRegion);
             String project = extra.projectOr(defaultProject);
             if (region.isEmpty()) {

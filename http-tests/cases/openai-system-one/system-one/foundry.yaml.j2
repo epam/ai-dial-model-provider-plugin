@@ -25,7 +25,7 @@ request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/provi
 mocks: []
 expect:
   status: 401
-  json: {error: {code: '401', message: Authentication failed, type: Unauthorized}}
+  json: {detail: Authentication failed}
 ---
 name: empty key is refused without fetching a token
 server: {env: {http_proxy: '${mocks.upstream.url}'}, stubs: {azure_ad_error: must not be asked}}
@@ -33,7 +33,7 @@ request: {headers: {X-Upstream-Endpoint: 'http://res.services.ai.azure.com/provi
 mocks: []
 expect:
   status: 500
-  json: {error: {message: {$regex: '^Missing credentials\.'}, type: internal_server_error, code: '500'}}
+  json: {detail: {$regex: '^Missing credentials\.'}}
 {% for title, endpoint in [
   ["without the providers path", "http://res.services.ai.azure.com/v1/systemone"],
   ["of another provider", "http://res.services.ai.azure.com/providers/other/v1/systemone"],
@@ -46,5 +46,5 @@ request: {headers: {X-Upstream-Endpoint: {{ endpoint | tojson }}}}
 mocks: []
 expect:
   status: 502
-  json: {error: {message: Invalid upstream endpoint format, type: internal_server_error, code: '502'}}
+  json: {detail: Invalid upstream endpoint format}
 {% endfor %}

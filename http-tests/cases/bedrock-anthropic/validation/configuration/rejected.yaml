@@ -30,9 +30,6 @@ name: claude_client in another case
 request:
   headers: {X-Upstream-Extra-Data: '{"claude_client":"Legacy"}'}
 ---
-name: default client that is not a client
-server: {env: {AWS_CLAUDE_DEFAULT_CLIENT: bogus}}
----
 name: no region anywhere
 server: {env: {AWS_DEFAULT_REGION: !delete }}
 ---

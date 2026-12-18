@@ -3,6 +3,7 @@ package com.epam.aidial.provider.anthropic;
 import com.epam.aidial.provider.api.InvalidRequestException;
 import com.epam.aidial.provider.credentials.GcpLabels;
 import com.epam.aidial.provider.credentials.Secret;
+import com.epam.aidial.provider.upstream.BedrockClient;
 import com.google.common.net.PercentEscaper;
 import java.util.List;
 import org.jspecify.annotations.Nullable;

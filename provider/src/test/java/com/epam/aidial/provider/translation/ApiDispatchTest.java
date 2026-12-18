@@ -150,6 +150,20 @@ class ApiDispatchTest {
         assertEquals("responses", send(BY_ENDPOINT, "/openai/v1/responses", null, GCP));
     }
 
+    private static final String AWS = "{\"vendor\":\"aws\",\"region\":\"us-east-1\"}";
+
+    @Test
+    void awsVendorWithoutEndpointIsTheResponsesApi() throws Exception {
+        assertEquals("messagesOverResponses", send(BY_ENDPOINT, "/anthropic/v1/messages", null, AWS));
+        assertEquals("responses", send(BY_ENDPOINT, "/openai/v1/responses", null, AWS));
+    }
+
+    @Test
+    void endpointThatSaysItsApiWinsOverTheAwsVendor() throws Exception {
+        assertEquals("messages", send(BY_ENDPOINT, "/anthropic/v1/messages", MESSAGES_UPSTREAM, AWS));
+        assertEquals("responsesOverMessages", send(BY_ENDPOINT, "/openai/v1/responses", MESSAGES_UPSTREAM, AWS));
+    }
+
     @Test
     void gcpVendorWithAnEndpointThatSaysNoApiIsTheResponsesApi() throws Exception {
         assertEquals("messagesOverResponses", send(BY_ENDPOINT, "/anthropic/v1/messages", "https://h/anything", GCP));

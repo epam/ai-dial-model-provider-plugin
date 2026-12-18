@@ -19,7 +19,6 @@ class VertexAiTest {
     @ParameterizedTest
     @ValueSource(
             strings = {
-                "",
                 "us.evil.com",
                 "evil.com/",
                 "us@evil.com",
@@ -35,6 +34,12 @@ class VertexAiTest {
             })
     void regionThatCouldRedirectTheRequestIsRefused(String region) {
         assertFalse(VertexAi.isRegion(region));
+    }
+
+    @Test
+    void noRegionIsLeftToTheSettings() {
+        assertTrue(VertexAi.isRegion(null));
+        assertTrue(VertexAi.isRegion(""));
     }
 
     @Test
@@ -57,29 +62,29 @@ class VertexAiTest {
     void messagesBaseUrlIsTheAnthropicPublisherOfTheGivenBase() {
         assertEquals(
                 "http://mock/v1/projects/p1/locations/us/publishers/anthropic/models",
-                VertexAi.messagesBaseUrl("http://mock/v1", "p1", "us"));
+                VertexAi.anthropicBaseUrl("http://mock/v1", "p1", "us"));
     }
 
     @Test
     void messagesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
         var expected =
                 "https://aiplatform.eu.rep.googleapis.com/v1/projects/p1/locations/eu/publishers/anthropic/models";
-        assertEquals(expected, VertexAi.messagesBaseUrl(null, "p1", "eu"));
-        assertEquals(expected, VertexAi.messagesBaseUrl("", "p1", "eu"));
+        assertEquals(expected, VertexAi.anthropicBaseUrl(null, "p1", "eu"));
+        assertEquals(expected, VertexAi.anthropicBaseUrl("", "p1", "eu"));
     }
 
     @Test
     void responsesBaseUrlIsTheOpenAiPublisherOfTheGivenBase() {
         assertEquals(
                 "http://mock/v1/projects/p1/locations/us/publishers/openai/v1",
-                VertexAi.responsesBaseUrl("http://mock/v1", "p1", "us"));
+                VertexAi.openaiBaseUrl("http://mock/v1", "p1", "us"));
     }
 
     @Test
     void responsesBaseUrlTakesTheBaseUrlOfTheRegionWithoutOne() {
         var expected = "https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"
                 + "/publishers/openai/v1";
-        assertEquals(expected, VertexAi.responsesBaseUrl(null, "p1", "europe-west4"));
-        assertEquals(expected, VertexAi.responsesBaseUrl("", "p1", "europe-west4"));
+        assertEquals(expected, VertexAi.openaiBaseUrl(null, "p1", "europe-west4"));
+        assertEquals(expected, VertexAi.openaiBaseUrl("", "p1", "europe-west4"));
     }
 }

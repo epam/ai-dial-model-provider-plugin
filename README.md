@@ -356,7 +356,7 @@ See the [Google documentation on labels](https://docs.cloud.google.com/vertex-ai
 
 ##### Gemini Decisions API
 
-The [Gemini Decisions API](https://aistudio.google.com/api-reference/decisions) (`geminiDecisions`, `POST /gemini/v1beta/decisions`) is passed through to Vertex AI (the `global` location only, for now) and to the Gemini API platform. It needs a DIAL Core that serves the interface ([pull request 2499](https://github.com/epam/ai-dial-core/pull/2499)). Vertex AI is an upstream with no endpoint: its URL is built from the region and the project of `extraData`, else of `GCP_DEFAULT_REGION` and `GCP_PROJECT_ID`, and the call is authorized with the Google credentials. The Gemini API platform is an upstream with a `baseUrl` of its own and the `key`, which is sent as `x-goog-api-key` and is required. The API has no context caching: DIAL Core's `autoCachingSupported` is not answered.
+The [Gemini Decisions API](https://aistudio.google.com/api-reference/decisions) (`geminiDecisions`, `POST /gemini/v1beta/decisions`) is passed through to Vertex AI (the `global` location only, for now) and to the Gemini API platform. It needs a DIAL Core that serves the interface. Vertex AI is an upstream with no endpoint: its URL is built from the region and the project of `extraData`, else of `GCP_DEFAULT_REGION` and `GCP_PROJECT_ID`, and the call is authorized with the Google credentials. The Gemini API platform is an upstream with a `baseUrl` of its own and the `key`, which is sent as `x-goog-api-key` and is required. The API has no context caching: DIAL Core's `autoCachingSupported` is not answered.
 
 <details>
 <summary>DIAL Core config: Gemini Decisions on Vertex AI</summary>
@@ -770,7 +770,7 @@ The Messages API is [translated](#auto-translation) when the `anthropicMessages`
 
 ##### Decisions API
 
-The [OpenAI Decisions API](https://developers.openai.com/api/docs/guides/decisions) (`openaiDecisions`, `POST /openai/v1/decisions`) is passed through to OpenAI and to Azure OpenAI (the v1 API only). It needs a DIAL Core that serves the interface ([pull request 2499](https://github.com/epam/ai-dial-core/pull/2499)). A platform upstream requires the `key`, an Azure one falls back to an Azure AD token without it. Automatic prompt caching works when the interface has `"autoCachingSupported": true`.
+The [OpenAI Decisions API](https://developers.openai.com/api/docs/guides/decisions) (`openaiDecisions`, `POST /openai/v1/decisions`) is passed through to OpenAI and to Azure OpenAI (the v1 API only). It needs a DIAL Core that serves the interface. A platform upstream requires the `key`, an Azure one falls back to an Azure AD token without it. Automatic prompt caching works when the interface has `"autoCachingSupported": true`.
 
 <details>
 <summary>DIAL Core config: Decisions API on Azure OpenAI</summary>
@@ -834,7 +834,7 @@ The [OpenAI Decisions API](https://developers.openai.com/api/docs/guides/decisio
 
 ##### TypeSafe System One API
 
-The [TypeSafe System One API](https://docs.typesafe.ai/api/system-one) (`typesafeSystemOne`, `POST /typesafe/v1/systemone`, Jev) is passed through to TypeSafe's platform, to Databricks (`.../ai-gateway/typesafe`) and to Microsoft Foundry (`.../providers/microsoft`). It needs a DIAL Core that serves the interface ([pull request 2499](https://github.com/epam/ai-dial-core/pull/2499)). A platform upstream requires the `key` as a bearer token. A Foundry one takes it as an `api-key` and falls back to an Azure AD token without it. TypeSafe's opt-in headers (`TypeSafe-Danger-Zone-Images`) go upstream when `extraData.headers_to_proxy` lists them. No caching.
+The [TypeSafe System One API](https://docs.typesafe.ai/api/system-one) (`typesafeSystemOne`, `POST /typesafe/v1/systemone`, Jev) is passed through to TypeSafe's platform, to Databricks (`.../ai-gateway/typesafe`) and to Microsoft Foundry (`.../providers/microsoft`). It needs a DIAL Core that serves the interface. A platform upstream requires the `key` as a bearer token. A Foundry one takes it as an `api-key` and falls back to an Azure AD token without it. TypeSafe's opt-in headers (`TypeSafe-Danger-Zone-Images`) go upstream when `extraData.headers_to_proxy` lists them. No caching.
 
 <details>
 <summary>DIAL Core config: System One on Microsoft Foundry</summary>

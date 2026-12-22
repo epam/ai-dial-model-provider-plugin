@@ -1,0 +1,30 @@
+# The answers of the upstream that are no 200, and the ones of the service itself when it cannot reach the upstream.
+---
+name: other 2xx status relayed
+mocks:
+- response: {status: 201, body: '{"id":"dec_1"}'}
+expect: {status: 201, body: '{"id":"dec_1"}'}
+---
+name: upstream error relayed with its headers
+mocks:
+- response:
+    status: 429
+    headers: {Content-Type: application/json, Retry-After: '7'}
+    body: '{"error":{"message":"Rate limit reached","type":"rate_limit_error","code":"rate_limit_exceeded"}}'
+expect:
+  status: 429
+  headers: {retry-after: '7'}
+  body: '{"error":{"message":"Rate limit reached","type":"rate_limit_error","code":"rate_limit_exceeded"}}'
+---
+name: upstream plain text error
+mocks:
+- response: {status: 503, headers: {Content-Type: text/plain}, body: upstream down}
+expect: {status: 503, body: upstream down}
+---
+name: upstream that is not there
+request:
+  headers: {X-Upstream-Endpoint: 'http://127.0.0.1:1/v1/decisions'}
+mocks: []
+expect:
+  status: 502
+  json: {error: {message: Error communicating with OpenAI, type: connection, code: '502'}}

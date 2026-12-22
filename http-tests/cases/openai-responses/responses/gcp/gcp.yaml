@@ -40,11 +40,11 @@ request: {headers: {X-Upstream-Key: own}}
 mocks:
 - request: {headers: {authorization: Bearer own}}
 ---
-name: proxied Authorization is kept
+name: proxied Authorization is replaced
 request:
   headers: {X-Upstream-Extra-Data: '{"vendor":"gcp","headers_to_proxy":["Authorization"]}', Authorization: Bearer user}
 mocks:
-- request: {headers: {authorization: Bearer user}}
+- request: {headers: {authorization: Bearer gtok}}
 ---
 name: a Google token that cannot be had answers like a connection that failed, and sends nothing
 server: {stubs: {google_token: !delete , google_error: boom}}

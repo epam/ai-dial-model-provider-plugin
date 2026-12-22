@@ -20,7 +20,6 @@ record Target(
         boolean versioned,
         @Nullable String version,
         MultiMap headers,
-        boolean proxiedAuth,
         UpstreamExtraData extra,
         @Nullable Secret key,
         Bedrock.@Nullable Location bedrock) {

@@ -1,0 +1,20 @@
+# The default exchange of the System One route (/typesafe/v1/systemone): a request forwarded as received, with the key as a
+# bearer token, and the upstream's answer as it came.
+request:
+  method: POST
+  path: /typesafe/v1/systemone
+  body: '{"model":"jev-latest","state":"I was charged twice","questions":{"billing":{"type":"noul","instructions":"Is this message about billing?"}}}'
+mocks:
+- server: upstream
+  request:
+    method: POST
+    path: /v1/systemone
+    headers: {authorization: Bearer k, content-type: application/json, accept: application/json}
+    body: '{"model":"jev-latest","state":"I was charged twice","questions":{"billing":{"type":"noul","instructions":"Is this message about billing?"}}}'
+  response:
+    status: 200
+    headers: {Content-Type: application/json}
+    body: '{"model":"jev-latest","answers":{"billing":{"type":"noul","noul":0.98}},"usage":{"input_tokens":120,"output_tokens":12}}'
+expect:
+  status: 200
+  body: '{"model":"jev-latest","answers":{"billing":{"type":"noul","noul":0.98}},"usage":{"input_tokens":120,"output_tokens":12}}'

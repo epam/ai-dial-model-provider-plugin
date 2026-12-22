@@ -1,0 +1,16 @@
+# The vendor an upstream belongs to comes from the endpoint and the extra data alone. The vendors of another API that the
+# extra data names serve no Decisions API.
+---
+name: gcp vendor is refused
+request: {headers: {X-Upstream-Extra-Data: '{"vendor":"gcp","region":"global","project":"p"}'}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {message: The openai plugin does not serve the OpenAI Decisions API from this upstream, type: internal_server_error, code: '502'}}
+---
+name: alibaba-cloud vendor is refused
+request: {headers: {X-Upstream-Extra-Data: '{"vendor":"alibaba-cloud"}'}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {message: The openai plugin does not serve the OpenAI Decisions API from this upstream, type: internal_server_error, code: '502'}}

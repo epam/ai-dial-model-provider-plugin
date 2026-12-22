@@ -41,6 +41,11 @@ final class Catalog {
     private static final List<String> VERTEX_GPT = List.of("gpt-6.3-astra");
     // The names of the deployments of the Azure resource.
     private static final List<String> AZURE_CLAUDE = List.of("claude-sonnet-5-5");
+    // The name of the Microsoft-Decision-1.1 deployment of the Azure resource (TypeSafe System One on Microsoft
+    // Foundry).
+    private static final String GEMINI_DECISION = "gemini-decision-2";
+    private static final String GEMINI_DECISIONS_PATH = "/compat/vertexai/gemini/v1beta/decisions";
+    private static final String AZURE_SYSTEM_ONE = "decision-1.1";
     private static final List<String> AZURE_GPT = List.of("gpt-6-luna", "gpt-5.4-2026-03-05", "gpt-5.2");
 
     private Catalog() {}
@@ -50,6 +55,7 @@ final class Catalog {
             case AWS -> aws();
             case GCP -> gcp();
             case AZURE -> azure();
+            case TYPESAFE -> List.of();
         };
     }
 
@@ -118,6 +124,87 @@ final class Catalog {
                 out.add(responses(Cloud.AZURE, auth.getKey(), "openai", model, headers));
                 out.add(messagesOverResponses(Cloud.AZURE, auth.getKey(), model, headers));
             }
+        }
+        return out;
+    }
+
+    /**
+     * The Decisions API of GPT on Azure OpenAI, by API key and by {@code DefaultAzureCredential}. It is not in {@link
+     * #of}: the suites of every model ask text questions and offer tools, which Decisions answers with typed answers.
+     */
+    static List<Deployment> decisions(Cloud cloud) {
+        if (cloud != Cloud.AZURE) {
+            return List.of();
+        }
+        Env.Azure azure = Env.azure();
+        var out = new ArrayList<Deployment>();
+        for (var auth : Map.of("api-key", azure.key(), "default-credential", "").entrySet()) {
+            Map<String, String> headers = azureHeaders(azure.resource() + "/openai/v1/decisions", auth);
+            out.add(new Deployment(
+                    Cloud.AZURE,
+                    Api.DECISIONS,
+                    auth.getKey(),
+                    "gpt-6-luna",
+                    "/compat/openai/openai/v1/decisions",
+                    headers));
+        }
+        return out;
+    }
+
+    /**
+     * Gemini Decisions: Gemini Decision on Vertex AI (global endpoint, Application Default Credentials), and on the
+     * Gemini API platform when {@code GEMINI_API_KEY} is set. Not in {@link #of}, for the reason {@link #decisions} is
+     * not.
+     */
+    static List<Deployment> geminiDecisions(Cloud cloud) {
+        var out = new ArrayList<Deployment>();
+        if (cloud == Cloud.GCP) {
+            String extra = """
+                    {"region": "%s", "project": "%s"}"""
+                    .formatted(VERTEX_REGION, Env.require("GCP_PROJECT_ID"));
+            out.add(new Deployment(
+                    Cloud.GCP,
+                    Api.GEMINI_DECISIONS,
+                    "adc",
+                    GEMINI_DECISION,
+                    GEMINI_DECISIONS_PATH,
+                    Map.of("X-Upstream-Extra-Data", extra)));
+            String key = Env.all().get("GEMINI_API_KEY");
+            if (key != null && !key.isEmpty()) {
+                Map<String, String> headers = Map.of(
+                        "X-Upstream-Endpoint",
+                        "https://generativelanguage.googleapis.com/v1beta/decisions",
+                        "X-Upstream-Key",
+                        key);
+                out.add(new Deployment(
+                        Cloud.GCP, Api.GEMINI_DECISIONS, "api-key", GEMINI_DECISION, GEMINI_DECISIONS_PATH, headers));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * TypeSafe System One: Jev on TypeSafe's platform, when {@code TYPESAFE_API_KEY} is set, and Microsoft-Decision on
+     * Microsoft Foundry (the Azure resource's deployment), by API key and by {@code DefaultAzureCredential}. Not in
+     * {@link #of}, for the reason {@link #decisions} is not.
+     */
+    static List<Deployment> systemOne(Cloud cloud) {
+        var out = new ArrayList<Deployment>();
+        String path = "/compat/openai/typesafe/v1/systemone";
+        if (cloud == Cloud.AZURE) {
+            Env.Azure azure = Env.azure();
+            for (var auth :
+                    Map.of("api-key", azure.key(), "default-credential", "").entrySet()) {
+                Map<String, String> headers =
+                        azureHeaders(azure.resource() + "/providers/microsoft/v1/systemone", auth);
+                out.add(new Deployment(Cloud.AZURE, Api.SYSTEM_ONE, auth.getKey(), AZURE_SYSTEM_ONE, path, headers));
+            }
+        }
+        String typesafeKey = Env.all().get("TYPESAFE_API_KEY");
+        if (cloud == Cloud.TYPESAFE && typesafeKey != null && !typesafeKey.isEmpty()) {
+            Map<String, String> headers = Map.of(
+                    "X-Upstream-Endpoint", "https://api.typesafe.ai/v1/systemone", "X-Upstream-Key", typesafeKey);
+            out.add(new Deployment(Cloud.TYPESAFE, Api.SYSTEM_ONE, "api-key", "jev-latest", path, headers));
         }
         return out;
     }

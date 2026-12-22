@@ -20,3 +20,11 @@ expect: {status: 404, json: {detail: Not Found}}
 name: model list
 request: {method: GET, path: /openai/models, headers: {Api-Key: dk}}
 expect: {status: 404, json: {detail: Not Found}}
+---
+name: decisions
+request:
+  method: POST
+  path: /openai/v1/decisions
+  headers: {Api-Key: dk}
+  json: {model: gpt-6-luna, input: hi, questions: []}
+expect: {status: 404, json: {detail: Not Found}}

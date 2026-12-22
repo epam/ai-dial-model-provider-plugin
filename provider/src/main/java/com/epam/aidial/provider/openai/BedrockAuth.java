@@ -86,11 +86,8 @@ final class BedrockAuth {
             AwsCredentials.Provider provider = provider(k, t.bedrock().region());
             if (t.bedrock().endpoint() == BedrockEndpoint.BEDROCK_RUNTIME) {
                 return provider.credentials(aborted)
-                        .map(creds -> UpstreamAuth.header(
-                                t,
-                                "Authorization",
-                                "Bearer "
-                                        + BedrockToken.token(creds, t.bedrock().region(), clock.instant())))
+                        .map(creds -> Authorizer.bearer(
+                                BedrockToken.token(creds, t.bedrock().region(), clock.instant())))
                         .recover(e -> tokenFailed(aborted, e));
             }
             // Mirrors Bedrock Mantle's provider checks on static keys.
@@ -109,7 +106,7 @@ final class BedrockAuth {
                 if (bearer.isBlank()) {
                     return refused(aborted, "The Bedrock bearer credential must not be empty.");
                 }
-                return Future.succeededFuture(UpstreamAuth.header(t, "Authorization", "Bearer " + bearer));
+                return Future.succeededFuture(Authorizer.bearer(bearer));
             }
             return Future.succeededFuture(signature(t, provider, aborted));
         });
@@ -123,15 +120,6 @@ final class BedrockAuth {
         return aborted -> Future.<Void>succeededFuture().compose(v -> aws.provider(
                         NO_CREDENTIALS, region, "", AwsCredentials.Session.NONE, AwsCredentials.OPENAI_ROLE_WINDOW)
                 .credentials(aborted));
-    }
-
-    /** Bedrock Mantle's provider refuses a proxied Authorization header, whatever credential it has. */
-    Authorizer checked(Target t, Authorizer authorizer, Future<Void> aborted) {
-        if (!t.mantle() || !t.proxiedAuth()) {
-            return authorizer;
-        }
-        return (method, url, headers, body) -> refused(
-                aborted, "Bedrock provider authentication cannot be combined with a custom `Authorization` header.");
     }
 
     /** The SigV4 signer also adds the body hash as X-Amz-Content-Sha256. */

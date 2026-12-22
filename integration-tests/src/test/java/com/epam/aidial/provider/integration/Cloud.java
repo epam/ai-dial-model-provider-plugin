@@ -4,7 +4,8 @@ package com.epam.aidial.provider.integration;
 enum Cloud {
     AWS("aws sso login --profile <AWS_PROFILE>"),
     GCP("gcloud auth application-default login"),
-    AZURE("az login");
+    AZURE("az login"),
+    TYPESAFE("set TYPESAFE_API_KEY");
 
     final String loginHint;
 

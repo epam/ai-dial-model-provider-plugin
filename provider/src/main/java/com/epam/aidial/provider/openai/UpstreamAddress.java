@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  * @param endpoint the whole URL DIAL Core means to call: the base URL of the upstream and the path of the API
  * @param host     of the endpoint, in lower case
  * @param path     of the endpoint, as it is written
- * @param headers  the request headers the extra data says to send on, which win over the credentials the vendor adds
+ * @param headers  the request headers the extra data says to send on, but for the DIAL credentials: the credential the
+ *                 vendor adds replaces a header of the same name
  * @param key      X-Upstream-Key; null for none
  */
 record UpstreamAddress(

@@ -36,13 +36,8 @@ record UpstreamAddress(
                 endpoint, url.host(), url.path(), extra, extra.proxied(request.headers()), Secret.of(request.key()));
     }
 
-    /** The header a proxied Authorization carries wins over any credential, as it does for the Responses API. */
-    Authorizer bearer(String credential) {
-        return headers.contains("Authorization") ? Authorizer.NONE : Authorizer.bearer(credential);
-    }
-
     Future<Authorizer> bearerKey(Secret key) {
-        return credential(key, this::bearer);
+        return credential(key, Authorizer::bearer);
     }
 
     Future<Authorizer> headerKey(String header, Secret key) {

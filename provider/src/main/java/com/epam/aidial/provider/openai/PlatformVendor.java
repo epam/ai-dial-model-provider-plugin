@@ -4,7 +4,6 @@ import com.epam.aidial.provider.defined.ApiDefinition;
 import com.epam.aidial.provider.defined.Upstream;
 import com.epam.aidial.provider.defined.Vendor;
 import com.epam.aidial.provider.upstream.UpstreamRefusedException;
-import io.vertx.core.Future;
 
 /**
  * The platform of an API, and any server that speaks it at a base URL (a self-hosted one, a gateway): the key is the
@@ -33,9 +32,10 @@ final class PlatformVendor implements Vendor<UpstreamAddress> {
         if (!address.path().endsWith(api.upstreamPath())) {
             throw UpstreamRefusedException.invalidEndpointFormat();
         }
-        return new Upstream(address.endpoint(), address.headers(), context -> {
-            var key = address.key();
-            return key == null ? Future.failedFuture(UpstreamRefusedException.missingKey()) : address.bearerKey(key);
-        });
+        var key = address.key();
+        if (key == null) {
+            throw UpstreamRefusedException.missingKey();
+        }
+        return new Upstream(address.endpoint(), address.headers(), context -> address.bearerKey(key));
     }
 }

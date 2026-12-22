@@ -17,8 +17,8 @@ request:
 mocks:
 - request: {headers: {typesafe-danger-zone-images: 'true', typesafe-danger-zone-long-context: 'true'}}
 ---
-name: a proxied Authorization wins over the key
+name: DIAL credentials are not proxied, whatever the extra data says
 request:
-  headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Authorization"]}', Authorization: Bearer user}
+  headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Authorization","Api-Key"]}', Authorization: Bearer user, Api-Key: dial}
 mocks:
-- request: {headers: {authorization: Bearer user}}
+- request: {headers: {authorization: Bearer k, api-key: {$absent: true}}}

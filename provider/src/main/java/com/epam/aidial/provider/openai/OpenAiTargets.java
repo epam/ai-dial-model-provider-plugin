@@ -43,7 +43,7 @@ public final class OpenAiTargets {
                 // Alibaba Cloud's Responses API has no cache_control markers: caching is asked per session.
                 headers.set("X-Dashscope-Session-Cache", "enable");
             }
-            var shared = new Shared(headers, headers.contains("Authorization"), extra, Secret.of(request.key()));
+            var shared = new Shared(headers, extra, Secret.of(request.key()));
             if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
                 return shared.v1(Urls.trimTrailingSlashes(base));
             }
@@ -117,18 +117,18 @@ public final class OpenAiTargets {
         return value == null ? fallback : value;
     }
 
-    private record Shared(MultiMap headers, boolean proxiedAuth, UpstreamExtraData extra, @Nullable Secret key) {
+    private record Shared(MultiMap headers, UpstreamExtraData extra, @Nullable Secret key) {
 
         Target bedrock(String baseUrl, Bedrock.Location bedrock) {
-            return new Target(baseUrl, false, null, headers, proxiedAuth, extra, key, bedrock);
+            return new Target(baseUrl, false, null, headers, extra, key, bedrock);
         }
 
         Target v1(String baseUrl) {
-            return new Target(baseUrl, false, null, headers, proxiedAuth, extra, key, null);
+            return new Target(baseUrl, false, null, headers, extra, key, null);
         }
 
         Target azure(String baseUrl, String version) {
-            return new Target(baseUrl, true, version, headers, proxiedAuth, extra, key, null);
+            return new Target(baseUrl, true, version, headers, extra, key, null);
         }
     }
 }

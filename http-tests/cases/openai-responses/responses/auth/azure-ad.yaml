@@ -40,10 +40,10 @@ request: {path: /openai/v1/responses/input_tokens, body: '{"model":"gpt-5","inpu
 mocks:
 - request: {path: /v1/responses/input_tokens, body: '{"model":"gpt-5","input":"hi"}'}
 ---
-name: proxied Authorization kept on v1 without a key
+name: proxied Authorization replaced on v1 without a key
 request: {headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Authorization"]}', Authorization: Bearer user}}
 mocks:
-- request: {headers: {authorization: Bearer user}}
+- request: {headers: {authorization: Bearer aad}}
 ---
 name: proxied Authorization replaced on versioned Azure without a key
 request:

@@ -1,5 +1,6 @@
 package com.epam.aidial.provider.openai;
 
+import com.epam.aidial.provider.credentials.Authorizer;
 import com.epam.aidial.provider.credentials.AzureAd;
 import com.epam.aidial.provider.credentials.Secret;
 import com.epam.aidial.provider.defined.ApiDefinition;
@@ -81,7 +82,7 @@ final class AzureVendor implements Vendor<UpstreamAddress> {
         return new Upstream(address.endpoint(), address.headers(), context -> {
             Secret key = address.key();
             if (key == null) {
-                return azure.token(context.aborted()).map(address::bearer);
+                return azure.token(context.aborted()).map(Authorizer::bearer);
             }
             return keyInApiKeyHeader ? address.headerKey("api-key", key) : address.bearerKey(key);
         });

@@ -1,0 +1,8 @@
+# What every case of this suite inherits (http-tests/README.md, bases): the openai adapter's TypeSafe System One API, with
+# an upstream the endpoint of which is a base URL and /v1/systemone, called with a key.
+server: {stubs: {now_seconds: 1000}}
+options: {json_member_order: any}
+request:
+  headers:
+    X-Upstream-Endpoint: ${mocks.upstream.url}/v1/systemone
+    X-Upstream-Key: k

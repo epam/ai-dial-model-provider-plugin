@@ -1,0 +1,42 @@
+# The answers of the upstream that are no 200, and the ones of the service itself when it cannot reach the upstream; no
+# cache headers: the API has no context caching, whatever DIAL Core asks.
+---
+name: upstream error relayed with its headers
+mocks:
+- response:
+    status: 400
+    headers: {Content-Type: application/json, Retry-After: '7'}
+    body: '{"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}}'
+expect:
+  status: 400
+  headers: {retry-after: '7'}
+  body: '{"error":{"code":400,"message":"Invalid value","status":"INVALID_ARGUMENT"}}'
+---
+name: upstream that is not there
+server: {env: {ANTHROPIC_VERTEX_BASE_URL: 'http://127.0.0.1:1'}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {code: 502, message: Error communicating with Google, status: BAD_GATEWAY}}
+---
+name: no cache headers, whatever DIAL Core asked and the answer says
+request: {headers: {X-Dial-Cache-Breakpoint-Path: ''}}
+mocks:
+- response:
+    headers: {Content-Type: application/json, X-Dial-Cache-Breakpoint-Path: theirs, X-Dial-Cache-Expire-At: '1'}
+    body: '{"usage":{"total_input_tokens":2000,"total_cached_tokens":1500}}'
+expect:
+  body: '{"usage":{"total_input_tokens":2000,"total_cached_tokens":1500}}'
+  headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}
+---
+name: body that is no JSON object
+request: {body: '[]'}
+mocks: []
+expect:
+  status: 400
+  json: {error: {code: 400, message: 'The request body must be a JSON object, not an array', status: INVALID_ARGUMENT}}
+---
+name: stream flag forwarded
+request: {body: '{"model":"m","input":"hi","questions":{},"stream":true}'}
+mocks:
+- request: {body: '{"model":"m","input":"hi","questions":{},"stream":true}'}

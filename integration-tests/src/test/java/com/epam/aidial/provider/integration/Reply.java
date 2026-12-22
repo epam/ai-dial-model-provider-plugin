@@ -3,12 +3,19 @@ package com.epam.aidial.provider.integration;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.http.HttpHeaders;
+import java.util.Map;
 
 /** An HTTP answer of the service. */
-record Reply(int status, String body) {
+record Reply(int status, String body, HttpHeaders headers) {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_DETAIL = 300;
+
+    /** An answer the service never gave: why there is none. */
+    static Reply none(String why) {
+        return new Reply(0, why, HttpHeaders.of(Map.of(), (name, value) -> true));
+    }
 
     boolean ok() {
         return status == 200;

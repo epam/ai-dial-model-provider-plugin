@@ -1,0 +1,44 @@
+# What is forwarded and what is relayed: the body and the answer byte for byte, whatever the API says of them.
+---
+name: forwarded as it is
+---
+name: the answer has members the public documentation lacks
+mocks:
+- response:
+    body: '{"id":"dec_1","usage":{"input_tokens":12,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":4,"cache_write_tokens_details":{"30m":4}}}}'
+expect:
+  body: '{"id":"dec_1","usage":{"input_tokens":12,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":4,"cache_write_tokens_details":{"30m":4}}}}'
+---
+name: success headers relayed without Content-Length
+mocks:
+- response:
+    headers: {Content-Type: application/json, X-Request-Id: r1}
+    body: '{"id":"dec_1"}'
+expect: {headers: {x-request-id: r1, content-type: application/json}, body: '{"id":"dec_1"}'}
+---
+name: client query is not forwarded
+request: {query: {api-version: v, q: x}}
+mocks:
+- request: {query: {}}
+---
+name: stream flag forwarded and the answer of the upstream relayed
+request: {body: '{"model":"gpt-6-luna","input":"hi","stream":true,"questions":[]}'}
+mocks:
+- request: {body: '{"model":"gpt-6-luna","input":"hi","stream":true,"questions":[]}'}
+  response:
+    status: 400
+    headers: {Content-Type: application/json}
+    body: '{"error":{"message":"stream is not supported","type":"invalid_request_error","param":"stream","code":null}}'
+expect:
+  status: 400
+  body: '{"error":{"message":"stream is not supported","type":"invalid_request_error","param":"stream","code":null}}'
+---
+name: DIAL file URL is not resolved
+request: {body: '{"model":"m","input":[{"role":"user","content":[{"type":"input_image","image_url":"files/abc/cat.png"}]}]}'}
+mocks:
+- request: {body: '{"model":"m","input":[{"role":"user","content":[{"type":"input_image","image_url":"files/abc/cat.png"}]}]}'}
+---
+name: BOM of the body is not forwarded
+request: {body: "﻿{\"model\":\"m\",\"input\":\"hi\"}"}
+mocks:
+- request: {body: '{"model":"m","input":"hi"}'}

@@ -6,6 +6,7 @@ import com.epam.aidial.provider.credentials.AwsCredentialSettings;
 import com.epam.aidial.provider.credentials.AwsCredentials;
 import com.epam.aidial.provider.credentials.AwsSessionTags;
 import com.epam.aidial.provider.credentials.GcpLabels;
+import com.epam.aidial.provider.credentials.VertexExtraData;
 import com.epam.aidial.provider.upstream.Bedrock;
 import com.epam.aidial.provider.upstream.BedrockClient;
 import com.epam.aidial.provider.upstream.CredentialsUnavailableException;
@@ -83,17 +84,8 @@ public final class AnthropicTargets {
             if (key != null) {
                 return Target.Platform.of(anthropicBase, key);
             }
-            var extra = UpstreamExtraData.Vertex.of(request);
-            String region = extra.regionOr(defaultRegion);
-            String project = extra.projectOr(defaultProject);
-            if (region.isEmpty()) {
-                throw UpstreamRefusedException.misconfigured(
-                        "no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
-            }
-            if (project.isEmpty()) {
-                throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
-            }
-            return new Target.Vertex(VertexAi.anthropicBaseUrl(vertexBaseUrl, project, region), labels);
+            var location = VertexExtraData.of(request).location(defaultRegion, defaultProject);
+            return new Target.Vertex(VertexAi.anthropicBaseUrl(vertexBaseUrl, location), labels);
         };
     }
 

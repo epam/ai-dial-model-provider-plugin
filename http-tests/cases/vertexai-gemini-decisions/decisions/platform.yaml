@@ -1,0 +1,26 @@
+# Google's Gemini API platform and any server that speaks it at a base URL: the key is the API key, in x-goog-api-key, and
+# a request without one is refused. The endpoint ends in /v1beta/decisions.
+---
+name: key as an API key
+request: {headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/v1beta/decisions', X-Upstream-Key: k}}
+mocks:
+- request: {path: /v1beta/decisions, headers: {x-goog-api-key: k, authorization: {$absent: true}}}
+---
+name: endpoint below a path of the server
+request: {headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/gateway/v1beta/decisions', X-Upstream-Key: k}}
+mocks:
+- request: {path: /gateway/v1beta/decisions, headers: {x-goog-api-key: k, authorization: {$absent: true}}}
+---
+name: no key is refused without asking for a token
+request: {headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/v1beta/decisions'}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {code: 502, message: X-UPSTREAM-KEY header is missing in the request., status: BAD_GATEWAY}}
+---
+name: empty key is refused
+request: {headers: {X-Upstream-Endpoint: '${mocks.upstream.url}/v1beta/decisions', X-Upstream-Key: ''}}
+mocks: []
+expect:
+  status: 500
+  json: {error: {code: 500, message: Internal server error, status: INTERNAL}}

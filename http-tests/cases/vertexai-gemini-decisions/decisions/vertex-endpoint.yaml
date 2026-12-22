@@ -1,0 +1,22 @@
+# An endpoint on a Vertex AI host (the calls go through the mock as an HTTP proxy, which sees the Google host) is the URL as
+# it is, and ends in /decisions.
+---
+name: endpoint on a Vertex AI host
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://aiplatform.googleapis.com/v1/projects/q/locations/global/decisions'}}
+mocks:
+- request: {path: /v1/projects/q/locations/global/decisions}
+---
+name: endpoint on a regional Vertex AI host
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://europe-west4-aiplatform.googleapis.com/v1/projects/q/locations/europe-west4/decisions'}}
+mocks:
+- request: {path: /v1/projects/q/locations/europe-west4/decisions}
+---
+name: endpoint on a Vertex AI host that is not a decisions one
+server: {env: {http_proxy: '${mocks.upstream.url}'}}
+request: {headers: {X-Upstream-Endpoint: 'http://aiplatform.googleapis.com/v1/projects/q/locations/global/models'}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {code: 502, message: Invalid upstream endpoint format, status: BAD_GATEWAY}}

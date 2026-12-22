@@ -98,9 +98,8 @@ request:
 mocks:
 - request: {headers: {api-key: k, content-type: application/json}}
 ---
-# the service sets no Authorization with a key here, so the proxied one goes as it came
-name: a proxied Authorization is sent next to the key
+name: a proxied Authorization is not sent next to the key
 request:
   headers: {X-Upstream-Extra-Data: '{"headers_to_proxy":["Authorization"]}', Authorization: Bearer user}
 mocks:
-- request: {headers: {api-key: k, authorization: Bearer user}}
+- request: {headers: {api-key: k, authorization: {$absent: true}}}

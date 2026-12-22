@@ -1,0 +1,81 @@
+# The DIAL cache affinity headers (X-Dial-Cache-Breakpoint-Path, X-Dial-Cache-Expire-At = now + 1800, now being 1000):
+# only when DIAL Core asked (X-Dial-Cache-Breakpoint-Path in the request, any value), the upstream answered 200 and its
+# usage says tokens were read from the cache or written to it; the breakpoint is the last item of input, or in the
+# explicit mode the last item with a prompt_cache_breakpoint.
+{% set marked = '{"type":"message","role":"user","content":[{"type":"input_text","text":"a","prompt_cache_breakpoint":{}}]}' %}
+{% set plain = '{"type":"message","role":"user","content":[{"type":"input_text","text":"b"}]}' %}
+{% for title, members, path in [
+  ["array input", '"input":[{"a":[1,{}]},2,3]', "prefix.body.input[2]"],
+  ["one item", '"input":[1]', "prefix.body.input[0]"],
+  ["string input", '"input":"hi"', "prefix.body.input[0]"],
+  ["empty string input", '"input":""', "prefix.body.input[0]"],
+  ["member order is irrelevant", '"questions":[],"input":[1,2],"stream":false', "prefix.body.input[1]"],
+  ["empty input", '"input":[]', none],
+  ["object input", '"input":{"a":1}', none],
+  ["null input", '"input":null', none],
+  ["no input", '"questions":[]', none],
+  ["explicit mode marks the first item", '"prompt_cache_options":{"mode":"explicit"},"input":[' ~ marked ~ ',' ~ plain ~ ']', "prefix.body.input[0]"],
+  ["explicit mode marks the last item", '"prompt_cache_options":{"mode":"explicit"},"input":[' ~ plain ~ ',' ~ marked ~ ']', "prefix.body.input[1]"],
+  ["explicit mode with no marked item", '"prompt_cache_options":{"mode":"explicit"},"input":[' ~ plain ~ ']', none],
+  ["explicit mode with a string input", '"prompt_cache_options":{"mode":"explicit"},"input":"hi"', none],
+  ["other mode is the implicit one", '"prompt_cache_options":{"mode":"auto"},"input":[1,2]', "prefix.body.input[1]"],
+] %}
+---
+name: {{ ("cache " ~ title) | tojson }}
+request:
+  body: {{ ('{"model":"m",' ~ members ~ '}') | tojson }}
+mocks:
+- request: {body: {{ ('{"model":"m",' ~ members ~ '}') | tojson }}}
+{% if not path %}
+expect:
+  headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}
+{% else %}
+expect:
+  headers: {x-dial-cache-breakpoint-path: {{ path | tojson }}}
+{% endif %}
+{% endfor %}
+---
+name: cache for tokens written
+mocks:
+- response: {body: '{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":2000}}}'}
+expect: {body: '{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":2000}}}'}
+---
+name: cache header name is case-insensitive and its value is not read
+request: {headers: {x-dial-cache-breakpoint-path: whatever}}
+---
+name: cache headers replace the upstream's
+mocks:
+- response:
+    headers: {Content-Type: application/json, X-Dial-Cache-Breakpoint-Path: theirs, X-Dial-Cache-Expire-At: '1'}
+---
+name: no cache headers without the request header
+request: {headers: {X-Dial-Cache-Breakpoint-Path: !delete }}
+expect: {headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}
+{% for title, usage in [
+  ["no usage", '{"id":"d"}'],
+  ["no cache tokens", '{"usage":{"input_tokens":2000}}'],
+  ["no cache token details", '{"usage":{"input_tokens":2000,"input_tokens_details":{}}}'],
+  ["zero cache tokens", '{"usage":{"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0}}}'],
+  ["cache tokens that are no integers", '{"usage":{"input_tokens_details":{"cached_tokens":"7","cache_write_tokens":1.5}}}'],
+  ["usage that is no object", '{"usage":[1]}'],
+  ["answer that is no object", '[1]'],
+  ["answer that is no JSON", 'not json'],
+] %}
+---
+name: {{ ("no cache headers for " ~ title) | tojson }}
+mocks:
+- response: {body: {{ usage | tojson }}}
+expect:
+  body: {{ usage | tojson }}
+  headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}
+{% endfor %}
+---
+name: no cache headers on a status that is not 200
+mocks:
+- response: {status: 201}
+expect: {status: 201, headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}
+---
+name: no cache headers on an upstream error
+mocks:
+- response: {status: 400}
+expect: {status: 400, headers: {x-dial-cache-breakpoint-path: {$absent: true}, x-dial-cache-expire-at: {$absent: true}}}

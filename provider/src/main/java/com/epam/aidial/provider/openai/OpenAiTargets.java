@@ -43,7 +43,7 @@ public final class OpenAiTargets {
                 // Alibaba Cloud's Responses API has no cache_control markers: caching is asked per session.
                 headers.set("X-Dashscope-Session-Cache", "enable");
             }
-            var shared = new Shared(headers, headers.contains("Authorization"), extra, Secret.of(request.key()));
+            var shared = new Shared(headers, extra, Secret.of(request.key()));
             if (extra.vendor() == UpstreamExtraData.Vendor.GCP) {
                 return shared.v1(Urls.trimTrailingSlashes(base));
             }
@@ -104,15 +104,9 @@ public final class OpenAiTargets {
         if (extra.vendor() != Vendor.GCP) {
             return null;
         }
-        String location = orElse(extra.region(), config.gcpDefaultRegion());
-        String project = orElse(extra.project(), config.gcpProjectId());
-        if (location.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured("no region in X-Upstream-Extra-Data or GCP_DEFAULT_REGION");
-        }
-        if (project.isEmpty()) {
-            throw UpstreamRefusedException.misconfigured("no project in X-Upstream-Extra-Data or GCP_PROJECT_ID");
-        }
-        return VertexAi.openaiBaseUrl(config.anthropicVertexBaseUrl(), project, location);
+        var location =
+                VertexAi.Location.of(extra.region(), extra.project(), config.gcpDefaultRegion(), config.gcpProjectId());
+        return VertexAi.openaiBaseUrl(config.anthropicVertexBaseUrl(), location);
     }
 
     private static String orElse(@Nullable String value, String fallback) {
@@ -123,18 +117,18 @@ public final class OpenAiTargets {
         return value == null ? fallback : value;
     }
 
-    private record Shared(MultiMap headers, boolean proxiedAuth, UpstreamExtraData extra, @Nullable Secret key) {
+    private record Shared(MultiMap headers, UpstreamExtraData extra, @Nullable Secret key) {
 
         Target bedrock(String baseUrl, Bedrock.Location bedrock) {
-            return new Target(baseUrl, false, null, headers, proxiedAuth, extra, key, bedrock);
+            return new Target(baseUrl, false, null, headers, extra, key, bedrock);
         }
 
         Target v1(String baseUrl) {
-            return new Target(baseUrl, false, null, headers, proxiedAuth, extra, key, null);
+            return new Target(baseUrl, false, null, headers, extra, key, null);
         }
 
         Target azure(String baseUrl, String version) {
-            return new Target(baseUrl, true, version, headers, proxiedAuth, extra, key, null);
+            return new Target(baseUrl, true, version, headers, extra, key, null);
         }
     }
 }

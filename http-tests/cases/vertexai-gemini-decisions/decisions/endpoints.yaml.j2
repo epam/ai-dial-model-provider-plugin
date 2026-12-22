@@ -1,0 +1,15 @@
+# An endpoint of another host than Vertex AI's that the service cannot serve the API from: a 502 before any call.
+{% for title, endpoint in [
+  ["not ending in the path of the API", "http://127.0.0.1:1/v1/responses"],
+  ["of another API of the version", "http://127.0.0.1:1/v1beta/models"],
+  ["with a trailing slash", "http://127.0.0.1:1/v1beta/decisions/"],
+  ["with no host", "/v1beta/decisions"],
+] %}
+---
+name: {{ ("endpoint " ~ title) | tojson }}
+request: {headers: {X-Upstream-Endpoint: {{ endpoint | tojson }}, X-Upstream-Key: k}}
+mocks: []
+expect:
+  status: 502
+  json: {error: {code: 502, message: Invalid upstream endpoint format, status: BAD_GATEWAY}}
+{% endfor %}

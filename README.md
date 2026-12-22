@@ -20,6 +20,9 @@ forwards model requests to the LLM APIs of the clouds. It runs inside DIAL Core,
 |---|---|---|
 | Anthropic Messages (`/v1/messages`, `/count_tokens`) | `anthropicMessages` | Anthropic API, Azure AI Foundry, Vertex AI, Bedrock |
 | OpenAI Responses (create, retrieve, delete, cancel, `input_tokens`) | `openaiResponses` | OpenAI, Azure OpenAI, Vertex AI, Bedrock Mantle and Runtime, Alibaba Cloud |
+| OpenAI Decisions (`/v1/decisions`) | `openaiDecisions` | OpenAI, Azure OpenAI |
+| TypeSafe System One (`/v1/systemone`) | `typesafeSystemOne` | TypeSafe, Microsoft Foundry, Databricks |
+| Gemini Decisions (`/v1beta/decisions`) | `geminiDecisions` | Vertex AI, Gemini API |
 
 Which model and API each cloud serves (a cell links to its configuration):
 
@@ -46,9 +49,12 @@ the other, which the plugin translates: the Anthropic Messages API for a
   - [Model providers](#model-providers)
     - [Bedrock](#bedrock)
     - [Vertex AI](#vertex-ai)
+      - [Gemini Decisions API](#gemini-decisions-api)
     - [OpenAI](#openai)
       - [GPT on Bedrock](#gpt-on-bedrock)
       - [GPT on Vertex AI](#gpt-on-vertex-ai)
+      - [Decisions API](#decisions-api)
+      - [TypeSafe System One API](#typesafe-system-one-api)
     - [Shared settings](#shared-settings)
   - [Translators](#translators)
     - [Anthropic Messages API to OpenAI Responses API](#anthropic-messages-api-to-openai-responses-api)
@@ -349,10 +355,65 @@ The labels are fitted to the limits of GCP: the keys and the values are lowercas
 
 See the [Google documentation on labels](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/add-labels-to-api-calls) for the caveats of using them, such as the limit on the unique values of a key and the advice against personal data in labels.
 
+##### Gemini Decisions API
+
+The [Gemini Decisions API](https://aistudio.google.com/api-reference/decisions) (`geminiDecisions`, `POST /gemini/v1beta/decisions`) is passed through to Vertex AI and to the Gemini API platform. It needs a DIAL Core that serves the interface. Context caching is not supported, as the upstream has none.
+
+<details>
+<summary>DIAL Core config: Gemini Decisions on Vertex AI</summary>
+
+```json
+{
+  "models": {
+    "gemini-decision-vertexai": {
+      "type": "chat",
+      "overrideName": "gemini-decision-2",
+      "interfaces": {
+        "geminiDecisions": { "base_url": "dial-plugin://model-provider-vertexai" }
+      },
+      "upstreams": [
+        {
+          "id": "vertexai",
+          "extraData": { "region": "global", "project": "<GCP project>" }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: Gemini Decisions on the Gemini API platform</summary>
+
+```json
+{
+  "models": {
+    "gemini-decision-genai": {
+      "type": "chat",
+      "overrideName": "gemini-decision-2",
+      "interfaces": {
+        "geminiDecisions": { "base_url": "dial-plugin://model-provider-vertexai" }
+      },
+      "upstreams": [
+        {
+          "id": "genai",
+          "baseUrl": "https://generativelanguage.googleapis.com",
+          "key": "<Gemini API key>",
+          "interfaces": { "geminiDecisions": {} }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
 #### OpenAI
 
-The OpenAI Responses API (`openaiResponses`), and the Messages API (`anthropicMessages`) of Claude on Azure AI Foundry
-and on the Anthropic API. GPT on Vertex AI is [here](#gpt-on-vertex-ai) too.
+The OpenAI Responses API (`openaiResponses`), the [Decisions API](#decisions-api) (`openaiDecisions`), the [TypeSafe System One API](#typesafe-system-one-api) (`typesafeSystemOne`), and the Messages API (`anthropicMessages`) of Claude on Azure AI Foundry and on the Anthropic API. GPT on Vertex AI is [here](#gpt-on-vertex-ai) too.
 
 **Plugin entry:**
 
@@ -756,6 +817,128 @@ The Messages API is [translated](#auto-translation) when the `anthropicMessages`
 | `GCP_DEFAULT_REGION`, `GCP_PROJECT_ID`, `GOOGLE_APPLICATION_CREDENTIALS`, `GOOGLE_CLOUD_QUOTA_PROJECT` | unset | Region, project and credentials of a [GPT on Vertex AI](#gpt-on-vertex-ai) upstream, as in the [Vertex AI](#vertex-ai) section |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_ASSUME_ROLE_ARN` | unset | AWS credentials of a Bedrock upstream whose `extraData` has none, like the [Bedrock](#bedrock) ones |
 
+##### Decisions API
+
+The [OpenAI Decisions API](https://developers.openai.com/api/docs/guides/decisions) (`openaiDecisions`, `POST /openai/v1/decisions`) is passed through to OpenAI and to Azure OpenAI (the v1 API only). It needs a DIAL Core that serves the interface. Automatic prompt caching works when the interface has `"autoCachingSupported": true`.
+
+<details>
+<summary>DIAL Core config: Decisions API on Azure OpenAI</summary>
+
+```json
+{
+  "models": {
+    "gpt-6-luna-decisions": {
+      "type": "chat",
+      "overrideName": "gpt-6-luna",
+      "interfaces": {
+        "openaiDecisions": {
+          "base_url": "dial-plugin://model-provider-openai",
+          "features": { "autoCachingSupported": true }
+        }
+      },
+      "upstreams": [
+        {
+          "id": "azure",
+          "baseUrl": "https://contoso.openai.azure.com/openai",
+          "key": "<Azure OpenAI API key>",
+          "interfaces": { "openaiDecisions": {} }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: Decisions API on the OpenAI platform</summary>
+
+```json
+{
+  "models": {
+    "gpt-6-luna-decisions-platform": {
+      "type": "chat",
+      "overrideName": "gpt-6-luna",
+      "interfaces": {
+        "openaiDecisions": {
+          "base_url": "dial-plugin://model-provider-openai",
+          "features": { "autoCachingSupported": true }
+        }
+      },
+      "upstreams": [
+        {
+          "id": "openai",
+          "baseUrl": "https://api.openai.com",
+          "key": "<OpenAI API key>",
+          "interfaces": { "openaiDecisions": {} }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+##### TypeSafe System One API
+
+The [TypeSafe System One API](https://docs.typesafe.ai/api/system-one) (`typesafeSystemOne`, `POST /typesafe/v1/systemone`, Jev) is passed through to TypeSafe's platform, to Databricks (`.../ai-gateway/typesafe`) and to Microsoft Foundry (`.../providers/microsoft`). It needs a DIAL Core that serves the interface. The client's `TypeSafe-*` opt-in headers (such as `TypeSafe-Danger-Zone-Images`) go upstream as they are. Context caching is not supported.
+
+<details>
+<summary>DIAL Core config: System One on Microsoft Foundry</summary>
+
+```json
+{
+  "models": {
+    "jev-foundry": {
+      "type": "chat",
+      "overrideName": "decision-1.1",
+      "interfaces": {
+        "typesafeSystemOne": { "base_url": "dial-plugin://model-provider-openai" }
+      },
+      "upstreams": [
+        {
+          "id": "foundry",
+          "baseUrl": "https://contoso.services.ai.azure.com/providers/microsoft",
+          "key": "<Azure API key>",
+          "interfaces": { "typesafeSystemOne": {} }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>DIAL Core config: System One on the TypeSafe platform</summary>
+
+```json
+{
+  "models": {
+    "jev": {
+      "type": "chat",
+      "overrideName": "jev-latest",
+      "interfaces": {
+        "typesafeSystemOne": { "base_url": "dial-plugin://model-provider-openai" }
+      },
+      "upstreams": [
+        {
+          "id": "typesafe",
+          "baseUrl": "https://api.typesafe.ai",
+          "key": "<TypeSafe API key>",
+          "interfaces": { "typesafeSystemOne": {} }
+        }
+      ]
+    }
+  }
+}
+```
+
+</details>
+
 #### Shared settings
 
 Every entry takes these, with the `adapter`:
@@ -1063,8 +1246,8 @@ core:
 
 ## Limitations
 
-- Only the Messages and Responses APIs. Other routes (chat completions, embeddings and so on) answer `404`.
-- Responses requests are proxied as they are. DIAL file URLs are not downloaded or inlined.
+- Only the Messages, Responses, Decisions, System One and Gemini Decisions APIs, each on its own plugins. Other routes (chat completions, embeddings and so on) answer `404`.
+- Responses, Decisions, System One and Gemini Decisions requests are proxied as they are. DIAL file URLs are not downloaded or inlined.
 - A missing or wrong upstream setting (endpoint, key) answers `502`.
 - Upstream calls are not retried. Redirects are not followed.
 - The Messages API for a Responses model: `count_tokens` is `404`; `cache_control` is ignored (no `prompt_cache_key` is
@@ -1126,6 +1309,9 @@ Paths served. Everything else answers `404 {"detail":"Not Found"}`:
 | `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages` | Messages API, streamed or whole |
 | `POST /compat/{openai,vertexai,bedrock}/anthropic/v1/messages/count_tokens` | Token counts (`404` on Bedrock invoke-model) |
 | `POST /compat/openai/openai/v1/responses` | Responses API: create, streamed or whole |
+| `POST /compat/openai/openai/v1/decisions` | Decisions API |
+| `POST /compat/openai/typesafe/v1/systemone` | TypeSafe System One API |
+| `POST /compat/vertexai/gemini/v1beta/decisions` | Gemini Decisions API |
 | `POST /compat/{vertexai,bedrock}/openai/v1/responses` | Responses API over their Messages API |
 | `POST /openaiResponses/anthropic/v1/messages` | Messages API over DIAL Core's Responses API |
 | `POST /anthropicMessages/openai/v1/responses` | Responses API over DIAL Core's Messages API |

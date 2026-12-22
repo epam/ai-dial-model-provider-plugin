@@ -122,7 +122,7 @@ public final class ResponsesRoutes implements Routes.Group {
                 endpoint == Endpoint.CREATE && CacheHeaders.asked(request.headers()) ? body.breakpoint() : null;
         // Not the request: it holds the body, which the callbacks below must not keep alive (see Unsent).
         Future<Void> aborted = request.aborted();
-        Future<Authorizer> authorizer = auth.forRequest(request.context(), target, request.headers(), body.model());
+        Future<Authorizer> authorizer = auth.credentials(request.context(), target, request.headers(), body.model());
 
         MultiMap headers = OpenAiHeaders.toUpstream(target, endpoint);
         var unsent = new Unsent(body.bytes());

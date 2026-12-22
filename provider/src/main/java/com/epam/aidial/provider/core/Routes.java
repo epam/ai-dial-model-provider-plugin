@@ -64,6 +64,12 @@ public final class Routes implements Handler {
         return this;
     }
 
+    /** Whether a route of any method has the path: the others are left to what serves them. */
+    public boolean handles(String path) {
+        String decoded = decode(path);
+        return routes.stream().anyMatch(route -> route.match(decoded) != null);
+    }
+
     @Override
     public Future<AdapterResponse> handle(AdapterRequest request) {
         String path = decode(request.path());

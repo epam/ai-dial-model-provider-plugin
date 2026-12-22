@@ -1,0 +1,21 @@
+# The default exchange of the Gemini Decisions route (/gemini/v1beta/decisions) on Vertex AI: the body forwarded as received to
+# .../locations/<region>/decisions, with the Google token as a bearer token, and the answer as it came.
+request:
+  method: POST
+  path: /gemini/v1beta/decisions
+  headers: {Content-Type: application/json}
+  body: '{"model":"gemini-decision-2","input":"The mug arrived cracked.","questions":{"is_damaged":{"type":"noul","instructions":"Did the item arrive damaged?"}}}'
+mocks:
+- server: upstream
+  request:
+    method: POST
+    path: /vertex/projects/p/locations/us-east5/decisions
+    headers: {authorization: Bearer gtok, x-goog-api-key: {$absent: true}, content-type: application/json, accept: application/json}
+    body: '{"model":"gemini-decision-2","input":"The mug arrived cracked.","questions":{"is_damaged":{"type":"noul","instructions":"Did the item arrive damaged?"}}}'
+  response:
+    status: 200
+    headers: {Content-Type: application/json}
+    body: '{"answers":{"is_damaged":{"type":"noul","noul":0.99,"confidence":0.99}},"usage":{"total_input_tokens":73,"total_output_tokens":0,"total_tokens":73}}'
+expect:
+  status: 200
+  body: '{"answers":{"is_damaged":{"type":"noul","noul":0.99,"confidence":0.99}},"usage":{"total_input_tokens":73,"total_output_tokens":0,"total_tokens":73}}'

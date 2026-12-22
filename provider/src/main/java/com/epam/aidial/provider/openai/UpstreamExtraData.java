@@ -13,6 +13,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectReader;
 import io.vertx.core.MultiMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /** Unknown members are ignored, a repeated one keeps its last value. A refused extra data is a 502. */
@@ -47,6 +49,13 @@ public record UpstreamExtraData(
     private static final ObjectReader WIRE = Json.binder(Wire.class);
     private static final ObjectReader AWS = Json.binder(AwsExtraData.class);
 
+    /**
+     * Headers that are not proxied, whatever the extra data says. Accept-Encoding: the answer is relayed, not decoded.
+     * Authorization (the token of the DIAL identity provider) and Api-Key (the DIAL API key): no DIAL credential must
+     * reach an upstream, whose own credential is the X-Upstream-Key.
+     */
+    private static final Set<String> NOT_PROXIED = Set.of("accept-encoding", "authorization", "api-key");
+
     static final UpstreamExtraData NONE = new UpstreamExtraData(List.of(), null, null, null, null, AwsExtraData.NONE);
 
     /** NONE when absent; throws {@link UpstreamRefusedException} (502) when refused. */
@@ -69,12 +78,11 @@ public record UpstreamExtraData(
         }
     }
 
-    /** A proxied Accept-Encoding is not sent: the answer is relayed, not decoded. */
     MultiMap proxied(MultiMap headers) {
         var out = MultiMap.caseInsensitiveMultiMap();
         for (var name : headersToProxy) {
             String v = headers.get(name);
-            if (v != null && !name.equalsIgnoreCase("Accept-Encoding")) {
+            if (v != null && !NOT_PROXIED.contains(name.toLowerCase(Locale.ROOT))) {
                 out.set(name, v);
             }
         }

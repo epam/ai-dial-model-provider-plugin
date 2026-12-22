@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 final class UpstreamAuth {
 
-    private static final String MISSING_CREDENTIALS = "Missing credentials. Please pass an `api_key`, "
+    static final String MISSING_CREDENTIALS = "Missing credentials. Please pass an `api_key`, "
             + "`workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment "
             + "variable.";
 
@@ -45,13 +45,7 @@ final class UpstreamAuth {
      *
      * @param model null when absent or on an endpoint without a body
      */
-    Future<Authorizer> forRequest(RequestContext ctx, Target target, MultiMap clientHeaders, @Nullable String model) {
-        return credentials(ctx, target, clientHeaders, model)
-                .map(authorizer -> bedrockAuth.checked(target, authorizer, ctx.aborted()));
-    }
-
-    private Future<Authorizer> credentials(
-            RequestContext ctx, Target t, MultiMap clientHeaders, @Nullable String model) {
+    Future<Authorizer> credentials(RequestContext ctx, Target t, MultiMap clientHeaders, @Nullable String model) {
         Secret key = t.key();
         if (key != null && key.value().isEmpty()) {
             return t.bedrock() != null
@@ -60,9 +54,7 @@ final class UpstreamAuth {
         }
         if (key != null) {
             return Future.succeededFuture(
-                    t.versioned()
-                            ? header(t, "Api-Key", key.value())
-                            : header(t, "Authorization", "Bearer " + key.value()));
+                    t.versioned() ? Authorizer.header("Api-Key", key) : Authorizer.bearer(key.value()));
         }
         if (t.extra().vendor() == UpstreamExtraData.Vendor.ALIBABA_CLOUD
                 || t.bedrock() == null
@@ -73,17 +65,9 @@ final class UpstreamAuth {
             return bedrockAuth.credentials(ctx, t, BedrockAuth.Key.UNSET, model, clientHeaders);
         }
         if (t.extra().vendor() == UpstreamExtraData.Vendor.GCP) {
-            return google.token(ctx.aborted()).map(token -> header(t, "Authorization", "Bearer " + token));
+            return google.token(ctx.aborted()).map(Authorizer::bearer);
         }
-        return azure.token(ctx.aborted()).map(token -> header(t, "Authorization", "Bearer " + token));
-    }
-
-    /**
-     * The credential in a header. The v1 client's default headers, which carry the proxied ones, win over its api_key;
-     * the versioned client's key or token wins.
-     */
-    static Authorizer header(Target t, String name, String value) {
-        return t.versioned() || !t.proxiedAuth() ? Authorizer.header(name, new Secret(value)) : Authorizer.NONE;
+        return azure.token(ctx.aborted()).map(Authorizer::bearer);
     }
 
     private boolean vllmModel(@Nullable String model) {

@@ -93,7 +93,7 @@ class TargetsTest {
 
     private static Resolved resolve(Upstream upstream, AdapterRequest request) throws Exception {
         Target t = upstream.resolver().resolve(request);
-        Authorizer authorizer = await(upstream.auth().forRequest(request.context(), t, request.headers(), null));
+        Authorizer authorizer = await(upstream.auth().credentials(request.context(), t, request.headers(), null));
         MultiMap headers = OpenAiHeaders.toUpstream(t, Endpoint.CREATE);
         await(authorizer.authorize(HttpMethod.POST, t.baseUrl(), headers, null));
         return new Resolved(t, headers);
@@ -175,7 +175,7 @@ class TargetsTest {
     }
 
     @Test
-    void proxiedAuthorizationWinsOverTheKeyOfTheV1Client() throws Exception {
+    void proxiedAuthorizationIsNotSentAndTheKeyIsTheCredential() throws Exception {
         Resolved t = resolve(
                 upstream(),
                 request(
@@ -188,7 +188,7 @@ class TargetsTest {
                         "{\"headers_to_proxy\":[\"Authorization\"]}",
                         "Authorization",
                         "Bearer own"));
-        assertEquals("Bearer own", t.headers().get("Authorization"));
+        assertEquals("Bearer k", t.headers().get("Authorization"));
     }
 
     @Test

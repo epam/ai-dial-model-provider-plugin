@@ -1,0 +1,10 @@
+# What the cache cases inherit: DIAL Core asked for a breakpoint (the header, with any value) and the upstream answered 200 with
+# usage that says it read 1500 tokens from its cache. Without a header or a breakpoint nothing is stamped.
+request:
+  headers: {X-Dial-Cache-Breakpoint-Path: ''}
+mocks:
+- response:
+    body: '{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1500,"cache_write_tokens":0}}}'
+expect:
+  body: '{"usage":{"input_tokens":2000,"input_tokens_details":{"cached_tokens":1500,"cache_write_tokens":0}}}'
+  headers: {x-dial-cache-breakpoint-path: 'prefix.body.input[0]', x-dial-cache-expire-at: '2800'}

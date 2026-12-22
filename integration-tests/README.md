@@ -31,6 +31,10 @@ Every model of `Catalog`, through the API of the cloud, as DIAL Core would call 
 | Azure | OpenAI Responses | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential` |
 | Azure | Anthropic Messages, translated | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential`: translated to the Responses API |
 | Azure | OpenAI Responses, translated | Claude | AI Foundry, by API key and by `DefaultAzureCredential`: translated to the Messages API |
+| Azure | OpenAI Decisions | GPT | Azure OpenAI, by API key and by `DefaultAzureCredential`, in `DecisionsIntegrationTest` |
+| Azure | TypeSafe System One | Microsoft-Decision-1.1 | Microsoft Foundry, by API key and by `DefaultAzureCredential`, in `SystemOneIntegrationTest`; needs a deployment of the model named `decision-1.1` in the resource (a name may not have "Microsoft" in it) |
+| GCP | Gemini Decisions | Gemini Decision 2 | Vertex AI (global endpoint), Application Default Credentials; the Gemini API platform too with `GEMINI_API_KEY` set, in `GeminiDecisionsIntegrationTest` |
+| TypeSafe | TypeSafe System One | Jev | `api.typesafe.ai`, with `TYPESAFE_API_KEY` set (the tests of it are left out without one) |
 
 GPT on Vertex AI needs the model enabled in the project (`gpt-6.3-astra`, see the README of the repository). On a developer machine `DefaultAzureCredential` falls back to the credentials of `az login`.
 
@@ -40,6 +44,8 @@ Two tests for each, in `CloudIntegrationTest`, run by one class per cloud:
 2. `callsTool`: "What's the weather?" with a `get_weather` tool, the model calls it. The newer models refuse a forced
    tool choice, and ask "which city?" of a tool that takes one, so the tool takes no argument and the request says to
    call tools at once.
+
+The Decisions API has its own class, `DecisionsIntegrationTest`, and its models are in `Catalog.decisions`: they answer with typed answers, not text, and offer no tools. It asks a simple question, one question of each kind (predicate, choice, score), a stream (refused), and a long input twice (the cache: the first call writes the prefix and the plugin stamps the cache headers DIAL Core asked for, the second reads it).
 
 The service runs in the test JVM (`Service`), on the same code and settings as the standalone process, so the cloud SDKs
 find their credentials the way they do there. The tests send plain HTTP to it.
